@@ -114,6 +114,7 @@ const AI_LEVELS = [
   {
     level: 1,
     shortName: 'Minimax',
+    mobileName: 'Minimax',
     name: 'Lv.1 Minimax',
     jpName: 'ミニマックス法',
     badge: '入門',
@@ -124,6 +125,7 @@ const AI_LEVELS = [
   {
     level: 2,
     shortName: 'Alpha-Beta',
+    mobileName: 'α-β枝刈',
     name: 'Lv.2 Alpha-Beta',
     jpName: 'アルファベータ枝刈り',
     badge: '初級',
@@ -134,6 +136,7 @@ const AI_LEVELS = [
   {
     level: 3,
     shortName: 'Enhanced Eval',
+    mobileName: '強化評価',
     name: 'Lv.3 Enhanced Eval',
     jpName: '強化評価関数',
     badge: '中級',
@@ -144,6 +147,7 @@ const AI_LEVELS = [
   {
     level: 4,
     shortName: 'Transposition Table',
+    mobileName: '置換表',
     name: 'Lv.4 Transposition Table',
     jpName: '置換表つき高速αβ',
     badge: '上級',
@@ -154,6 +158,7 @@ const AI_LEVELS = [
   {
     level: 5,
     shortName: 'MCTS (UCB1)',
+    mobileName: 'MCTS',
     name: 'Lv.5 MCTS',
     jpName: 'モンテカルロ木探索',
     badge: '師範',
@@ -1031,12 +1036,19 @@ function ensureStyles() {
   padding: 3px 8px;
   border-radius: 8px;
   font-weight: 700;
+  white-space: nowrap;
 }
 .c4-stat-chip strong {
   color: var(--c4-cyan);
 }
 .c4-stat-chip.streak strong {
   color: var(--c4-amber);
+}
+.c4-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .c4-level-bar {
@@ -1087,11 +1099,15 @@ function ensureStyles() {
   width: 100%;
   font-size: 11px;
   font-weight: 800;
+  white-space: nowrap;
 }
 .c4-lv-name {
   font-size: 10px;
   opacity: 0.9;
   white-space: nowrap;
+}
+.c4-lv-name-mobile {
+  display: none;
 }
 .c4-lv-badge-check {
   color: #fde047;
@@ -1139,6 +1155,7 @@ function ensureStyles() {
   align-items: center;
   gap: 8px;
   font-weight: 800;
+  white-space: nowrap;
 }
 .c4-turn-dot {
   width: 12px;
@@ -1163,7 +1180,8 @@ function ensureStyles() {
 .c4-mini-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 .c4-mini-btn {
   padding: 4px 8px;
@@ -1175,6 +1193,7 @@ function ensureStyles() {
   color: var(--c4-text);
   cursor: pointer;
   font-family: inherit;
+  white-space: nowrap;
   transition: background 0.14s, border-color 0.14s;
 }
 .c4-mini-btn:hover {
@@ -1278,6 +1297,11 @@ function ensureStyles() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.c4-hud-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .c4-algo-name {
   font-size: 15px;
@@ -1486,13 +1510,19 @@ function ensureStyles() {
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-/* Responsive: Mobile / Tablet portrait */
+/* Responsive: Tablet portrait */
 @media (max-width: 780px) {
   .c4-main {
     flex-direction: column;
-    padding: 6px 8px 8px;
+    padding: 6px 8px 10px;
     gap: 6px;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start;
+  }
+  .c4-board-col {
+    flex: 0 0 auto;
+    justify-content: flex-start;
   }
   .c4-hud-panel {
     width: 100%;
@@ -1508,7 +1538,171 @@ function ensureStyles() {
     display: none;
   }
   .c4-canvas-wrap {
-    min-height: 250px;
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+}
+
+/* Responsive: Smartphone (iPhone 16: 393x852 / ~660px browser height) */
+@media (max-width: 640px) {
+  .c4-root {
+    min-height: 0;
+  }
+  .c4-header {
+    padding: 4px 6px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  .c4-brand {
+    display: none;
+  }
+  .c4-header-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .c4-stats-bar {
+    gap: 4px;
+    font-size: 10px;
+  }
+  .c4-stat-chip {
+    padding: 2px 5px;
+    border-radius: 6px;
+    gap: 3px;
+  }
+  .c4-mini-actions {
+    gap: 4px;
+  }
+  .c4-mini-btn {
+    padding: 3px 6px;
+    font-size: 10px;
+    border-radius: 6px;
+  }
+
+  /* 5 equal buttons visible at once without horizontal scroll */
+  .c4-level-bar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    padding: 4px 6px;
+    overflow: visible;
+  }
+  .c4-lv-btn {
+    min-width: 0;
+    padding: 4px 2px;
+    border-radius: 8px;
+    align-items: center;
+    text-align: center;
+    gap: 1px;
+  }
+  .c4-lv-top {
+    justify-content: center;
+    gap: 2px;
+    font-size: 10px;
+  }
+  .c4-lv-tier {
+    display: none;
+  }
+  .c4-lv-name-desktop {
+    display: none;
+  }
+  .c4-lv-name-mobile {
+    display: block;
+    font-size: 9px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .c4-lv-badge-check {
+    font-size: 10px;
+  }
+
+  .c4-main {
+    padding: 4px 6px 12px;
+    gap: 5px;
+  }
+  .c4-board-col {
+    gap: 4px;
+  }
+  .c4-turn-banner {
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 11px;
+  }
+  .c4-turn-dot {
+    width: 9px;
+    height: 9px;
+  }
+  .c4-turn-color-note {
+    display: none;
+  }
+
+  .c4-scorebars {
+    padding: 3px 6px;
+    gap: 3px;
+    border-radius: 8px;
+  }
+  .c4-bar-track {
+    height: 16px;
+  }
+  .c4-bar-val {
+    font-size: 8px;
+  }
+
+  /* Compact 1-row AI HUD in first view; details & badges scroll below */
+  .c4-hud-panel {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .c4-hud-panel .c4-card {
+    flex: none;
+    padding: 6px 8px;
+    border-radius: 10px;
+    gap: 5px;
+  }
+  .c4-hud-title {
+    display: none;
+  }
+  .c4-hud-summary {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .c4-algo-name {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .c4-metrics-grid {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .c4-metric-box {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .c4-metric-label {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .c4-metric-val {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .c4-algo-desc {
+    font-size: 10px;
+  }
+  .c4-extra-info {
+    font-size: 10px;
+    padding: 3px 6px;
   }
 }
 `;
@@ -1598,9 +1792,16 @@ export function mount(container, ctx = {}) {
         <span class="c4-title">NEON CONNECT 4 // AI道場</span>
         <span class="c4-season-pill">${seasonKey}</span>
       </div>
-      <div class="c4-stats-bar">
-        <div class="c4-stat-chip">BEST <strong data-el="best-score">${seasonData.seasonPoints.toLocaleString()}</strong> PT</div>
-        <div class="c4-stat-chip streak">連勝 <strong data-el="streak">${seasonData.streak}</strong></div>
+      <div class="c4-header-right">
+        <div class="c4-stats-bar">
+          <div class="c4-stat-chip">BEST <strong data-el="best-score">${seasonData.seasonPoints.toLocaleString()}</strong></div>
+          <div class="c4-stat-chip streak">連勝 <strong data-el="streak">${seasonData.streak}</strong></div>
+        </div>
+        <div class="c4-mini-actions">
+          <button type="button" class="c4-mini-btn" data-el="order-btn" title="先攻・後攻を切替">先攻</button>
+          <button type="button" class="c4-mini-btn active" data-el="bar-toggle">評価 ON</button>
+          <button type="button" class="c4-mini-btn" data-el="reset-btn">リセット</button>
+        </div>
       </div>
     </div>
 
@@ -1611,13 +1812,9 @@ export function mount(container, ctx = {}) {
         <div class="c4-turn-banner">
           <div class="c4-turn-status">
             <span class="c4-turn-dot player" data-el="turn-dot"></span>
-            <span data-el="turn-text">あなたの番（シアン）</span>
+            <span data-el="turn-text">あなたの番<span class="c4-turn-color-note">（シアン）</span></span>
           </div>
-          <div class="c4-mini-actions">
-            <button type="button" class="c4-mini-btn" data-el="order-btn">先攻</button>
-            <button type="button" class="c4-mini-btn active" data-el="bar-toggle">評価バー ON</button>
-            <button type="button" class="c4-mini-btn" data-el="reset-btn">リセット</button>
-          </div>
+          <span data-el="hud-status-mini" style="font-size:10px;font-weight:800;color:#00f5d4;white-space:nowrap;">READY</span>
         </div>
 
         <div class="c4-canvas-wrap" data-el="canvas-wrap">
@@ -1628,23 +1825,25 @@ export function mount(container, ctx = {}) {
       </div>
 
       <aside class="c4-hud-panel">
-        <div class="c4-card">
-          <div class="c4-card-title">
+        <div class="c4-card c4-hud-card">
+          <div class="c4-card-title c4-hud-title">
             <span>AI 思考可視化 HUD</span>
             <span data-el="hud-status" style="color:#8aa4c8;">READY</span>
           </div>
-          <div class="c4-algo-name" data-el="hud-algo">${AI_LEVELS[0].name}</div>
-          <div class="c4-algo-desc" data-el="hud-desc">${AI_LEVELS[0].desc}</div>
-          <div class="c4-metrics-grid">
-            <div class="c4-metric-box">
-              <div class="c4-metric-label">思考時間</div>
-              <div class="c4-metric-val" data-el="hud-time">- ms</div>
-            </div>
-            <div class="c4-metric-box">
-              <div class="c4-metric-label" data-el="hud-metric-label">探索ノード数</div>
-              <div class="c4-metric-val" data-el="hud-nodes">-</div>
+          <div class="c4-hud-summary">
+            <div class="c4-algo-name" data-el="hud-algo">${AI_LEVELS[0].name}</div>
+            <div class="c4-metrics-grid">
+              <div class="c4-metric-box">
+                <div class="c4-metric-label">時間</div>
+                <div class="c4-metric-val" data-el="hud-time">- ms</div>
+              </div>
+              <div class="c4-metric-box">
+                <div class="c4-metric-label" data-el="hud-metric-label">ノード</div>
+                <div class="c4-metric-val" data-el="hud-nodes">-</div>
+              </div>
             </div>
           </div>
+          <div class="c4-algo-desc" data-el="hud-desc">${AI_LEVELS[0].desc}</div>
           <div class="c4-extra-info" data-el="hud-extra">あなたの番です。列を選んでドロップ！</div>
         </div>
 
@@ -1696,6 +1895,7 @@ export function mount(container, ctx = {}) {
   const canvas = $('canvas');
   const scorebarsEl = $('scorebars');
   const hudStatusEl = $('hud-status');
+  const hudStatusMiniEl = $('hud-status-mini');
   const hudAlgoEl = $('hud-algo');
   const hudDescEl = $('hud-desc');
   const hudTimeEl = $('hud-time');
@@ -1727,19 +1927,33 @@ export function mount(container, ctx = {}) {
   let boardH = cellSize * ROWS;
 
   function resizeCanvas() {
+    const isNarrow = window.innerWidth <= 780;
+    const isMobile = window.innerWidth <= 640;
     const rect = canvasWrap.getBoundingClientRect();
-    const availW = Math.max(240, rect.width);
-    const availH = Math.max(220, rect.height);
-    // Board is 7 cols wide, 6 rows tall + 1 row header for floating preview disc
-    const cellFromW = Math.floor((availW - 16) / COLS);
-    const cellFromH = Math.floor((availH - 16) / (ROWS + 1.05));
+    const rootRect = root.getBoundingClientRect();
+    const availW = Math.max(240, rect.width || (rootRect.width - 12) || window.innerWidth - 16);
+
+    const previewRatio = isMobile ? 0.86 : 1.05;
+    let availH;
+    if (isNarrow) {
+      const rootH = rootRect.height > 200 ? rootRect.height : window.innerHeight;
+      const reservedH = (isMobile ? 152 : 180) + (showScoreBars ? 38 : 0);
+      availH = Math.max(230, rootH - reservedH);
+    } else {
+      availH = Math.max(220, rect.height);
+    }
+
+    const padW = isMobile ? 12 : 16;
+    const padH = isMobile ? 10 : 16;
+    const cellFromW = Math.floor((availW - padW) / COLS);
+    const cellFromH = Math.floor((availH - padH) / (ROWS + previewRatio));
     cellSize = Math.max(30, Math.min(68, cellFromW, cellFromH));
     boardW = cellSize * COLS;
     boardH = cellSize * ROWS;
-    cssW = boardW + 16;
-    cssH = boardH + Math.round(cellSize * 1.05) + 12;
-    boardX = 8;
-    boardY = Math.round(cellSize * 1.02);
+    boardX = Math.floor(padW / 2);
+    boardY = Math.round(cellSize * (previewRatio - 0.03));
+    cssW = boardW + padW;
+    cssH = boardH + boardY + 8;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(cssW * dpr);
@@ -1762,10 +1976,11 @@ export function mount(container, ctx = {}) {
       const earned = seasonData.badges.includes(lv.level);
       btn.innerHTML = `
         <div class="c4-lv-top">
-          <span style="color:${lv.color};">Lv.${lv.level} ${lv.badge}</span>
+          <span style="color:${lv.color};">Lv.${lv.level}<span class="c4-lv-tier"> ${lv.badge}</span></span>
           ${earned ? '<span class="c4-lv-badge-check" title="今月撃破済み">★</span>' : ''}
         </div>
-        <div class="c4-lv-name">${lv.shortName}</div>
+        <div class="c4-lv-name c4-lv-name-desktop">${lv.shortName}</div>
+        <div class="c4-lv-name c4-lv-name-mobile">${lv.mobileName}</div>
       `;
       btn.addEventListener('click', () => {
         if (currentLevel === lv.level && phase !== 'gameover') return;
@@ -1801,10 +2016,16 @@ export function mount(container, ctx = {}) {
     hudAlgoEl.textContent = lvInfo.name;
     hudAlgoEl.style.color = lvInfo.color;
     hudDescEl.textContent = lvInfo.desc;
-    hudStatusEl.textContent = thinking ? 'THINKING...' : 'READY';
-    hudStatusEl.style.color = thinking ? '#ff2a85' : '#00f5d4';
-    hudTimeEl.textContent = lastHud.timeMs > 0 ? `${lastHud.timeMs} ms` : '- ms';
-    hudMetricLabelEl.textContent = lastHud.metricLabel;
+    const statusText = thinking ? 'THINKING...' : 'READY';
+    const statusColor = thinking ? '#ff2a85' : '#00f5d4';
+    hudStatusEl.textContent = statusText;
+    hudStatusEl.style.color = statusColor;
+    if (hudStatusMiniEl) {
+      hudStatusMiniEl.textContent = statusText;
+      hudStatusMiniEl.style.color = statusColor;
+    }
+    hudTimeEl.textContent = lastHud.timeMs > 0 ? `${lastHud.timeMs}ms` : '- ms';
+    hudMetricLabelEl.textContent = lastHud.metricLabel === 'シミュレーション回数' ? '試行' : 'ノード';
     hudNodesEl.textContent = lastHud.nodes > 0 ? lastHud.nodes.toLocaleString() : '-';
     hudExtraEl.textContent = lastHud.extraInfo;
   }
@@ -1812,7 +2033,7 @@ export function mount(container, ctx = {}) {
   function renderScoreBars() {
     scorebarsEl.classList.toggle('hidden', !showScoreBars);
     barToggleBtn.classList.toggle('active', showScoreBars);
-    barToggleBtn.textContent = showScoreBars ? '評価バー ON' : '評価バー OFF';
+    barToggleBtn.textContent = showScoreBars ? '評価 ON' : '評価 OFF';
 
     const scores = lastHud.scores;
     const mode = lastHud.scoreMode;
@@ -1887,12 +2108,13 @@ export function mount(container, ctx = {}) {
         winner === PLAYER ? '🎉 あなたの勝利！' : winner === AI ? '🤖 AIの勝利！' : '⚡ 引き分け！';
     } else if (turn === PLAYER) {
       turnDotEl.className = 'c4-turn-dot player';
-      turnTextEl.textContent = 'あなたの番（シアン）';
+      turnTextEl.innerHTML = 'あなたの番<span class="c4-turn-color-note">（シアン）</span>';
     } else {
       turnDotEl.className = 'c4-turn-dot ai';
-      turnTextEl.textContent = `${AI_LEVELS[currentLevel - 1].shortName} 思考中...`;
+      turnTextEl.textContent = `${AI_LEVELS[currentLevel - 1].mobileName} 思考中...`;
     }
-    orderBtn.textContent = playerStarts ? '先攻: あなた' : '先攻: AI';
+    orderBtn.textContent = playerStarts ? '先攻' : '後攻';
+    orderBtn.classList.toggle('active', playerStarts);
   }
 
   // ============================================================================
@@ -2541,6 +2763,7 @@ export function mount(container, ctx = {}) {
     sound.play('click');
     showScoreBars = !showScoreBars;
     renderScoreBars();
+    resizeCanvas();
   };
 
   const onResetClick = () => {
@@ -2601,7 +2824,7 @@ export function mount(container, ctx = {}) {
   let resizeObserver = null;
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => resizeCanvas());
-    resizeObserver.observe(canvasWrap);
+    resizeObserver.observe(root);
   }
 
   let unsubInputMode = null;
