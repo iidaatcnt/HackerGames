@@ -10,6 +10,9 @@
 import * as connect4Ai from './connect4-ai/index.js';
 import * as vocabJhs1 from './vocab-jhs1/index.js';
 import * as subHunt from './sub-hunt/index.js';
+import * as breakoutBurst from './breakout-burst/index.js';
+import * as spaceInvaderZ from './space-invader-z/index.js';
+import * as slimeMerge from './slime-merge/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース）
@@ -19,6 +22,9 @@ export const games = [
   connect4Ai,
   vocabJhs1,
   subHunt,
+  breakoutBurst,
+  spaceInvaderZ,
+  slimeMerge,
 ];
 
 /**
@@ -44,7 +50,7 @@ export const upcomingGames = [
     grade: ['jhs1', 'jhs2', 'jhs3'],
     playTime: 'medium',
     tags: ['理科', '物理', 'シミュレーション'],
-    accent: '#fbbf24',
+    accent: '#f59e0b',
     emoji: '⚖️',
     statusLabel: '企画進行中',
   },
@@ -56,31 +62,31 @@ export const upcomingGames = [
     grade: ['jhs1', 'jhs2'],
     playTime: 'short',
     tags: ['理科', '生物', 'サバイバル'],
-    accent: '#34d399',
+    accent: '#10b981',
     emoji: '🦁',
     statusLabel: 'プロトタイプ制作中',
   },
   {
-    id: 'neon-invader-z',
-    title: 'ネオン・インベーダーZ',
-    subtitle: '迫りくるサイバー軍団をレーザーで撃ち落とせ！爽快ハイスピード・シューティング',
+    id: 'typing-grandprix',
+    title: 'タイピング・グランプリ',
+    subtitle: '英単語やことわざをスピード入力してライバルを追い抜け！爽快レーシングバトル',
     category: 'arcade',
     grade: ['all'],
     playTime: 'short',
-    tags: ['シューティング', '反射神経', 'スコアアタック'],
-    accent: '#f43f5e',
-    emoji: '👾',
+    tags: ['タイピング', 'スピード', 'スコアアタック'],
+    accent: '#f97316',
+    emoji: '🏎️',
     statusLabel: 'まもなく開発開始',
   },
   {
     id: 'old-school-escape',
-    title: '旧校舎からの脱出',
-    subtitle: '放課後の旧校舎に隠された7つの暗号。キミはチャイムが鳴る前に脱出できるか？',
+    title: '放課後の旧校舎・謎解き脱出',
+    subtitle: '校舎に隠された7つの暗号を解き明かせ！キミはチャイムが鳴る前に脱出できるか？',
     category: 'story',
     grade: ['all'],
     playTime: 'medium',
     tags: ['脱出', '謎解き', 'ミステリー'],
-    accent: '#a855f7',
+    accent: '#8b5cf6',
     emoji: '🗝️',
     statusLabel: 'シナリオ執筆中',
   },
@@ -92,7 +98,7 @@ export const upcomingGames = [
     grade: ['jhs2', 'jhs3'],
     playTime: 'short',
     tags: ['数学', '計算', 'タイムアタック'],
-    accent: '#38bdf8',
+    accent: '#0ea5e9',
     emoji: '🧮',
     statusLabel: '企画進行中',
   },

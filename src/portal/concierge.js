@@ -34,7 +34,7 @@ const QUESTIONS = [
     title: '反射神経・アクションでスカッとしたい？',
     hint: 'スピード感やタイミング勝負でテンションを上げたい！',
     yesTag: '🔥 スカッと爽快',
-    noTag: '🌙 落ち着いてプレイ',
+    noTag: '🍀 落ち着いてプレイ',
   },
 ];
 
@@ -234,7 +234,7 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
     const cardsHtml = ranked
       .map((item, idx) => {
         const { meta, matchPercent, reasons, best } = item;
-        const accent = meta.accent || '#00f5d4';
+        const accent = meta.accent || '#0ea5e9';
         const rankLabel = idx === 0 ? '👑 いちばんおすすめ！' : `第${idx + 1}位`;
         const isTop = idx === 0;
         const reasonsHtml = reasons.length
@@ -286,7 +286,7 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
   function renderGachaView() {
     const active = gachaWinner || games[0] || null;
     const meta = active ? active.meta || {} : null;
-    const accent = (meta && meta.accent) || '#f472b6';
+    const accent = (meta && meta.accent) || '#f97316';
 
     return `
       <div class="concierge-modal">

@@ -1,21 +1,21 @@
 /**
- * 4目並べ AI道場（NEON CONNECT 4）
+ * 4目並べ AI道場
  * HackerGames 看板ゲーム第1弾
  *
  * 5つのAIアルゴリズム（Minimax / Alpha-Beta / Enhanced Eval / Transposition Table / MCTS）
- * と対戦しながら思考プロセスをリアルタイム可視化できるネオン4目並べ。
+ * と対戦しながら思考プロセスをリアルタイム可視化できるポップ＆クリーンな4目並べ。
  */
 
 export const meta = {
   id: 'connect4-ai',
   title: '4目並べ AI道場',
-  subtitle: '5つのAIアルゴリズムと対決！思考が丸見えのネオン4目並べ',
+  subtitle: '5つのAIアルゴリズムと対決！思考が丸見えの4目並べ',
   category: 'puzzle',
   grade: ['all'],
   playTime: 'short',
   tags: ['AI対戦', '思考', 'アルゴリズム', '定番'],
   controls: 'タップ / マウス / キーボード両対応',
-  accent: '#00f5d4',
+  accent: '#2563eb',
   emoji: '🔴',
   concierge: {
     isStudy: false,
@@ -31,8 +31,8 @@ export const meta = {
 const ROWS = 6;
 const COLS = 7;
 const EMPTY = 0;
-const PLAYER = 1; // Cyan
-const AI = 2;     // Magenta
+const PLAYER = 1; // Red
+const AI = 2;     // Yellow
 const COL_ORDER = [3, 2, 4, 1, 5, 0, 6];
 const INF = 1_000_000;
 const WIN_SCORE = 100_000;
@@ -118,7 +118,7 @@ const AI_LEVELS = [
     name: 'Lv.1 Minimax',
     jpName: 'ミニマックス法',
     badge: '入門',
-    color: '#38bdf8',
+    color: '#0284c7',
     basePoints: 100,
     desc: '枝刈りなしの浅い3手先読み。まずはここから！',
   },
@@ -129,7 +129,7 @@ const AI_LEVELS = [
     name: 'Lv.2 Alpha-Beta',
     jpName: 'アルファベータ枝刈り',
     badge: '初級',
-    color: '#00f5d4',
+    color: '#0d9488',
     basePoints: 200,
     desc: '無駄な分岐をカットして高速に4手先を読む！',
   },
@@ -140,7 +140,7 @@ const AI_LEVELS = [
     name: 'Lv.3 Enhanced Eval',
     jpName: '強化評価関数',
     badge: '中級',
-    color: '#a855f7',
+    color: '#7c3aed',
     basePoints: 350,
     desc: '中央優先・リーチ評価・フォーク検知を搭載！',
   },
@@ -151,7 +151,7 @@ const AI_LEVELS = [
     name: 'Lv.4 Transposition Table',
     jpName: '置換表つき高速αβ',
     badge: '上級',
-    color: '#f59e0b',
+    color: '#ea580c',
     basePoints: 550,
     desc: 'Zobristハッシュで既出局面を記憶＆反復深化探索！',
   },
@@ -162,7 +162,7 @@ const AI_LEVELS = [
     name: 'Lv.5 MCTS',
     jpName: 'モンテカルロ木探索',
     badge: '師範',
-    color: '#ff2a85',
+    color: '#dc2626',
     basePoints: 800,
     desc: 'UCB1で有望な手を重点的に1,500回以上シミュレーション！',
   },
@@ -959,22 +959,24 @@ function ensureStyles() {
   style.id = STYLE_ID;
   style.textContent = `
 .c4-root {
-  --c4-bg: #070b18;
-  --c4-panel: rgba(13, 21, 42, 0.88);
-  --c4-border: rgba(0, 245, 212, 0.28);
-  --c4-cyan: #00f5d4;
-  --c4-pink: #ff2a85;
-  --c4-amber: #f59e0b;
-  --c4-text: #eaf6ff;
-  --c4-muted: #8aa4c8;
+  --c4-bg: #f0f6ff;
+  --c4-panel: #ffffff;
+  --c4-border: #cbd5e1;
+  --c4-blue: #2563eb;
+  --c4-red: #ef4444;
+  --c4-yellow: #facc15;
+  --c4-yellow-dark: #b45309;
+  --c4-amber: #ea580c;
+  --c4-text: #0f172a;
+  --c4-muted: #475569;
   position: relative;
   width: 100%;
   height: 100%;
   min-height: 540px;
   background:
-    radial-gradient(circle at 18% 12%, rgba(0, 245, 212, 0.14), transparent 42%),
-    radial-gradient(circle at 82% 88%, rgba(255, 42, 133, 0.15), transparent 45%),
-    linear-gradient(160deg, #060914 0%, #0b1328 55%, #070c1b 100%);
+    radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.16), transparent 40%),
+    radial-gradient(circle at 88% 88%, rgba(250, 204, 21, 0.14), transparent 42%),
+    linear-gradient(165deg, #f0f6ff 0%, #e6f0ff 55%, #f8fafc 100%);
   color: var(--c4-text);
   font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
   display: flex;
@@ -994,8 +996,9 @@ function ensureStyles() {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  background: rgba(6, 11, 24, 0.85);
-  border-bottom: 1px solid var(--c4-border);
+  background: #ffffff;
+  border-bottom: 1.5px solid #dbeafe;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -1006,43 +1009,44 @@ function ensureStyles() {
 }
 .c4-title {
   font-size: clamp(14px, 2.3vw, 18px);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  background: linear-gradient(90deg, var(--c4-cyan), #60a5fa, var(--c4-pink));
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  background: linear-gradient(90deg, #1d4ed8, #2563eb 55%, #ef4444);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 .c4-season-pill {
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(0, 245, 212, 0.12);
-  border: 1px solid rgba(0, 245, 212, 0.35);
-  color: var(--c4-cyan);
-  font-weight: 700;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-weight: 800;
 }
 .c4-stats-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 12px;
 }
 .c4-stat-chip {
   display: flex;
   align-items: center;
   gap: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
   padding: 3px 8px;
   border-radius: 8px;
   font-weight: 700;
+  color: #334155;
   white-space: nowrap;
 }
 .c4-stat-chip strong {
-  color: var(--c4-cyan);
+  color: #2563eb;
 }
 .c4-stat-chip.streak strong {
-  color: var(--c4-amber);
+  color: #ea580c;
 }
 .c4-header-right {
   display: flex;
@@ -1056,8 +1060,8 @@ function ensureStyles() {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  background: rgba(8, 14, 30, 0.72);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.85);
+  border-bottom: 1px solid #dbeafe;
   overflow-x: auto;
   flex-shrink: 0;
   scrollbar-width: none;
@@ -1073,23 +1077,25 @@ function ensureStyles() {
   gap: 1px;
   padding: 5px 9px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
   color: var(--c4-muted);
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
   font-family: inherit;
   position: relative;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .c4-lv-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: #f8fafc;
+  border-color: #cbd5e1;
   color: var(--c4-text);
 }
 .c4-lv-btn.active {
-  background: rgba(0, 245, 212, 0.13);
-  border-color: var(--lv-color, var(--c4-cyan));
-  color: #fff;
-  box-shadow: 0 0 14px color-mix(in srgb, var(--lv-color, #00f5d4) 35%, transparent);
+  background: color-mix(in srgb, var(--lv-color, #2563eb) 10%, #ffffff);
+  border-color: var(--lv-color, #2563eb);
+  color: #0f172a;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--lv-color, #2563eb) 22%, transparent);
   transform: translateY(-1px);
 }
 .c4-lv-top {
@@ -1103,16 +1109,17 @@ function ensureStyles() {
 }
 .c4-lv-name {
   font-size: 10px;
-  opacity: 0.9;
+  font-weight: 700;
+  opacity: 0.88;
   white-space: nowrap;
 }
 .c4-lv-name-mobile {
   display: none;
 }
 .c4-lv-badge-check {
-  color: #fde047;
+  color: #eab308;
   font-size: 12px;
-  text-shadow: 0 0 8px rgba(253, 224, 71, 0.8);
+  text-shadow: 0 1px 2px rgba(180, 83, 9, 0.25);
 }
 
 .c4-main {
@@ -1144,10 +1151,11 @@ function ensureStyles() {
   width: 100%;
   max-width: 520px;
   gap: 8px;
-  padding: 5px 10px;
-  border-radius: 10px;
-  background: var(--c4-panel);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid #dbeafe;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
   font-size: 12px;
 }
 .c4-turn-status {
@@ -1155,26 +1163,29 @@ function ensureStyles() {
   align-items: center;
   gap: 8px;
   font-weight: 800;
+  color: #0f172a;
   white-space: nowrap;
 }
 .c4-turn-dot {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   flex-shrink: 0;
 }
 .c4-turn-dot.player {
-  background: var(--c4-cyan);
-  box-shadow: 0 0 10px var(--c4-cyan);
+  background: var(--c4-red);
+  border: 1.5px solid #b91c1c;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
 }
 .c4-turn-dot.ai {
-  background: var(--c4-pink);
-  box-shadow: 0 0 10px var(--c4-pink);
+  background: var(--c4-yellow);
+  border: 1.5px solid #ca8a04;
+  box-shadow: 0 2px 6px rgba(250, 204, 21, 0.55);
   animation: c4-pulse 0.7s ease-in-out infinite alternate;
 }
 @keyframes c4-pulse {
-  from { transform: scale(0.85); opacity: 0.7; }
-  to { transform: scale(1.2); opacity: 1; }
+  from { transform: scale(0.88); opacity: 0.78; }
+  to { transform: scale(1.18); opacity: 1; }
 }
 
 .c4-mini-actions {
@@ -1184,26 +1195,27 @@ function ensureStyles() {
   flex-shrink: 0;
 }
 .c4-mini-btn {
-  padding: 4px 8px;
+  padding: 4px 9px;
   font-size: 11px;
   font-weight: 700;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--c4-text);
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
   cursor: pointer;
   font-family: inherit;
   white-space: nowrap;
-  transition: background 0.14s, border-color 0.14s;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
 }
 .c4-mini-btn:hover {
-  background: rgba(0, 245, 212, 0.15);
-  border-color: var(--c4-cyan);
+  background: #eff6ff;
+  border-color: #60a5fa;
+  color: #1d4ed8;
 }
 .c4-mini-btn.active {
-  background: rgba(0, 245, 212, 0.2);
-  border-color: var(--c4-cyan);
-  color: var(--c4-cyan);
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
 }
 
 .c4-canvas-wrap {
@@ -1220,7 +1232,7 @@ function ensureStyles() {
   display: block;
   touch-action: manipulation;
   cursor: pointer;
-  border-radius: 14px;
+  border-radius: 16px;
 }
 
 .c4-scorebars {
@@ -1229,10 +1241,11 @@ function ensureStyles() {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
-  padding: 5px 8px;
-  border-radius: 10px;
-  background: rgba(8, 15, 34, 0.85);
-  border: 1px solid rgba(0, 245, 212, 0.22);
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid #dbeafe;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
   flex-shrink: 0;
 }
 .c4-scorebars.hidden {
@@ -1247,8 +1260,8 @@ function ensureStyles() {
 .c4-bar-track {
   width: 100%;
   height: 28px;
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 5px;
+  background: #e2e8f0;
+  border-radius: 6px;
   position: relative;
   overflow: hidden;
   display: flex;
@@ -1256,7 +1269,7 @@ function ensureStyles() {
 }
 .c4-bar-fill {
   width: 100%;
-  border-radius: 4px;
+  border-radius: 5px;
   transition: height 0.25s ease, background 0.25s ease;
 }
 .c4-bar-val {
@@ -1266,8 +1279,8 @@ function ensureStyles() {
   white-space: nowrap;
 }
 .c4-bar-val.best {
-  color: var(--c4-pink);
-  text-shadow: 0 0 6px rgba(255, 42, 133, 0.7);
+  color: #b45309;
+  font-weight: 900;
 }
 
 /* Side HUD Panel */
@@ -1280,9 +1293,10 @@ function ensureStyles() {
   overflow-y: auto;
 }
 .c4-card {
-  background: var(--c4-panel);
-  border: 1px solid var(--c4-border);
-  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid #dbeafe;
+  box-shadow: 0 3px 12px rgba(37, 99, 235, 0.06);
+  border-radius: 14px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -1291,8 +1305,8 @@ function ensureStyles() {
 .c4-card-title {
   font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--c4-cyan);
+  letter-spacing: 0.06em;
+  color: #1d4ed8;
   text-transform: uppercase;
   display: flex;
   align-items: center;
@@ -1306,7 +1320,7 @@ function ensureStyles() {
 .c4-algo-name {
   font-size: 15px;
   font-weight: 900;
-  color: #fff;
+  color: #0f172a;
 }
 .c4-algo-desc {
   font-size: 11px;
@@ -1319,28 +1333,30 @@ function ensureStyles() {
   gap: 6px;
 }
 .c4-metric-box {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
   padding: 6px 8px;
 }
 .c4-metric-label {
   font-size: 10px;
   color: var(--c4-muted);
+  font-weight: 700;
 }
 .c4-metric-val {
   font-size: 14px;
   font-weight: 900;
-  color: var(--c4-cyan);
+  color: #2563eb;
   font-variant-numeric: tabular-nums;
 }
 .c4-extra-info {
   font-size: 11px;
-  color: #cbd5e1;
-  background: rgba(0, 245, 212, 0.08);
-  border-left: 3px solid var(--c4-cyan);
-  padding: 4px 8px;
-  border-radius: 4px;
+  color: #1e293b;
+  font-weight: 600;
+  background: #eff6ff;
+  border-left: 3px solid #2563eb;
+  padding: 5px 8px;
+  border-radius: 6px;
 }
 
 .c4-badges-row {
@@ -1352,43 +1368,43 @@ function ensureStyles() {
   flex: 1 0 42px;
   text-align: center;
   padding: 4px 4px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 10px;
   font-weight: 800;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.35);
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
 }
 .c4-badge-pill.earned {
-  background: rgba(253, 224, 71, 0.14);
-  border-color: rgba(253, 224, 71, 0.65);
-  color: #fde047;
-  box-shadow: 0 0 10px rgba(253, 224, 71, 0.25);
+  background: #fef9c3;
+  border-color: #facc15;
+  color: #a16207;
+  box-shadow: 0 2px 6px rgba(250, 204, 21, 0.25);
 }
 
 .c4-controls-hint {
   font-size: 11px;
   color: var(--c4-muted);
-  line-height: 1.5;
+  line-height: 1.6;
 }
 .c4-kbd {
   display: inline-block;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #fff;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 /* Result Overlay */
 .c4-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(4, 8, 20, 0.78);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1405,11 +1421,11 @@ function ensureStyles() {
 .c4-modal {
   width: 100%;
   max-width: 390px;
-  background: linear-gradient(165deg, #0d1730 0%, #091022 100%);
-  border: 1px solid var(--c4-cyan);
-  box-shadow: 0 0 36px rgba(0, 245, 212, 0.25);
-  border-radius: 18px;
-  padding: 20px;
+  background: #ffffff;
+  border: 2px solid #93c5fd;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  border-radius: 20px;
+  padding: 22px 20px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1421,51 +1437,49 @@ function ensureStyles() {
   transform: scale(1);
 }
 .c4-modal.lose {
-  border-color: var(--c4-pink);
-  box-shadow: 0 0 36px rgba(255, 42, 133, 0.28);
+  border-color: #fde047;
 }
 .c4-res-title {
   font-size: 28px;
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
 }
 .c4-res-title.win {
-  color: var(--c4-cyan);
-  text-shadow: 0 0 18px rgba(0, 245, 212, 0.7);
+  color: #ef4444;
 }
 .c4-res-title.lose {
-  color: var(--c4-pink);
-  text-shadow: 0 0 18px rgba(255, 42, 133, 0.7);
+  color: #ca8a04;
 }
 .c4-res-title.draw {
-  color: var(--c4-amber);
-  text-shadow: 0 0 16px rgba(245, 158, 11, 0.6);
+  color: #2563eb;
 }
 .c4-res-sub {
   font-size: 13px;
+  font-weight: 600;
   color: var(--c4-muted);
 }
 .c4-res-points {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
   border-radius: 12px;
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   font-size: 13px;
+  color: #334155;
 }
 .c4-res-big-pt {
   font-size: 24px;
   font-weight: 900;
-  color: #fde047;
+  color: #2563eb;
 }
 .c4-new-record {
   display: inline-block;
   margin: 0 auto;
-  padding: 2px 10px;
+  padding: 3px 11px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #f59e0b, #ff2a85);
+  background: linear-gradient(90deg, #f97316, #ef4444);
   color: #fff;
   font-size: 11px;
   font-weight: 900;
@@ -1479,7 +1493,7 @@ function ensureStyles() {
 .c4-btn {
   width: 100%;
   padding: 11px 14px;
-  border-radius: 11px;
+  border-radius: 12px;
   border: none;
   font-family: inherit;
   font-size: 14px;
@@ -1491,23 +1505,23 @@ function ensureStyles() {
   transform: scale(0.97);
 }
 .c4-btn-primary {
-  background: linear-gradient(90deg, #00f5d4, #38bdf8);
-  color: #04101d;
-  box-shadow: 0 0 18px rgba(0, 245, 212, 0.35);
+  background: linear-gradient(90deg, #2563eb, #0ea5e9);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
 }
 .c4-btn-next {
-  background: linear-gradient(90deg, #a855f7, #ff2a85);
-  color: #fff;
-  box-shadow: 0 0 18px rgba(255, 42, 133, 0.35);
+  background: linear-gradient(90deg, #f97316, #ef4444);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.28);
 }
 .c4-btn-discord {
   background: #5865f2;
   color: #fff;
 }
 .c4-btn-ghost {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--c4-text);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
 }
 
 /* Responsive: Tablet portrait */
@@ -1789,7 +1803,7 @@ export function mount(container, ctx = {}) {
   root.innerHTML = `
     <div class="c4-header">
       <div class="c4-brand">
-        <span class="c4-title">NEON CONNECT 4 // AI道場</span>
+        <span class="c4-title">🔴 4目並べ AI道場</span>
         <span class="c4-season-pill">${seasonKey}</span>
       </div>
       <div class="c4-header-right">
@@ -1812,9 +1826,9 @@ export function mount(container, ctx = {}) {
         <div class="c4-turn-banner">
           <div class="c4-turn-status">
             <span class="c4-turn-dot player" data-el="turn-dot"></span>
-            <span data-el="turn-text">あなたの番<span class="c4-turn-color-note">（シアン）</span></span>
+            <span data-el="turn-text">あなたの番<span class="c4-turn-color-note">（あか）</span></span>
           </div>
-          <span data-el="hud-status-mini" style="font-size:10px;font-weight:800;color:#00f5d4;white-space:nowrap;">READY</span>
+          <span data-el="hud-status-mini" style="font-size:10px;font-weight:800;color:#16a34a;white-space:nowrap;">READY</span>
         </div>
 
         <div class="c4-canvas-wrap" data-el="canvas-wrap">
@@ -1828,7 +1842,7 @@ export function mount(container, ctx = {}) {
         <div class="c4-card c4-hud-card">
           <div class="c4-card-title c4-hud-title">
             <span>AI 思考可視化 HUD</span>
-            <span data-el="hud-status" style="color:#8aa4c8;">READY</span>
+            <span data-el="hud-status" style="color:#16a34a;">READY</span>
           </div>
           <div class="c4-hud-summary">
             <div class="c4-algo-name" data-el="hud-algo">${AI_LEVELS[0].name}</div>
@@ -2017,7 +2031,7 @@ export function mount(container, ctx = {}) {
     hudAlgoEl.style.color = lvInfo.color;
     hudDescEl.textContent = lvInfo.desc;
     const statusText = thinking ? 'THINKING...' : 'READY';
-    const statusColor = thinking ? '#ff2a85' : '#00f5d4';
+    const statusColor = thinking ? '#ea580c' : '#16a34a';
     hudStatusEl.textContent = statusText;
     hudStatusEl.style.color = statusColor;
     if (hudStatusMiniEl) {
@@ -2065,7 +2079,7 @@ export function mount(container, ctx = {}) {
       const item = document.createElement('div');
       item.className = 'c4-col-bar-item';
       let pct = 8;
-      let color = 'rgba(138, 164, 200, 0.35)';
+      let color = '#cbd5e1';
       let label = '-';
 
       if (s === null) {
@@ -2074,12 +2088,12 @@ export function mount(container, ctx = {}) {
       } else if (mode === 'winrate') {
         pct = Math.max(8, Math.min(100, s));
         label = `${s}%`;
-        color = c === lastHud.bestCol ? '#ff2a85' : s >= 55 ? '#00f5d4' : '#60a5fa';
+        color = c === lastHud.bestCol ? '#f59e0b' : s >= 55 ? '#10b981' : '#3b82f6';
       } else {
         if (s >= 50000) {
           pct = 100;
           label = 'WIN';
-          color = '#ff2a85';
+          color = '#f59e0b';
         } else if (s <= -50000) {
           pct = 10;
           label = 'LOSE';
@@ -2087,7 +2101,7 @@ export function mount(container, ctx = {}) {
         } else {
           pct = Math.max(10, Math.min(95, Math.round(((s - minS) / (maxS - minS)) * 85 + 10)));
           label = (s > 0 ? '+' : '') + Math.round(s);
-          color = c === lastHud.bestCol ? '#ff2a85' : s >= 0 ? '#00f5d4' : '#64748b';
+          color = c === lastHud.bestCol ? '#f59e0b' : s >= 0 ? '#10b981' : '#94a3b8';
         }
       }
 
@@ -2108,7 +2122,7 @@ export function mount(container, ctx = {}) {
         winner === PLAYER ? '🎉 あなたの勝利！' : winner === AI ? '🤖 AIの勝利！' : '⚡ 引き分け！';
     } else if (turn === PLAYER) {
       turnDotEl.className = 'c4-turn-dot player';
-      turnTextEl.innerHTML = 'あなたの番<span class="c4-turn-color-note">（シアン）</span>';
+      turnTextEl.innerHTML = 'あなたの番<span class="c4-turn-color-note">（あか）</span>';
     } else {
       turnDotEl.className = 'c4-turn-dot ai';
       turnTextEl.textContent = `${AI_LEVELS[currentLevel - 1].mobileName} 思考中...`;
@@ -2230,7 +2244,7 @@ export function mount(container, ctx = {}) {
         movesPlayed++;
         lastMove = { r: targetRow, c: col, player };
         sound.play('hit');
-        spawnLandingBurst(col, targetRow, player === PLAYER ? '#00f5d4' : '#ff2a85');
+        spawnLandingBurst(col, targetRow, player === PLAYER ? '#ef4444' : '#eab308');
         onComplete(targetRow, col);
       },
     };
@@ -2313,7 +2327,7 @@ export function mount(container, ctx = {}) {
 
     if (winPlayer === PLAYER) {
       winCells = findWinCells(board, PLAYER);
-      if (winCells) spawnWinFireworks(winCells, '#00f5d4');
+      if (winCells) spawnWinFireworks(winCells, '#ef4444');
       sound.play('win');
       scheduleTimer(() => sound.play('fanfare'), 240);
 
@@ -2336,7 +2350,7 @@ export function mount(container, ctx = {}) {
       rank = currentLevel >= 5 ? 'S+' : currentLevel === 4 ? 'S' : currentLevel === 3 ? 'A' : 'B';
     } else if (winPlayer === AI) {
       winCells = findWinCells(board, AI);
-      if (winCells) spawnWinFireworks(winCells, '#ff2a85');
+      if (winCells) spawnWinFireworks(winCells, '#eab308');
       sound.play('lose');
       seasonData.losses++;
       seasonData.streak = 0;
@@ -2389,7 +2403,7 @@ export function mount(container, ctx = {}) {
     resSubEl.textContent = `対戦相手: ${info.lv.name}（${info.lv.jpName}） / ${info.movesPlayed}手`;
 
     const badgeNote = info.newBadge
-      ? `<div style="color:#fde047;font-weight:800;">★ Lv.${info.lv.level} 撃破バッジ獲得！</div>`
+      ? `<div style="color:#d97706;font-weight:800;">★ Lv.${info.lv.level} 撃破バッジ獲得！</div>`
       : '';
     const recordNote = info.isNewRecord ? `<div class="c4-new-record">NEW MONTHLY RECORD!</div>` : '';
 
@@ -2397,20 +2411,20 @@ export function mount(container, ctx = {}) {
       resPointsEl.innerHTML = `
         ${recordNote}
         <div class="c4-res-big-pt">+${info.earnedPts.toLocaleString()} PT</div>
-        <div style="color:#8aa4c8;font-size:12px;">
-          今月トータル: <strong style="color:#00f5d4;">${seasonData.seasonPoints.toLocaleString()} PT</strong> / ${seasonData.streak}連勝中
+        <div style="color:#475569;font-size:12px;">
+          今月トータル: <strong style="color:#2563eb;">${seasonData.seasonPoints.toLocaleString()} PT</strong> / ${seasonData.streak}連勝中
         </div>
         ${badgeNote}
       `;
     } else if (info.winPlayer === 0) {
       resPointsEl.innerHTML = `
         <div class="c4-res-big-pt">+${info.earnedPts.toLocaleString()} PT</div>
-        <div style="color:#8aa4c8;font-size:12px;">接戦の引き分け！ 今月トータル: ${seasonData.seasonPoints.toLocaleString()} PT</div>
+        <div style="color:#475569;font-size:12px;">接戦の引き分け！ 今月トータル: ${seasonData.seasonPoints.toLocaleString()} PT</div>
       `;
     } else {
       resPointsEl.innerHTML = `
-        <div style="color:#ff2a85;font-weight:800;">AIの読みが上回った…！</div>
-        <div style="color:#8aa4c8;font-size:12px;">評価バーを見てAIの狙いを分析してみよう！</div>
+        <div style="color:#b45309;font-weight:800;">AIの読みが上回った…！</div>
+        <div style="color:#475569;font-size:12px;">評価バーを見てAIの狙いを分析してみよう！</div>
       `;
     }
 
@@ -2424,24 +2438,25 @@ export function mount(container, ctx = {}) {
   // ============================================================================
   function drawDisc(cx, cy, radius, player, isWinning = false) {
     const isPl = player === PLAYER;
-    const base = isPl ? '#00f5d4' : '#ff2a85';
-    const dark = isPl ? '#046c6d' : '#7a0c3e';
-    const light = isPl ? '#a7fff3' : '#ff9ec8';
+    const base = isPl ? '#ef4444' : '#facc15';
+    const dark = isPl ? '#b91c1c' : '#ca8a04';
+    const light = isPl ? '#fca5a5' : '#fef08a';
 
     g.save();
     if (isWinning) {
-      const pulse = 14 + Math.sin(glowPhase * 8) * 8;
-      g.shadowColor = base;
+      const pulse = 10 + Math.sin(glowPhase * 8) * 6;
+      g.shadowColor = isPl ? 'rgba(239, 68, 68, 0.8)' : 'rgba(234, 179, 8, 0.9)';
       g.shadowBlur = pulse;
     } else {
-      g.shadowColor = base;
-      g.shadowBlur = 8;
+      g.shadowColor = 'rgba(15, 23, 42, 0.28)';
+      g.shadowBlur = 4;
+      g.shadowOffsetY = 2;
     }
 
     const grad = g.createRadialGradient(
       cx - radius * 0.3,
-      cy - radius * 0.3,
-      radius * 0.1,
+      cy - radius * 0.32,
+      radius * 0.08,
       cx,
       cy,
       radius
@@ -2455,13 +2470,20 @@ export function mount(container, ctx = {}) {
     g.fillStyle = grad;
     g.fill();
 
-    // Inner neon ring
+    // Inner board-game disc ridge
     g.shadowBlur = 0;
+    g.shadowOffsetY = 0;
     g.beginPath();
     g.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
-    g.strokeStyle = isWinning ? '#ffffff' : 'rgba(255,255,255,0.42)';
-    g.lineWidth = isWinning ? 2.5 : 1.5;
+    g.strokeStyle = isWinning ? '#ffffff' : isPl ? 'rgba(255,255,255,0.55)' : 'rgba(161,98,7,0.35)';
+    g.lineWidth = isWinning ? 2.5 : 1.8;
     g.stroke();
+
+    // Crisp gloss highlight
+    g.beginPath();
+    g.arc(cx - radius * 0.28, cy - radius * 0.28, radius * 0.16, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    g.fill();
     g.restore();
   }
 
@@ -2530,8 +2552,8 @@ export function mount(container, ctx = {}) {
     if (phase === 'playing' && turn === PLAYER && selectedCol >= 0 && selectedCol < COLS) {
       const colX = boardX + selectedCol * cellSize;
       const beamGrad = g.createLinearGradient(0, 0, 0, boardY + boardH);
-      beamGrad.addColorStop(0, 'rgba(0, 245, 212, 0.24)');
-      beamGrad.addColorStop(1, 'rgba(0, 245, 212, 0.04)');
+      beamGrad.addColorStop(0, 'rgba(37, 99, 235, 0.16)');
+      beamGrad.addColorStop(1, 'rgba(37, 99, 235, 0.04)');
       g.fillStyle = beamGrad;
       g.fillRect(colX + 2, 4, cellSize - 4, boardY + boardH - 4);
 
@@ -2539,7 +2561,7 @@ export function mount(container, ctx = {}) {
       if (getDropRow(board, selectedCol) !== -1) {
         const hoverY = boardY - cellSize * 0.52 + Math.sin(glowPhase * 5) * 3;
         g.save();
-        g.globalAlpha = 0.88;
+        g.globalAlpha = 0.92;
         drawDisc(colX + cellSize * 0.5, hoverY, cellSize * 0.38, PLAYER, false);
         g.restore();
       }
@@ -2554,6 +2576,9 @@ export function mount(container, ctx = {}) {
     // Board body with circular cutouts using even-odd path
     const discR = cellSize * 0.4;
     g.save();
+    g.shadowColor = 'rgba(30, 64, 175, 0.25)';
+    g.shadowBlur = 16;
+    g.shadowOffsetY = 6;
     g.beginPath();
     const rad = 14;
     g.moveTo(boardX + rad, boardY);
@@ -2577,15 +2602,17 @@ export function mount(container, ctx = {}) {
     }
 
     const boardGrad = g.createLinearGradient(boardX, boardY, boardX, boardY + boardH);
-    boardGrad.addColorStop(0, '#132752');
-    boardGrad.addColorStop(0.5, '#0d1b3d');
-    boardGrad.addColorStop(1, '#09122b');
+    boardGrad.addColorStop(0, '#3b82f6');
+    boardGrad.addColorStop(0.5, '#2563eb');
+    boardGrad.addColorStop(1, '#1d4ed8');
     g.fillStyle = boardGrad;
     g.fill('evenodd');
 
-    // Outer neon border of board
-    g.strokeStyle = 'rgba(0, 245, 212, 0.5)';
-    g.lineWidth = 2;
+    // Outer crisp border of board
+    g.shadowBlur = 0;
+    g.shadowOffsetY = 0;
+    g.strokeStyle = '#1e40af';
+    g.lineWidth = 2.5;
     g.beginPath();
     g.roundRect ? g.roundRect(boardX, boardY, boardW, boardH, rad) : g.rect(boardX, boardY, boardW, boardH);
     g.stroke();
@@ -2599,14 +2626,14 @@ export function mount(container, ctx = {}) {
         const cy = boardY + (r + 0.5) * cellSize;
         const v = board[r * COLS + c];
 
-        // Subtle dark hole backing when empty
+        // Light recessed board hole when empty
         if (v === EMPTY) {
           g.beginPath();
           g.arc(cx, cy, discR, 0, Math.PI * 2);
-          g.fillStyle = 'rgba(4, 8, 20, 0.65)';
+          g.fillStyle = '#e8f1ff';
           g.fill();
-          g.strokeStyle = 'rgba(96, 165, 250, 0.22)';
-          g.lineWidth = 1.2;
+          g.strokeStyle = '#1d4ed8';
+          g.lineWidth = 1.6;
           g.stroke();
         } else {
           drawDisc(cx, cy, discR - 1, v, winSet.has(r * COLS + c));
@@ -2620,15 +2647,16 @@ export function mount(container, ctx = {}) {
       const ly = boardY + (lastMove.r + 0.5) * cellSize;
       g.save();
       g.beginPath();
-      g.arc(lx, ly, discR * 0.26, 0, Math.PI * 2);
+      g.arc(lx, ly, discR * 0.25, 0, Math.PI * 2);
       g.fillStyle = '#ffffff';
-      g.shadowColor = '#ffffff';
-      g.shadowBlur = 8;
+      g.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      g.lineWidth = 1.5;
       g.fill();
+      g.stroke();
       g.restore();
     }
 
-    // Winning 4-in-a-row neon laser beam
+    // Winning 4-in-a-row highlight beam
     if (winCells && winCells.length >= 4) {
       const first = winCells[0];
       const last = winCells[winCells.length - 1];
@@ -2636,21 +2664,21 @@ export function mount(container, ctx = {}) {
       const y1 = boardY + (first[0] + 0.5) * cellSize;
       const x2 = boardX + (last[1] + 0.5) * cellSize;
       const y2 = boardY + (last[0] + 0.5) * cellSize;
-      const winColor = winner === PLAYER ? '#00f5d4' : '#ff2a85';
+      const winColor = winner === PLAYER ? '#b91c1c' : '#a16207';
 
       g.save();
       g.lineCap = 'round';
       g.strokeStyle = winColor;
-      g.shadowColor = winColor;
-      g.shadowBlur = 22 + Math.sin(glowPhase * 10) * 6;
-      g.lineWidth = 8;
+      g.shadowColor = 'rgba(255, 255, 255, 0.9)';
+      g.shadowBlur = 14 + Math.sin(glowPhase * 10) * 5;
+      g.lineWidth = 9;
       g.beginPath();
       g.moveTo(x1, y1);
       g.lineTo(x2, y2);
       g.stroke();
 
       g.strokeStyle = '#ffffff';
-      g.lineWidth = 3;
+      g.lineWidth = 4;
       g.beginPath();
       g.moveTo(x1, y1);
       g.lineTo(x2, y2);

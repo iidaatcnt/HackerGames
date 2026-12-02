@@ -260,7 +260,7 @@ function renderGameCards() {
   els.gamesGrid.innerHTML = list
     .map((game) => {
       const meta = game.meta;
-      const accent = meta.accent || '#00f5d4';
+      const accent = meta.accent || '#0ea5e9';
       const best = score.getBest(meta.id);
       const bestBadge =
         best > 0
@@ -334,7 +334,7 @@ function renderUpcomingCards() {
 
   els.upcomingGrid.innerHTML = upcomingGames
     .map((item) => {
-      const accent = item.accent || '#a855f7';
+      const accent = item.accent || '#8b5cf6';
       return `
         <article
           class="upcoming-card"
@@ -421,7 +421,7 @@ function exitToPortal({ updateHash = true } = {}) {
   if (els.playView) els.playView.hidden = true;
   if (els.portalView) els.portalView.hidden = false;
   document.body.classList.remove('is-playing');
-  document.title = 'HackerGames | 中学生のためのネオン・ゲームポータル';
+  document.title = 'HackerGames | 中学生のためのワクワク・ミニゲーム広場';
 
   if (updateHash && window.location.hash.startsWith('#play/')) {
     if (window.history && typeof window.history.replaceState === 'function') {
@@ -584,12 +584,12 @@ function buildShell() {
       <main class="portal-main">
         <section class="hero-banner" aria-label="ポータル紹介">
           <div class="hero-copy">
-            <div class="hero-kicker">⚡ ZERO INSTALL ・ INSTANT PLAY</div>
+            <div class="hero-kicker">✨ インストール不要 ・ 0秒プレイ！</div>
             <h1 class="hero-title">ポチッと押して、0秒でプレイ開始！</h1>
             <p class="hero-desc">
               スマホ・タブレット・PCぜんぶ対応。今月のハイスコアを更新してDiscordでシェアしよう！
               <br />
-              <strong id="heroStats" style="color: var(--neon-cyan)"></strong>
+              <strong id="heroStats" class="hero-stats"></strong>
             </p>
           </div>
           <div class="hero-actions">

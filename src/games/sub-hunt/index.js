@@ -1,13 +1,13 @@
 export const meta = {
   id: 'sub-hunt',
-  title: 'ネオン・サブマリン',
-  subtitle: '深海のネオン潜水艦を爆雷で撃沈せよ！',
+  title: '深海サブマリン大作戦',
+  subtitle: '青い海を駆ける駆逐艦！カラフル潜水艦を爆雷で撃沈しよう！',
   category: 'arcade',
   grade: ['all'],
   playTime: 'short',
-  tags: ['アクション', '深海', 'アーケード', 'コンボ'],
+  tags: ['アクション', '海', 'アーケード', 'コンボ'],
   controls: 'タップ / キーボード両対応',
-  accent: '#00f5d4',
+  accent: '#0284c7',
   emoji: '🚢',
   concierge: {
     isStudy: false,
@@ -30,10 +30,10 @@ function rand(min, max) {
 }
 
 function getRank(score) {
-  if (score >= 12000) return { grade: 'S', color: '#ffd166', label: 'LEGEND ADMIRAL' };
-  if (score >= 6500) return { grade: 'A', color: '#00f5d4', label: 'ACE COMMANDER' };
-  if (score >= 2800) return { grade: 'B', color: '#4cc9f0', label: 'SUB HUNTER' };
-  return { grade: 'C', color: '#b8c0ff', label: 'ROOKIE CAPTAIN' };
+  if (score >= 12000) return { grade: 'S', color: '#d97706', label: 'LEGEND ADMIRAL' };
+  if (score >= 6500) return { grade: 'A', color: '#0284c7', label: 'ACE COMMANDER' };
+  if (score >= 2800) return { grade: 'B', color: '#0ea5e9', label: 'SUB HUNTER' };
+  return { grade: 'C', color: '#ea580c', label: 'ROOKIE CAPTAIN' };
 }
 
 /**
@@ -81,8 +81,8 @@ export function mount(container, ctx = {}) {
         min-height: 420px;
         display: flex;
         flex-direction: column;
-        background: #030712;
-        color: #e2f1ff;
+        background: #e0f2fe;
+        color: #0f172a;
         font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
         overflow: hidden;
         user-select: none;
@@ -96,8 +96,9 @@ export function mount(container, ctx = {}) {
         justify-content: space-between;
         gap: 8px;
         padding: 8px 12px;
-        background: linear-gradient(180deg, rgba(6, 14, 32, 0.96), rgba(4, 10, 24, 0.88));
-        border-bottom: 1px solid rgba(0, 245, 212, 0.25);
+        background: linear-gradient(180deg, #ffffff, #f0f9ff);
+        border-bottom: 1.5px solid #bae6fd;
+        box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08);
         z-index: 5;
         font-variant-numeric: tabular-nums;
       }
@@ -115,24 +116,23 @@ export function mount(container, ctx = {}) {
       .sh-stat-label {
         font-size: 10px;
         letter-spacing: 0.08em;
-        color: #6ee7e7;
-        opacity: 0.8;
+        color: #0284c7;
+        font-weight: 800;
       }
       .sh-stat-val {
         font-size: 18px;
-        font-weight: 800;
-        color: #ffffff;
-        text-shadow: 0 0 10px rgba(0, 245, 212, 0.5);
+        font-weight: 900;
+        color: #0f172a;
       }
       .sh-wave-badge {
-        padding: 3px 8px;
+        padding: 3px 9px;
         border-radius: 999px;
-        background: rgba(0, 245, 212, 0.14);
-        border: 1px solid rgba(0, 245, 212, 0.45);
-        color: #00f5d4;
+        background: #e0f2fe;
+        border: 1.5px solid #38bdf8;
+        color: #0369a1;
         font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 0.05em;
+        font-weight: 800;
+        letter-spacing: 0.04em;
         white-space: nowrap;
       }
       .sh-lives {
@@ -143,10 +143,10 @@ export function mount(container, ctx = {}) {
       }
       .sh-heart {
         transition: transform 0.2s, opacity 0.2s;
-        filter: drop-shadow(0 0 6px rgba(255, 77, 141, 0.8));
+        filter: drop-shadow(0 1px 2px rgba(239, 68, 68, 0.35));
       }
       .sh-heart.lost {
-        opacity: 0.2;
+        opacity: 0.22;
         filter: grayscale(1);
         transform: scale(0.82);
       }
@@ -163,20 +163,20 @@ export function mount(container, ctx = {}) {
         white-space: nowrap;
       }
       .sh-buff.rapid {
-        background: rgba(255, 209, 102, 0.2);
-        border: 1px solid #ffd166;
-        color: #ffd166;
+        background: #fef3c7;
+        border: 1.5px solid #f59e0b;
+        color: #b45309;
       }
       .sh-buff.triple {
-        background: rgba(181, 23, 158, 0.28);
-        border: 1px solid #f72585;
-        color: #ff70b8;
+        background: #fce7f3;
+        border: 1.5px solid #ec4899;
+        color: #be185d;
       }
       .sh-icon-btn {
-        background: rgba(15, 28, 56, 0.9);
-        color: #cfe9ff;
-        border: 1px solid rgba(0, 245, 212, 0.35);
-        border-radius: 8px;
+        background: #ffffff;
+        color: #0369a1;
+        border: 1.5px solid #bae6fd;
+        border-radius: 10px;
         width: 34px;
         height: 34px;
         display: inline-flex;
@@ -184,19 +184,20 @@ export function mount(container, ctx = {}) {
         justify-content: center;
         font-size: 15px;
         cursor: pointer;
+        box-shadow: 0 2px 4px rgba(2, 132, 199, 0.08);
         transition: background 0.15s, border-color 0.15s, transform 0.1s;
       }
       .sh-icon-btn:hover {
-        background: rgba(0, 245, 212, 0.18);
-        border-color: #00f5d4;
+        background: #e0f2fe;
+        border-color: #38bdf8;
       }
       .sh-icon-btn:active {
         transform: scale(0.92);
       }
       .sh-icon-btn.active {
-        background: rgba(0, 245, 212, 0.24);
-        border-color: #00f5d4;
-        box-shadow: 0 0 10px rgba(0, 245, 212, 0.35);
+        background: #0284c7;
+        border-color: #0369a1;
+        color: #ffffff;
       }
       .sh-stage {
         position: relative;
@@ -217,9 +218,9 @@ export function mount(container, ctx = {}) {
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-        background: linear-gradient(180deg, rgba(5, 13, 30, 0.96), rgba(3, 8, 20, 1));
-        border-top: 1px solid rgba(0, 245, 212, 0.28);
+        padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+        background: linear-gradient(180deg, #e0f2fe, #bae6fd);
+        border-top: 2px solid #7dd3fc;
         z-index: 5;
       }
       .sh-touch-pad.visible {
@@ -231,41 +232,43 @@ export function mount(container, ctx = {}) {
       }
       .sh-pad-btn {
         height: 58px;
-        min-width: 72px;
-        border-radius: 14px;
-        border: 2px solid rgba(0, 245, 212, 0.55);
-        background: radial-gradient(circle at 50% 30%, rgba(0, 245, 212, 0.22), rgba(7, 22, 46, 0.92));
-        color: #e6fffa;
+        min-width: 74px;
+        border-radius: 16px;
+        border: 2px solid #0284c7;
+        background: linear-gradient(180deg, #ffffff, #e0f2fe);
+        color: #0369a1;
         font-size: 22px;
-        font-weight: 800;
+        font-weight: 900;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        box-shadow: 0 0 14px rgba(0, 245, 212, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        box-shadow: 0 4px 0 #0284c7, 0 6px 12px rgba(2, 132, 199, 0.18);
         touch-action: none;
         user-select: none;
         -webkit-tap-highlight-color: transparent;
+        transition: transform 0.06s, box-shadow 0.06s;
       }
       .sh-pad-btn.pressed {
-        background: rgba(0, 245, 212, 0.42);
-        transform: scale(0.95);
-        box-shadow: 0 0 22px rgba(0, 245, 212, 0.6);
+        background: #bae6fd;
+        transform: translateY(3px);
+        box-shadow: 0 1px 0 #0284c7;
       }
       .sh-pad-fire {
         flex: 0 1 168px;
         width: 150px;
-        border-color: rgba(247, 37, 133, 0.8);
-        background: radial-gradient(circle at 50% 30%, rgba(247, 37, 133, 0.35), rgba(45, 8, 34, 0.94));
-        color: #ffe5f1;
+        border-color: #c2410c;
+        background: linear-gradient(180deg, #fb923c, #f97316);
+        color: #ffffff;
         font-size: 16px;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.05em;
         gap: 6px;
-        box-shadow: 0 0 18px rgba(247, 37, 133, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        box-shadow: 0 4px 0 #c2410c, 0 6px 14px rgba(234, 88, 12, 0.28);
       }
       .sh-pad-fire.pressed {
-        background: rgba(247, 37, 133, 0.6);
-        box-shadow: 0 0 26px rgba(247, 37, 133, 0.75);
+        background: #ea580c;
+        transform: translateY(3px);
+        box-shadow: 0 1px 0 #c2410c;
       }
       .sh-overlay {
         position: absolute;
@@ -274,7 +277,7 @@ export function mount(container, ctx = {}) {
         align-items: center;
         justify-content: center;
         padding: 16px;
-        background: radial-gradient(circle at 50% 40%, rgba(6, 18, 42, 0.82), rgba(2, 6, 18, 0.92));
+        background: radial-gradient(circle at 50% 40%, rgba(14, 165, 233, 0.28), rgba(15, 23, 42, 0.48));
         backdrop-filter: blur(5px);
         z-index: 10;
       }
@@ -285,54 +288,55 @@ export function mount(container, ctx = {}) {
         width: 100%;
         max-width: 420px;
         padding: 22px 20px;
-        border-radius: 18px;
-        background: linear-gradient(160deg, rgba(10, 22, 48, 0.95), rgba(5, 11, 26, 0.97));
-        border: 1px solid rgba(0, 245, 212, 0.42);
-        box-shadow: 0 16px 50px rgba(0, 0, 0, 0.65), 0 0 30px rgba(0, 245, 212, 0.14);
+        border-radius: 22px;
+        background: #ffffff;
+        border: 2px solid #7dd3fc;
+        box-shadow: 0 18px 44px rgba(2, 132, 199, 0.22);
         text-align: center;
+        color: #0f172a;
       }
       .sh-title {
         margin: 0 0 4px;
-        font-size: 28px;
+        font-size: 26px;
         font-weight: 900;
-        letter-spacing: 0.06em;
-        background: linear-gradient(90deg, #00f5d4, #4cc9f0, #f72585);
+        letter-spacing: 0.04em;
+        background: linear-gradient(90deg, #0284c7, #0ea5e9 55%, #f97316);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
-        text-shadow: 0 0 24px rgba(0, 245, 212, 0.25);
       }
       .sh-sub {
         margin: 0 0 14px;
         font-size: 13px;
-        color: #9ec5fe;
+        font-weight: 600;
+        color: #475569;
       }
       .sh-best-pill {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 5px 12px;
+        padding: 5px 14px;
         margin-bottom: 14px;
         border-radius: 999px;
-        background: rgba(255, 209, 102, 0.12);
-        border: 1px solid rgba(255, 209, 102, 0.45);
-        color: #ffd166;
+        background: #fef9c3;
+        border: 1.5px solid #fde047;
+        color: #a16207;
         font-size: 12px;
-        font-weight: 700;
+        font-weight: 800;
       }
       .sh-controls-box {
         text-align: left;
-        background: rgba(2, 8, 22, 0.65);
-        border: 1px solid rgba(76, 201, 240, 0.25);
-        border-radius: 12px;
+        background: #f0f9ff;
+        border: 1.5px solid #bae6fd;
+        border-radius: 14px;
         padding: 10px 12px;
         margin-bottom: 16px;
         font-size: 12px;
         line-height: 1.65;
-        color: #cde4ff;
+        color: #334155;
       }
       .sh-controls-box strong {
-        color: #00f5d4;
+        color: #0284c7;
       }
       .sh-btn-row {
         display: flex;
@@ -342,11 +346,11 @@ export function mount(container, ctx = {}) {
       .sh-btn {
         width: 100%;
         padding: 12px 16px;
-        border-radius: 12px;
+        border-radius: 13px;
         border: none;
         font-size: 15px;
         font-weight: 800;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.04em;
         cursor: pointer;
         transition: transform 0.12s, box-shadow 0.15s, filter 0.15s;
       }
@@ -354,22 +358,22 @@ export function mount(container, ctx = {}) {
         transform: scale(0.97);
       }
       .sh-btn-primary {
-        background: linear-gradient(90deg, #00f5d4, #00bbf9);
-        color: #031120;
-        box-shadow: 0 0 22px rgba(0, 245, 212, 0.45);
+        background: linear-gradient(90deg, #0ea5e9, #0284c7);
+        color: #ffffff;
+        box-shadow: 0 6px 16px rgba(2, 132, 199, 0.28);
       }
       .sh-btn-primary:hover {
-        filter: brightness(1.08);
+        filter: brightness(1.06);
       }
       .sh-btn-discord {
-        background: linear-gradient(90deg, #5865f2, #7b61ff);
+        background: #5865f2;
         color: #ffffff;
-        box-shadow: 0 0 18px rgba(88, 101, 242, 0.4);
+        box-shadow: 0 4px 12px rgba(88, 101, 242, 0.28);
       }
       .sh-btn-ghost {
-        background: rgba(255, 255, 255, 0.07);
-        color: #cfe9ff;
-        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: #f1f5f9;
+        color: #334155;
+        border: 1.5px solid #cbd5e1;
       }
       .sh-rank-badge {
         display: inline-flex;
@@ -381,9 +385,9 @@ export function mount(container, ctx = {}) {
         font-size: 38px;
         font-weight: 900;
         margin: 4px auto 6px;
-        background: rgba(255, 255, 255, 0.06);
-        border: 2px solid currentColor;
-        box-shadow: 0 0 24px currentColor;
+        background: #f0f9ff;
+        border: 2.5px solid currentColor;
+        box-shadow: 0 6px 18px rgba(2, 132, 199, 0.16);
       }
       .sh-result-grid {
         display: grid;
@@ -392,26 +396,27 @@ export function mount(container, ctx = {}) {
         margin: 12px 0 14px;
       }
       .sh-result-cell {
-        background: rgba(2, 8, 22, 0.65);
-        border: 1px solid rgba(0, 245, 212, 0.2);
-        border-radius: 10px;
+        background: #f8fafc;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 12px;
         padding: 8px 10px;
       }
       .sh-result-cell span {
         display: block;
         font-size: 10px;
-        color: #7cc4fa;
+        font-weight: 700;
+        color: #64748b;
       }
       .sh-result-cell strong {
         font-size: 18px;
-        color: #ffffff;
+        color: #0f172a;
       }
       .sh-new-record {
         display: inline-block;
-        padding: 3px 10px;
+        padding: 3px 12px;
         border-radius: 999px;
-        background: linear-gradient(90deg, #ffd166, #ff6b6b);
-        color: #14080e;
+        background: linear-gradient(90deg, #f97316, #f59e0b);
+        color: #ffffff;
         font-size: 11px;
         font-weight: 900;
         letter-spacing: 0.08em;
@@ -458,16 +463,16 @@ export function mount(container, ctx = {}) {
       <canvas class="sh-canvas" data-el="canvas"></canvas>
       <div class="sh-overlay" data-el="titleOverlay">
         <div class="sh-card">
-          <h2 class="sh-title">NEON SUB HUNT</h2>
-          <p class="sh-sub">深海のサイバー潜水艦を爆雷で撃沈せよ！</p>
+          <h2 class="sh-title">🚢 深海サブマリン大作戦</h2>
+          <p class="sh-sub">青い海にひそむカラフル潜水艦を爆雷で撃沈しよう！</p>
           <div class="sh-best-pill" data-el="titleBest">🏆 今月BEST: 0</div>
           <div class="sh-controls-box">
             <div><strong>PC操作：</strong> ← / → または A / D で移動、Space / ↓ / Enter で爆雷投下</div>
             <div><strong>スマホ・タブレット：</strong> 下部ボタン または 海面をドラッグ移動＆タップ投下</div>
-            <div><strong>攻略のコツ：</strong> 爆風で連鎖コンボ！魚雷は左右でかわすか爆雷で迎撃せよ！</div>
+            <div><strong>攻略のコツ：</strong> 爆風で連鎖コンボ！魚雷は左右でかわすか爆雷で迎撃しよう！</div>
           </div>
           <div class="sh-btn-row">
-            <button type="button" class="sh-btn sh-btn-primary" data-el="startBtn">▶ START MISSION</button>
+            <button type="button" class="sh-btn sh-btn-primary" data-el="startBtn">▶ 出撃する！</button>
           </div>
         </div>
       </div>
@@ -475,7 +480,7 @@ export function mount(container, ctx = {}) {
         <div class="sh-card">
           <div data-el="newRecordBadge"></div>
           <div class="sh-rank-badge" data-el="rankBadge">A</div>
-          <div style="font-size:12px;font-weight:800;letter-spacing:0.1em;color:#80ffea;" data-el="rankLabel">ACE COMMANDER</div>
+          <div style="font-size:12px;font-weight:800;letter-spacing:0.1em;color:#0284c7;" data-el="rankLabel">ACE COMMANDER</div>
           <div class="sh-result-grid">
             <div class="sh-result-cell"><span>FINAL SCORE</span><strong data-el="resScore">0</strong></div>
             <div class="sh-result-cell"><span>今月 BEST</span><strong data-el="resBest">0</strong></div>
@@ -579,11 +584,11 @@ export function mount(container, ctx = {}) {
   let dragStartTime = 0;
   let dragMoved = false;
 
-  const stars = Array.from({ length: 42 }, () => ({
-    rx: Math.random(),
-    ry: Math.random(),
-    size: rand(0.8, 2.2),
-    twinkle: rand(0, Math.PI * 2),
+  const clouds = Array.from({ length: 6 }, (_, i) => ({
+    rx: (i * 0.19 + rand(0, 0.08)) % 1.15,
+    ry: rand(0.16, 0.62),
+    scale: rand(0.7, 1.25),
+    speed: rand(0.008, 0.018),
   }));
 
   const state = {
@@ -804,8 +809,8 @@ export function mount(container, ctx = {}) {
     }
 
     // 着水スプラッシュ
-    spawnParticles(sx, surfaceY + 2, '#00f5d4', 6, 30, 95);
-    spawnRing(sx, surfaceY + 4, 28, '#00f5d4', 1.8, 120);
+    spawnParticles(sx, surfaceY + 2, '#ffffff', 7, 30, 95);
+    spawnRing(sx, surfaceY + 4, 28, '#e0f2fe', 2, 120);
     sound.play('drop');
   }
 
@@ -834,15 +839,16 @@ export function mount(container, ctx = {}) {
         hp,
         maxHp: hp,
         points: 1500 + state.wave * 250,
-        color: '#ff2a85',
-        glow: '#ff006e',
+        color: '#ef4444',
+        bodyLight: '#fecaca',
+        glow: '#f97316',
         fireTimer: 1.5,
         chargeTimer: 0,
         hitFlash: 0,
         sonarLit: 0,
       });
-      showBanner('⚠ WARNING: LEVIATHAN', '巨大ボス潜水艦が出現！', 2.4);
-      addFlash('#ff2a85', 0.25);
+      showBanner('⚠ WARNING: キング潜水艦', '巨大ボス潜水艦が出現！', 2.4);
+      addFlash('#f97316', 0.22);
       sound.startBgm('boss');
       updateHud();
       return;
@@ -859,37 +865,40 @@ export function mount(container, ctx = {}) {
     let spec;
     if (type === 'viper') {
       spec = {
-        w: 44,
-        h: 17,
+        w: 46,
+        h: 18,
         speed: rand(128, 172) * speedScale,
         hp: 1,
         points: 250,
-        color: '#ffd166',
-        glow: '#ff9f1c',
+        color: '#facc15',
+        bodyLight: '#fef9c3',
+        glow: '#f59e0b',
         fireMin: 2.2,
         fireMax: 4.0,
       };
     } else if (type === 'cruiser') {
       spec = {
-        w: 66,
-        h: 24,
+        w: 68,
+        h: 25,
         speed: rand(64, 90) * speedScale,
         hp: 2,
         points: 400,
-        color: '#f72585',
-        glow: '#b5179e',
+        color: '#a855f7',
+        bodyLight: '#e9d5ff',
+        glow: '#c084fc',
         fireMin: 1.8,
         fireMax: 3.1,
       };
     } else {
       spec = {
-        w: 54,
-        h: 20,
+        w: 56,
+        h: 21,
         speed: rand(80, 118) * speedScale,
         hp: 1,
         points: 120,
-        color: '#4cc9f0',
-        glow: '#00f5d4',
+        color: '#fb923c',
+        bodyLight: '#fed7aa',
+        glow: '#f97316',
         fireMin: 2.5,
         fireMax: 4.5,
       };
@@ -910,6 +919,7 @@ export function mount(container, ctx = {}) {
       maxHp: spec.hp,
       points: spec.points,
       color: spec.color,
+      bodyLight: spec.bodyLight,
       glow: spec.glow,
       fireTimer: rand(spec.fireMin * 0.7, spec.fireMax),
       chargeTimer: 0,
@@ -1140,7 +1150,7 @@ export function mount(container, ctx = {}) {
       state.sonarTimer -= dt;
       if (state.sonarTimer <= 0) {
         state.sonarTimer = 2.8;
-        spawnRing(viewW * 0.5, surfaceY + (viewH - surfaceY) * 0.45, Math.max(viewW, viewH) * 0.6, 'rgba(0, 245, 212, 0.55)', 1.5, 160, true);
+        spawnRing(viewW * 0.5, surfaceY + (viewH - surfaceY) * 0.45, Math.max(viewW, viewH) * 0.6, 'rgba(255, 255, 255, 0.45)', 1.5, 160, true);
       }
       return;
     }
@@ -1149,7 +1159,7 @@ export function mount(container, ctx = {}) {
     state.sonarTimer -= dt;
     if (state.sonarTimer <= 0) {
       state.sonarTimer = 2.6;
-      spawnRing(state.ship.x, surfaceY + 12, Math.max(viewW, viewH) * 0.85, 'rgba(0, 245, 212, 0.5)', 1.6, 210, true);
+      spawnRing(state.ship.x, surfaceY + 12, Math.max(viewW, viewH) * 0.85, 'rgba(224, 242, 254, 0.5)', 1.6, 210, true);
     }
 
     // コンボタイマー
@@ -1193,8 +1203,8 @@ export function mount(container, ctx = {}) {
         y: surfaceY + 2,
         vx: -Math.sign(ship.vx) * rand(20, 60),
         vy: rand(-24, -4),
-        r: rand(1.4, 3),
-        color: '#00f5d4',
+        r: rand(1.6, 3.2),
+        color: '#ffffff',
         life: 0.35,
         maxLife: 0.35,
         drag: 0.92,
@@ -1459,44 +1469,105 @@ export function mount(container, ctx = {}) {
       ctx2d.translate(ox, oy);
     }
 
-    // 1. 夜空
+    // 1. 明るい昼の青空グラデーション
     const skyGrad = ctx2d.createLinearGradient(0, 0, 0, surfaceY);
-    skyGrad.addColorStop(0, '#04081a');
-    skyGrad.addColorStop(1, '#0c1c3e');
+    skyGrad.addColorStop(0, '#38bdf8');
+    skyGrad.addColorStop(0.6, '#7dd3fc');
+    skyGrad.addColorStop(1, '#e0f2fe');
     ctx2d.fillStyle = skyGrad;
     ctx2d.fillRect(0, 0, viewW, surfaceY);
 
-    // 星
-    for (const s of stars) {
-      const alpha = 0.35 + 0.55 * Math.sin(state.time * 2.2 + s.twinkle);
-      ctx2d.fillStyle = `rgba(180, 235, 255, ${alpha.toFixed(2)})`;
-      ctx2d.fillRect(s.rx * viewW, s.ry * (surfaceY - 14), s.size, s.size);
+    // やさしい太陽
+    const sunX = viewW * 0.84;
+    const sunY = Math.max(18, surfaceY * 0.34);
+    const sunGlow = ctx2d.createRadialGradient(sunX, sunY, 4, sunX, sunY, 38);
+    sunGlow.addColorStop(0, '#fef08a');
+    sunGlow.addColorStop(0.45, 'rgba(253, 224, 71, 0.55)');
+    sunGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+    ctx2d.fillStyle = sunGlow;
+    ctx2d.beginPath();
+    ctx2d.arc(sunX, sunY, 38, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.fillStyle = '#fde047';
+    ctx2d.beginPath();
+    ctx2d.arc(sunX, sunY, 13, 0, Math.PI * 2);
+    ctx2d.fill();
+
+    // ふわふわ白い雲
+    for (const cl of clouds) {
+      const cx = (((cl.rx + state.time * cl.speed) % 1.25) - 0.12) * viewW;
+      const cy = cl.ry * (surfaceY - 12);
+      const s = cl.scale * clamp(surfaceY / 88, 0.65, 1.1);
+      ctx2d.save();
+      ctx2d.translate(cx, cy);
+      ctx2d.scale(s, s);
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx2d.beginPath();
+      ctx2d.arc(-14, 3, 10, 0, Math.PI * 2);
+      ctx2d.arc(0, -2, 13, 0, Math.PI * 2);
+      ctx2d.arc(14, 3, 9, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.restore();
     }
 
-    // 遠景サイバー都市シルエット
-    ctx2d.fillStyle = 'rgba(8, 22, 52, 0.9)';
-    const bCount = Math.ceil(viewW / 44);
-    for (let i = 0; i < bCount; i++) {
-      const bw = 32;
-      const bh = 12 + ((i * 37) % 28);
-      ctx2d.fillRect(i * 44, surfaceY - bh, bw, bh);
+    // 遠景の爽やかな島と小さな白い灯台シルエット
+    ctx2d.fillStyle = '#7dd3fc';
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, surfaceY);
+    for (let x = 0; x <= viewW; x += 60) {
+      const h = 5 + Math.sin(x * 0.015 + 1.2) * 5 + Math.cos(x * 0.03) * 3;
+      ctx2d.lineTo(x, surfaceY - Math.max(2, h));
     }
+    ctx2d.lineTo(viewW, surfaceY);
+    ctx2d.closePath();
+    ctx2d.fill();
 
-    // 2. 深海グラデーション
+    // 緑の小島（左奥）
+    const islX = viewW * 0.14;
+    ctx2d.fillStyle = '#34d399';
+    ctx2d.beginPath();
+    ctx2d.ellipse(islX, surfaceY + 2, 34, 11, 0, Math.PI, Math.PI * 2);
+    ctx2d.fill();
+    // 白い灯台
+    ctx2d.fillStyle = '#ffffff';
+    ctx2d.fillRect(islX - 3, surfaceY - 17, 6, 12);
+    ctx2d.fillStyle = '#ef4444';
+    ctx2d.fillRect(islX - 4, surfaceY - 19, 8, 3);
+
+    // 2. 澄んだアクアブルー〜ディープブルーの海グラデーション
     const seaGrad = ctx2d.createLinearGradient(0, surfaceY, 0, viewH);
-    seaGrad.addColorStop(0, '#072244');
-    seaGrad.addColorStop(0.35, '#04142b');
-    seaGrad.addColorStop(1, '#020611');
+    seaGrad.addColorStop(0, '#0ea5e9');
+    seaGrad.addColorStop(0.32, '#0284c7');
+    seaGrad.addColorStop(0.72, '#0369a1');
+    seaGrad.addColorStop(1, '#1e3a8a');
     ctx2d.fillStyle = seaGrad;
     ctx2d.fillRect(0, surfaceY, viewW, viewH - surfaceY);
 
-    // 深海サイバー深度グリッド
-    ctx2d.strokeStyle = 'rgba(0, 245, 212, 0.06)';
+    // 海面から差し込む太陽の光のカーテン（サンビーム）
+    ctx2d.save();
+    for (let i = 0; i < 4; i++) {
+      const bx = viewW * (0.16 + i * 0.23) + Math.sin(state.time * 0.7 + i) * 14;
+      const beamGrad = ctx2d.createLinearGradient(bx, surfaceY, bx + 40, viewH * 0.85);
+      beamGrad.addColorStop(0, 'rgba(224, 242, 254, 0.22)');
+      beamGrad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+      ctx2d.fillStyle = beamGrad;
+      ctx2d.beginPath();
+      ctx2d.moveTo(bx - 16, surfaceY);
+      ctx2d.lineTo(bx + 18, surfaceY);
+      ctx2d.lineTo(bx + 76, viewH);
+      ctx2d.lineTo(bx + 14, viewH);
+      ctx2d.closePath();
+      ctx2d.fill();
+    }
+    ctx2d.restore();
+
+    // 明るい海の深度ライン
+    ctx2d.strokeStyle = 'rgba(224, 242, 254, 0.16)';
     ctx2d.lineWidth = 1;
     const depthStep = 64;
-    ctx2d.font = '10px monospace';
-    ctx2d.fillStyle = 'rgba(0, 245, 212, 0.22)';
-    for (let y = surfaceY + depthStep, m = 100; y < viewH; y += depthStep, m += 100) {
+    ctx2d.font = 'bold 10px system-ui, sans-serif';
+    ctx2d.fillStyle = 'rgba(224, 242, 254, 0.55)';
+    for (let y = surfaceY + depthStep, m = 100; y < viewH - 18; y += depthStep, m += 100) {
       ctx2d.beginPath();
       ctx2d.moveTo(0, y);
       ctx2d.lineTo(viewW, y);
@@ -1504,12 +1575,26 @@ export function mount(container, ctx = {}) {
       ctx2d.fillText(`-${m}m`, 8, y - 4);
     }
 
+    // 海底のやさしい砂地シルエット
+    ctx2d.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, viewH);
+    for (let x = 0; x <= viewW; x += 32) {
+      const sy = viewH - 8 + Math.sin(x * 0.04) * 3;
+      ctx2d.lineTo(x, sy);
+    }
+    ctx2d.lineTo(viewW, viewH);
+    ctx2d.closePath();
+    ctx2d.fill();
+
     // 環境水泡
     for (const b of state.ambientBubbles) {
-      ctx2d.strokeStyle = `rgba(120, 240, 255, ${b.alpha})`;
-      ctx2d.lineWidth = 1;
+      ctx2d.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.65, b.alpha + 0.15)})`;
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx2d.lineWidth = 1.2;
       ctx2d.beginPath();
       ctx2d.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx2d.fill();
       ctx2d.stroke();
     }
 
@@ -1518,7 +1603,7 @@ export function mount(container, ctx = {}) {
       const prog = w.r / w.maxR;
       const alpha = Math.max(0, 1 - prog);
       ctx2d.save();
-      ctx2d.globalAlpha = alpha * (w.isSonar ? 0.55 : 0.85);
+      ctx2d.globalAlpha = alpha * (w.isSonar ? 0.5 : 0.85);
       ctx2d.strokeStyle = w.color;
       ctx2d.lineWidth = w.lineWidth;
       ctx2d.beginPath();
@@ -1532,44 +1617,43 @@ export function mount(container, ctx = {}) {
       drawSubmarine(sub);
     }
 
-    // 4. 爆雷の描画
+    // 4. 爆雷の描画（ポップなネイビー＆イエロー）
     for (const b of state.bombs) {
       ctx2d.save();
       ctx2d.translate(b.x, b.y);
-      ctx2d.shadowColor = '#00f5d4';
-      ctx2d.shadowBlur = 12;
-      ctx2d.fillStyle = '#091a32';
-      ctx2d.strokeStyle = '#00f5d4';
+      ctx2d.fillStyle = '#1e293b';
+      ctx2d.strokeStyle = '#ffffff';
       ctx2d.lineWidth = 2;
       ctx2d.beginPath();
       ctx2d.arc(0, 0, b.r, 0, Math.PI * 2);
       ctx2d.fill();
       ctx2d.stroke();
-      // 中心コア（点滅）
-      ctx2d.fillStyle = Math.sin(state.time * 24) > 0 ? '#ff4d8d' : '#ffd166';
+      // 点滅ライト
+      ctx2d.fillStyle = Math.sin(state.time * 24) > 0 ? '#facc15' : '#ef4444';
       ctx2d.beginPath();
-      ctx2d.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx2d.arc(0, 0, 3.2, 0, Math.PI * 2);
       ctx2d.fill();
       ctx2d.restore();
     }
 
-    // 5. 魚雷の描画
+    // 5. 魚雷の描画（赤い警戒魚雷）
     for (const t of state.torpedoes) {
       ctx2d.save();
       ctx2d.translate(t.x, t.y);
       const ang = Math.atan2(t.vy, t.vx) + Math.PI / 2;
       ctx2d.rotate(ang);
-      ctx2d.shadowColor = '#ff2a85';
-      ctx2d.shadowBlur = 12;
-      ctx2d.fillStyle = '#ff4d8d';
+      ctx2d.fillStyle = '#ef4444';
+      ctx2d.strokeStyle = '#ffffff';
+      ctx2d.lineWidth = 1.5;
       ctx2d.beginPath();
       ctx2d.moveTo(0, -10);
-      ctx2d.lineTo(4.5, 4);
+      ctx2d.lineTo(5, 4);
       ctx2d.lineTo(0, 8);
-      ctx2d.lineTo(-4.5, 4);
+      ctx2d.lineTo(-5, 4);
       ctx2d.closePath();
       ctx2d.fill();
-      ctx2d.fillStyle = '#ffffff';
+      ctx2d.stroke();
+      ctx2d.fillStyle = '#fef08a';
       ctx2d.beginPath();
       ctx2d.arc(0, -3, 2, 0, Math.PI * 2);
       ctx2d.fill();
@@ -1581,10 +1665,10 @@ export function mount(container, ctx = {}) {
       drawItem(it);
     }
 
-    // 7. ネオン波（海面）
+    // 7. 爽やかな白波（海面）
     drawSurfaceWaves();
 
-    // 8. 自機（サイバー駆逐艦）
+    // 8. 自機（ポップな駆逐艦）
     drawDestroyer();
 
     // 9. パーティクル
@@ -1593,24 +1677,23 @@ export function mount(container, ctx = {}) {
       ctx2d.save();
       ctx2d.globalAlpha = alpha;
       ctx2d.fillStyle = p.color;
-      ctx2d.shadowColor = p.color;
-      ctx2d.shadowBlur = 8;
       ctx2d.beginPath();
       ctx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx2d.fill();
       ctx2d.restore();
     }
 
-    // 10. フローティングスコア＆コンボ
+    // 10. フローティングスコア＆コンボ（視認性抜群の白縁/濃紺縁付き）
     for (const pop of state.popups) {
       const alpha = clamp(pop.life / pop.maxLife, 0, 1);
       ctx2d.save();
       ctx2d.globalAlpha = alpha;
       ctx2d.font = `900 ${pop.size}px system-ui, sans-serif`;
       ctx2d.textAlign = 'center';
+      ctx2d.lineWidth = 3.5;
+      ctx2d.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx2d.strokeText(pop.text, pop.x, pop.y);
       ctx2d.fillStyle = pop.color;
-      ctx2d.shadowColor = pop.color;
-      ctx2d.shadowBlur = 10;
       ctx2d.fillText(pop.text, pop.x, pop.y);
       ctx2d.restore();
     }
@@ -1621,14 +1704,15 @@ export function mount(container, ctx = {}) {
       ctx2d.save();
       ctx2d.textAlign = 'right';
       ctx2d.font = '900 22px system-ui, sans-serif';
-      ctx2d.fillStyle = '#ffd166';
-      ctx2d.shadowColor = '#ff6b6b';
-      ctx2d.shadowBlur = 12;
+      ctx2d.lineWidth = 4;
+      ctx2d.strokeStyle = '#c2410c';
+      ctx2d.strokeText(`${state.combo} COMBO!`, viewW - 14, surfaceY - 22);
+      ctx2d.fillStyle = '#fde047';
       ctx2d.fillText(`${state.combo} COMBO!`, viewW - 14, surfaceY - 22);
-      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx2d.fillRect(viewW - 124, surfaceY - 14, 110, 5);
-      ctx2d.fillStyle = '#ffd166';
-      ctx2d.fillRect(viewW - 124, surfaceY - 14, 110 * ratio, 5);
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx2d.fillRect(viewW - 124, surfaceY - 14, 110, 6);
+      ctx2d.fillStyle = '#f97316';
+      ctx2d.fillRect(viewW - 124, surfaceY - 14, 110 * ratio, 6);
       ctx2d.restore();
     }
 
@@ -1639,10 +1723,10 @@ export function mount(container, ctx = {}) {
       ctx2d.globalAlpha = alpha;
       ctx2d.textAlign = 'center';
       const cy = surfaceY + (viewH - surfaceY) * 0.34;
-      ctx2d.fillStyle = 'rgba(4, 12, 30, 0.72)';
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.94)';
       ctx2d.fillRect(0, cy - 34, viewW, 64);
-      ctx2d.strokeStyle = 'rgba(0, 245, 212, 0.5)';
-      ctx2d.lineWidth = 1.5;
+      ctx2d.strokeStyle = state.bossActive ? '#ef4444' : '#0ea5e9';
+      ctx2d.lineWidth = 2.5;
       ctx2d.beginPath();
       ctx2d.moveTo(0, cy - 34);
       ctx2d.lineTo(viewW, cy - 34);
@@ -1650,16 +1734,13 @@ export function mount(container, ctx = {}) {
       ctx2d.lineTo(viewW, cy + 30);
       ctx2d.stroke();
 
-      ctx2d.font = '900 26px system-ui, sans-serif';
-      ctx2d.fillStyle = state.bossActive ? '#ff4d8d' : '#00f5d4';
-      ctx2d.shadowColor = ctx2d.fillStyle;
-      ctx2d.shadowBlur = 16;
-      ctx2d.fillText(state.bannerText, viewW * 0.5, cy);
+      ctx2d.font = '900 24px system-ui, sans-serif';
+      ctx2d.fillStyle = state.bossActive ? '#dc2626' : '#0284c7';
+      ctx2d.fillText(state.bannerText, viewW * 0.5, cy - 2);
       if (state.bannerSub) {
         ctx2d.font = '700 13px system-ui, sans-serif';
-        ctx2d.fillStyle = '#e2f1ff';
-        ctx2d.shadowBlur = 0;
-        ctx2d.fillText(state.bannerSub, viewW * 0.5, cy + 20);
+        ctx2d.fillStyle = '#334155';
+        ctx2d.fillText(state.bannerSub, viewW * 0.5, cy + 19);
       }
       ctx2d.restore();
     }
@@ -1676,28 +1757,26 @@ export function mount(container, ctx = {}) {
 
   function drawSurfaceWaves() {
     ctx2d.save();
-    // 背面波
+    // 背面の水色波
     ctx2d.beginPath();
     ctx2d.moveTo(0, surfaceY);
     for (let x = 0; x <= viewW; x += 18) {
       const y = surfaceY + Math.sin(x * 0.025 + state.time * 2.4) * 3.5;
       ctx2d.lineTo(x, y);
     }
-    ctx2d.strokeStyle = 'rgba(76, 201, 240, 0.45)';
-    ctx2d.lineWidth = 2;
+    ctx2d.strokeStyle = 'rgba(186, 230, 253, 0.8)';
+    ctx2d.lineWidth = 2.5;
     ctx2d.stroke();
 
-    // 前面ネオン波
+    // 前面の白い波頭
     ctx2d.beginPath();
     ctx2d.moveTo(0, surfaceY + 2);
     for (let x = 0; x <= viewW; x += 16) {
       const y = surfaceY + 2 + Math.sin(x * 0.032 - state.time * 3.1) * 3;
       ctx2d.lineTo(x, y);
     }
-    ctx2d.strokeStyle = '#00f5d4';
-    ctx2d.shadowColor = '#00f5d4';
-    ctx2d.shadowBlur = 10;
-    ctx2d.lineWidth = 2.2;
+    ctx2d.strokeStyle = '#ffffff';
+    ctx2d.lineWidth = 2.8;
     ctx2d.stroke();
     ctx2d.restore();
   }
@@ -1713,55 +1792,72 @@ export function mount(container, ctx = {}) {
 
     // パワーアップオーラ
     if (ship.tripleTimer > 0 || ship.rapidTimer > 0) {
-      ctx2d.strokeStyle = ship.tripleTimer > 0 ? '#ff70b8' : '#ffd166';
-      ctx2d.lineWidth = 1.6;
-      ctx2d.shadowColor = ctx2d.strokeStyle;
-      ctx2d.shadowBlur = 12;
+      ctx2d.strokeStyle = ship.tripleTimer > 0 ? '#ec4899' : '#f59e0b';
+      ctx2d.lineWidth = 2.5;
       ctx2d.beginPath();
-      ctx2d.ellipse(0, -4, 38, 16, 0, 0, Math.PI * 2);
+      ctx2d.ellipse(0, -4, 38, 17, 0, 0, Math.PI * 2);
       ctx2d.stroke();
     }
 
-    // 艦体（サイバー駆逐艦）
-    ctx2d.shadowColor = '#00f5d4';
-    ctx2d.shadowBlur = 14;
-    ctx2d.fillStyle = '#0a1f3d';
-    ctx2d.strokeStyle = '#00f5d4';
+    // 艦体（爽やかな白×ネイビー×レッドの駆逐艦）
+    ctx2d.fillStyle = '#ffffff';
+    ctx2d.strokeStyle = '#1e3a8a';
     ctx2d.lineWidth = 2;
 
     ctx2d.beginPath();
-    ctx2d.moveTo(-30, 4);
-    ctx2d.lineTo(-24, -6);
-    ctx2d.lineTo(24, -6);
-    ctx2d.lineTo(32, 4);
-    ctx2d.lineTo(22, 8);
-    ctx2d.lineTo(-22, 8);
+    ctx2d.moveTo(-31, 4);
+    ctx2d.lineTo(-24, -7);
+    ctx2d.lineTo(24, -7);
+    ctx2d.lineTo(33, 4);
+    ctx2d.lineTo(22, 9);
+    ctx2d.lineTo(-22, 9);
     ctx2d.closePath();
     ctx2d.fill();
     ctx2d.stroke();
 
-    // 艦橋
-    ctx2d.fillStyle = '#102b52';
+    // 元気な赤い喫水ストライプ
+    ctx2d.fillStyle = '#ef4444';
+    ctx2d.fillRect(-24, 3.5, 48, 3.5);
+
+    // 煙突（オレンジ）
+    ctx2d.fillStyle = '#f97316';
+    ctx2d.strokeStyle = '#1e3a8a';
+    ctx2d.lineWidth = 1.6;
+    ctx2d.fillRect(-17, -14, 6, 7);
+    ctx2d.strokeRect(-17, -14, 6, 7);
+
+    // 艦橋（ライトブルー＆白）
+    ctx2d.fillStyle = '#bae6fd';
     ctx2d.beginPath();
-    ctx2d.moveTo(-10, -6);
-    ctx2d.lineTo(-6, -18);
-    ctx2d.lineTo(8, -18);
-    ctx2d.lineTo(12, -6);
+    ctx2d.moveTo(-8, -7);
+    ctx2d.lineTo(-4, -19);
+    ctx2d.lineTo(10, -19);
+    ctx2d.lineTo(14, -7);
     ctx2d.closePath();
     ctx2d.fill();
     ctx2d.stroke();
 
-    // レーダーアンテナ＆発光ライン
-    ctx2d.strokeStyle = '#4cc9f0';
+    // 艦橋の窓
+    ctx2d.fillStyle = '#0284c7';
+    ctx2d.fillRect(-2, -16, 10, 4);
+
+    // レーダーアンテナ（イエロー）
+    ctx2d.strokeStyle = '#1e3a8a';
+    ctx2d.lineWidth = 2;
     ctx2d.beginPath();
-    ctx2d.moveTo(1, -18);
-    ctx2d.lineTo(1, -25);
-    ctx2d.moveTo(-5, -23);
-    ctx2d.lineTo(7, -23);
+    ctx2d.moveTo(3, -19);
+    ctx2d.lineTo(3, -26);
+    ctx2d.moveTo(-3, -24);
+    ctx2d.lineTo(9, -24);
     ctx2d.stroke();
 
-    ctx2d.fillStyle = '#00f5d4';
-    ctx2d.fillRect(-16, -2, 32, 2.5);
+    // 丸窓
+    ctx2d.fillStyle = '#0ea5e9';
+    for (const wx of [-12, 0, 12]) {
+      ctx2d.beginPath();
+      ctx2d.arc(wx, -1.5, 2.2, 0, Math.PI * 2);
+      ctx2d.fill();
+    }
     ctx2d.restore();
   }
 
@@ -1772,29 +1868,27 @@ export function mount(container, ctx = {}) {
 
     const hw = sub.w * 0.5;
     const hh = sub.h * 0.5;
-    const strokeCol = sub.hitFlash > 0 ? '#ffffff' : sub.color;
-    const glowAmt = sub.sonarLit > 0 ? 20 : sub.type === 'boss' ? 18 : 11;
-
-    ctx2d.shadowColor = sub.hitFlash > 0 ? '#ffffff' : sub.glow;
-    ctx2d.shadowBlur = glowAmt;
+    const isHit = sub.hitFlash > 0;
+    const bodyCol = isHit ? '#ffffff' : sub.color;
+    const outlineCol = sub.sonarLit > 0 ? '#fef08a' : '#0f172a';
 
     // 魚雷発射直前のチャージ警告リング
     if (sub.chargeTimer > 0) {
-      ctx2d.strokeStyle = '#ff4d8d';
-      ctx2d.lineWidth = 2;
+      ctx2d.strokeStyle = '#fde047';
+      ctx2d.lineWidth = 2.4;
       ctx2d.beginPath();
       ctx2d.arc(0, -hh, 6 + sub.chargeTimer * 26, 0, Math.PI * 2);
       ctx2d.stroke();
     }
 
     // 司令塔
-    ctx2d.fillStyle = '#0a162e';
-    ctx2d.strokeStyle = strokeCol;
+    ctx2d.fillStyle = bodyCol;
+    ctx2d.strokeStyle = outlineCol;
     ctx2d.lineWidth = sub.type === 'boss' ? 2.6 : 2;
     const tx = -hw * 0.25;
-    const ty = -hh - hh * 0.6;
+    const ty = -hh - hh * 0.58;
     const tw = hw * 0.5;
-    const th = hh * 0.7;
+    const th = hh * 0.68;
     ctx2d.beginPath();
     if (typeof ctx2d.roundRect === 'function') {
       ctx2d.roundRect(tx, ty, tw, th, 4);
@@ -1804,30 +1898,42 @@ export function mount(container, ctx = {}) {
     ctx2d.fill();
     ctx2d.stroke();
 
-    // 艦体ボディ
-    ctx2d.beginPath();
-    ctx2d.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2);
-    ctx2d.fillStyle = sub.hitFlash > 0 ? 'rgba(255,255,255,0.65)' : '#09152c';
-    ctx2d.fill();
-    ctx2d.stroke();
-
     // 尾翼プロペラ
     ctx2d.beginPath();
     ctx2d.moveTo(-hw + 2, 0);
-    ctx2d.lineTo(-hw - 8, -hh * 0.7);
-    ctx2d.lineTo(-hw - 8, hh * 0.7);
+    ctx2d.lineTo(-hw - 9, -hh * 0.65);
+    ctx2d.lineTo(-hw - 9, hh * 0.65);
     ctx2d.closePath();
-    ctx2d.fillStyle = strokeCol;
+    ctx2d.fillStyle = sub.bodyLight || '#ffffff';
     ctx2d.fill();
+    ctx2d.stroke();
 
-    // ネオン窓
-    ctx2d.fillStyle = strokeCol;
+    // 艦体ボディ（カラフルでポップ！）
+    ctx2d.beginPath();
+    ctx2d.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2);
+    ctx2d.fillStyle = bodyCol;
+    ctx2d.fill();
+    ctx2d.stroke();
+
+    // 上部ハイライト
+    if (!isHit) {
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx2d.beginPath();
+      ctx2d.ellipse(hw * 0.05, -hh * 0.35, hw * 0.65, hh * 0.28, 0, 0, Math.PI * 2);
+      ctx2d.fill();
+    }
+
+    // 可愛い丸窓
     const winCount = sub.type === 'boss' ? 4 : sub.type === 'cruiser' ? 3 : 2;
     for (let i = 0; i < winCount; i++) {
-      const wx = -hw * 0.35 + (i / Math.max(1, winCount - 1)) * (hw * 0.75);
+      const wx = -hw * 0.34 + (i / Math.max(1, winCount - 1)) * (hw * 0.72);
+      ctx2d.fillStyle = '#e0f2fe';
+      ctx2d.strokeStyle = '#0f172a';
+      ctx2d.lineWidth = 1.2;
       ctx2d.beginPath();
-      ctx2d.arc(wx, 0, sub.type === 'boss' ? 3.5 : 2.3, 0, Math.PI * 2);
+      ctx2d.arc(wx, 0, sub.type === 'boss' ? 4 : 2.8, 0, Math.PI * 2);
       ctx2d.fill();
+      ctx2d.stroke();
     }
 
     ctx2d.restore();
@@ -1836,10 +1942,12 @@ export function mount(container, ctx = {}) {
     if (sub.maxHp > 1) {
       const barW = sub.w * 0.85;
       const bx = sub.x - barW * 0.5;
-      const by = sub.y - sub.h * 0.5 - 16;
-      ctx2d.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      const by = sub.y - sub.h * 0.5 - 17;
+      ctx2d.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx2d.fillRect(bx - 1, by - 1, barW + 2, 7);
+      ctx2d.fillStyle = '#334155';
       ctx2d.fillRect(bx, by, barW, 5);
-      ctx2d.fillStyle = sub.type === 'boss' ? '#ff2a85' : '#ffd166';
+      ctx2d.fillStyle = sub.type === 'boss' ? '#ef4444' : '#facc15';
       ctx2d.fillRect(bx, by, barW * clamp(sub.hp / sub.maxHp, 0, 1), 5);
     }
   }
@@ -1847,22 +1955,19 @@ export function mount(container, ctx = {}) {
   function drawItem(it) {
     ctx2d.save();
     ctx2d.translate(it.x, it.y);
-    const col = it.kind === 'heal' ? '#00f5d4' : it.kind === 'rapid' ? '#ffd166' : '#ff70b8';
+    const col = it.kind === 'heal' ? '#10b981' : it.kind === 'rapid' ? '#f59e0b' : '#ec4899';
     const icon = it.kind === 'heal' ? '♥' : it.kind === 'rapid' ? '⚡' : '🔱';
 
-    ctx2d.shadowColor = col;
-    ctx2d.shadowBlur = 14;
-    ctx2d.fillStyle = 'rgba(6, 18, 42, 0.92)';
+    ctx2d.fillStyle = '#ffffff';
     ctx2d.strokeStyle = col;
-    ctx2d.lineWidth = 2.2;
+    ctx2d.lineWidth = 3;
     ctx2d.beginPath();
     ctx2d.arc(0, 0, it.r, 0, Math.PI * 2);
     ctx2d.fill();
     ctx2d.stroke();
 
-    ctx2d.shadowBlur = 0;
     ctx2d.fillStyle = col;
-    ctx2d.font = 'bold 13px system-ui, sans-serif';
+    ctx2d.font = 'bold 14px system-ui, sans-serif';
     ctx2d.textAlign = 'center';
     ctx2d.textBaseline = 'middle';
     ctx2d.fillText(icon, 0, 1);
