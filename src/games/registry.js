@@ -8,6 +8,7 @@
  */
 
 import * as connect4Ai from './connect4-ai/index.js';
+import * as sudokuQuest from './sudoku-quest/index.js';
 import * as vocabJhs1 from './vocab-jhs1/index.js';
 import * as vocabJhs2 from './vocab-jhs2/index.js';
 import * as vocabJhs3 from './vocab-jhs3/index.js';
@@ -27,6 +28,7 @@ export const games = [
   breakoutBurst,
   spaceInvaderZ,
   slimeMerge,
+  sudokuQuest,
   subHunt,
   flashAnzan,
   morseBattle,
