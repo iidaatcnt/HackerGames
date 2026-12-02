@@ -1498,9 +1498,12 @@ export function mount(container, ctx = {}) {
           }
         }
 
-        // ブロック衝突
+        // ブロック衝突（FIRE貫通＋ボム連鎖爆破で配列が複数縮んでも安全に走査）
         for (let k = blocks.length - 1; k >= 0; k--) {
+          if (k >= blocks.length) k = blocks.length - 1;
+          if (k < 0) break;
           const blk = blocks[k];
+          if (!blk) continue;
           const closestX = clamp(b.x, blk.x, blk.x + blk.w);
           const closestY = clamp(b.y, blk.y, blk.y + blk.h);
           const dx = b.x - closestX;
@@ -1527,6 +1530,7 @@ export function mount(container, ctx = {}) {
             }
             handleBlockHit(blk, isFire);
             if (!isFire) break;
+            if (k > blocks.length) k = blocks.length;
           }
         }
 
@@ -1933,11 +1937,11 @@ export function mount(container, ctx = {}) {
 
   function loop(ts) {
     if (destroyed) return;
+    rafId = requestAnimationFrame(loop);
     const dt = Math.min(0.033, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
     update(dt);
     render();
-    rafId = requestAnimationFrame(loop);
   }
 
   // 初期表示
