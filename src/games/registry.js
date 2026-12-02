@@ -13,6 +13,11 @@ import * as englishMath from './english-math/index.js';
 import * as vocabJhs1 from './vocab-jhs1/index.js';
 import * as vocabJhs2 from './vocab-jhs2/index.js';
 import * as vocabJhs3 from './vocab-jhs3/index.js';
+import * as vocabGaming from './vocab-gaming/index.js';
+import * as vocabAnimals from './vocab-animals/index.js';
+import * as vocabBirds from './vocab-birds/index.js';
+import * as vocabFish from './vocab-fish/index.js';
+import * as vocabPlants from './vocab-plants/index.js';
 import * as morseBattle from './morse-battle/index.js';
 import * as flashAnzan from './flash-anzan/index.js';
 import * as subHunt from './sub-hunt/index.js';
@@ -34,6 +39,11 @@ export const games = [
   flashAnzan,
   englishMath,
   morseBattle,
+  vocabGaming,
+  vocabAnimals,
+  vocabBirds,
+  vocabFish,
+  vocabPlants,
   vocabJhs1,
   vocabJhs2,
   vocabJhs3,
