@@ -9,6 +9,7 @@
 
 import * as connect4Ai from './connect4-ai/index.js';
 import * as sudokuQuest from './sudoku-quest/index.js';
+import * as englishMath from './english-math/index.js';
 import * as vocabJhs1 from './vocab-jhs1/index.js';
 import * as vocabJhs2 from './vocab-jhs2/index.js';
 import * as vocabJhs3 from './vocab-jhs3/index.js';
@@ -31,6 +32,7 @@ export const games = [
   sudokuQuest,
   subHunt,
   flashAnzan,
+  englishMath,
   morseBattle,
   vocabJhs1,
   vocabJhs2,
