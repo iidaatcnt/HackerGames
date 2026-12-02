@@ -9,10 +9,13 @@
 
 import * as connect4Ai from './connect4-ai/index.js';
 import * as sudokuQuest from './sudoku-quest/index.js';
+import * as constellationQuiz from './constellation-quiz/index.js';
 import * as englishMath from './english-math/index.js';
 import * as vocabJhs1 from './vocab-jhs1/index.js';
 import * as vocabJhs2 from './vocab-jhs2/index.js';
 import * as vocabJhs3 from './vocab-jhs3/index.js';
+import * as vocabMinecraft from './vocab-minecraft/index.js';
+import * as vocabElements from './vocab-elements/index.js';
 import * as vocabGaming from './vocab-gaming/index.js';
 import * as vocabAnimals from './vocab-animals/index.js';
 import * as vocabBirds from './vocab-birds/index.js';
@@ -36,9 +39,12 @@ export const games = [
   slimeMerge,
   sudokuQuest,
   subHunt,
+  constellationQuiz,
   flashAnzan,
   englishMath,
   morseBattle,
+  vocabMinecraft,
+  vocabElements,
   vocabGaming,
   vocabAnimals,
   vocabBirds,
