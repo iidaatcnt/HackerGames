@@ -11,6 +11,7 @@ import * as connect4Ai from './connect4-ai/index.js';
 import * as vocabJhs1 from './vocab-jhs1/index.js';
 import * as vocabJhs2 from './vocab-jhs2/index.js';
 import * as vocabJhs3 from './vocab-jhs3/index.js';
+import * as morseBattle from './morse-battle/index.js';
 import * as subHunt from './sub-hunt/index.js';
 import * as breakoutBurst from './breakout-burst/index.js';
 import * as spaceInvaderZ from './space-invader-z/index.js';
@@ -26,6 +27,7 @@ export const games = [
   spaceInvaderZ,
   slimeMerge,
   subHunt,
+  morseBattle,
   vocabJhs1,
   vocabJhs2,
   vocabJhs3,
