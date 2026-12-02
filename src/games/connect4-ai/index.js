@@ -2237,7 +2237,7 @@ export function mount(container, ctx = {}) {
       targetRow,
       player,
       y: boardY - cellSize * 0.55,
-      vy: 140,
+      vy: 110,
       bounced: false,
       onLand: () => {
         board[targetRow * COLS + col] = player;
@@ -2493,14 +2493,14 @@ export function mount(container, ctx = {}) {
     lastFrameTime = now;
     glowPhase += dt;
 
-    // Update falling disc physics
+    // Update falling disc physics (tuned so passing through each hole is clearly visible)
     if (fallingDisc) {
       const targetY = boardY + (fallingDisc.targetRow + 0.5) * cellSize;
-      fallingDisc.vy += 2600 * dt;
+      fallingDisc.vy += 1750 * dt;
       fallingDisc.y += fallingDisc.vy * dt;
       if (fallingDisc.y >= targetY) {
         fallingDisc.y = targetY;
-        if (!fallingDisc.bounced && fallingDisc.vy > 360) {
+        if (!fallingDisc.bounced && fallingDisc.vy > 320) {
           fallingDisc.vy = -fallingDisc.vy * 0.24;
           fallingDisc.bounced = true;
         } else {
@@ -2567,20 +2567,40 @@ export function mount(container, ctx = {}) {
       }
     }
 
-    // Draw falling disc behind board mask
+    const discR = cellSize * 0.4;
+    const rad = 14;
+    const winSet = new Set(winCells ? winCells.map(([r, c]) => r * COLS + c) : []);
+
+    // 1. Backplate behind all holes (so empty holes look recessed without hiding the falling disc)
+    g.save();
+    g.fillStyle = '#e8f1ff';
+    g.beginPath();
+    g.roundRect ? g.roundRect(boardX + 2, boardY + 2, boardW - 4, boardH - 4, rad - 2) : g.rect(boardX + 2, boardY + 2, boardW - 4, boardH - 4);
+    g.fill();
+    g.restore();
+
+    // 2. Placed discs & falling disc (drawn behind the perforated blue front board so it visibly passes through every hole!)
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const v = board[r * COLS + c];
+        if (v !== EMPTY) {
+          const cx = boardX + (c + 0.5) * cellSize;
+          const cy = boardY + (r + 0.5) * cellSize;
+          drawDisc(cx, cy, discR - 0.5, v, winSet.has(r * COLS + c));
+        }
+      }
+    }
     if (fallingDisc) {
       const fx = boardX + (fallingDisc.col + 0.5) * cellSize;
-      drawDisc(fx, fallingDisc.y, cellSize * 0.4, fallingDisc.player, false);
+      drawDisc(fx, fallingDisc.y, discR - 0.5, fallingDisc.player, false);
     }
 
-    // Board body with circular cutouts using even-odd path
-    const discR = cellSize * 0.4;
+    // 3. Front board body with circular cutouts using even-odd path
     g.save();
     g.shadowColor = 'rgba(30, 64, 175, 0.25)';
     g.shadowBlur = 16;
     g.shadowOffsetY = 6;
     g.beginPath();
-    const rad = 14;
     g.moveTo(boardX + rad, boardY);
     g.lineTo(boardX + boardW - rad, boardY);
     g.quadraticCurveTo(boardX + boardW, boardY, boardX + boardW, boardY + rad);
@@ -2616,30 +2636,20 @@ export function mount(container, ctx = {}) {
     g.beginPath();
     g.roundRect ? g.roundRect(boardX, boardY, boardW, boardH, rad) : g.rect(boardX, boardY, boardW, boardH);
     g.stroke();
-    g.restore();
 
-    // Draw hole rims & placed discs
-    const winSet = new Set(winCells ? winCells.map(([r, c]) => r * COLS + c) : []);
+    // Subtle hole rims (stroke only, never opaque fill!)
+    g.strokeStyle = 'rgba(29, 78, 216, 0.75)';
+    g.lineWidth = 1.6;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cx = boardX + (c + 0.5) * cellSize;
         const cy = boardY + (r + 0.5) * cellSize;
-        const v = board[r * COLS + c];
-
-        // Light recessed board hole when empty
-        if (v === EMPTY) {
-          g.beginPath();
-          g.arc(cx, cy, discR, 0, Math.PI * 2);
-          g.fillStyle = '#e8f1ff';
-          g.fill();
-          g.strokeStyle = '#1d4ed8';
-          g.lineWidth = 1.6;
-          g.stroke();
-        } else {
-          drawDisc(cx, cy, discR - 1, v, winSet.has(r * COLS + c));
-        }
+        g.beginPath();
+        g.arc(cx, cy, discR, 0, Math.PI * 2);
+        g.stroke();
       }
     }
+    g.restore();
 
     // Last move indicator ring
     if (lastMove && !winCells) {
