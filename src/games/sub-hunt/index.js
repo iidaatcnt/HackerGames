@@ -773,25 +773,30 @@ export function mount(container, ctx = {}) {
   function fireBomb() {
     if (state.mode !== 'playing') return;
     if (state.ship.cooldown > 0) return;
-    const maxBombs = state.ship.rapidTimer > 0 ? 7 : 4;
+    const maxBombs = state.ship.rapidTimer > 0 ? 10 : 6;
     if (state.bombs.length >= maxBombs) return;
 
-    const baseCooldown = state.ship.rapidTimer > 0 ? 0.17 : 0.31;
+    const baseCooldown = state.ship.rapidTimer > 0 ? 0.18 : 0.32;
     state.ship.cooldown = baseCooldown;
 
-    const fallSpeed = clamp(viewH * 0.56, 210, 340);
+    // ドラム缶爆雷が水中でゆっくりプカプカ沈む速度
+    const fallSpeed = clamp(viewH * 0.19, 82, 130);
     const sx = state.ship.x;
     const sy = surfaceY + 8;
 
     if (state.ship.tripleTimer > 0) {
-      const spread = clamp(viewW * 0.14, 55, 110);
+      const spread = clamp(viewW * 0.12, 48, 92);
       [-spread, 0, spread].forEach((vx) => {
         state.bombs.push({
           x: sx,
           y: sy,
           vx,
-          vy: fallSpeed,
-          r: 7,
+          vy: fallSpeed * 0.72,
+          targetVy: fallSpeed,
+          r: 9,
+          wobblePhase: rand(0, Math.PI * 2),
+          wobbleFreq: rand(3.2, 4.6),
+          wobbleAmp: rand(14, 24),
           bubbleTimer: 0,
           hitCount: 0,
         });
@@ -800,9 +805,13 @@ export function mount(container, ctx = {}) {
       state.bombs.push({
         x: sx,
         y: sy,
-        vx: state.ship.vx * 0.12,
-        vy: fallSpeed,
-        r: 7.5,
+        vx: state.ship.vx * 0.14,
+        vy: fallSpeed * 0.72,
+        targetVy: fallSpeed,
+        r: 9.5,
+        wobblePhase: rand(0, Math.PI * 2),
+        wobbleFreq: rand(3.2, 4.6),
+        wobbleAmp: rand(14, 24),
         bubbleTimer: 0,
         hitCount: 0,
       });
@@ -1239,26 +1248,37 @@ export function mount(container, ctx = {}) {
       state.spawnTimer = Math.max(0.55, 1.55 - state.wave * 0.1) * rand(0.75, 1.25);
     }
 
-    // 爆雷の更新＆当たり判定
+    // 爆雷の更新＆当たり判定（ドラム缶がゆらゆらプカプカ沈み、シュルシュル泡を出す）
     for (let i = state.bombs.length - 1; i >= 0; i--) {
       const b = state.bombs[i];
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      b.vx *= Math.pow(0.25, dt);
+      b.wobblePhase = (b.wobblePhase || 0) + (b.wobbleFreq || 3.8) * dt;
+      const swayVx = Math.cos(b.wobblePhase) * (b.wobbleAmp || 18);
+      // 緩やかに終端速度へ近づき、少し上下に息づくプカプカ感
+      b.vy += ((b.targetVy || 100) - b.vy) * Math.min(1, dt * 2.2);
+      const bobVy = Math.sin(b.wobblePhase * 1.6) * 14;
+
+      b.x = clamp(b.x + (b.vx + swayVx) * dt, 16, viewW - 16);
+      b.y += (b.vy + bobVy) * dt;
+      b.vx *= Math.pow(0.18, dt);
+
+      // シュルシュルシュル〜っと細かい白い泡を連続生成
       b.bubbleTimer -= dt;
       if (b.bubbleTimer <= 0) {
-        b.bubbleTimer = 0.045;
-        state.particles.push({
-          x: b.x + rand(-2, 2),
-          y: b.y - 6,
-          vx: rand(-10, 10),
-          vy: rand(-22, -8),
-          r: rand(1.3, 2.8),
-          color: 'rgba(180, 250, 255, 0.75)',
-          life: 0.45,
-          maxLife: 0.45,
-          drag: 0.96,
-        });
+        b.bubbleTimer = 0.026;
+        const count = Math.random() < 0.45 ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          state.particles.push({
+            x: b.x + rand(-6, 6),
+            y: b.y - rand(4, 9),
+            vx: rand(-14, 14) - swayVx * 0.15,
+            vy: rand(-52, -24),
+            r: rand(1.1, 2.6),
+            color: k === 0 ? 'rgba(255, 255, 255, 0.85)' : 'rgba(186, 230, 253, 0.78)',
+            life: rand(0.55, 0.95),
+            maxLife: 0.95,
+            drag: 0.985,
+          });
+        }
       }
 
       let exploded = false;
@@ -1617,21 +1637,37 @@ export function mount(container, ctx = {}) {
       drawSubmarine(sub);
     }
 
-    // 4. 爆雷の描画（ポップなネイビー＆イエロー）
+    // 4. 爆雷の描画（ゆらゆら揺れて沈むドラム缶型・爆雷）
     for (const b of state.bombs) {
       ctx2d.save();
       ctx2d.translate(b.x, b.y);
-      ctx2d.fillStyle = '#1e293b';
+      const tilt = Math.sin(b.wobblePhase || 0) * 0.28;
+      ctx2d.rotate(tilt);
+
+      const dw = 15;
+      const dh = 19;
+      // ドラム缶本体
+      ctx2d.fillStyle = '#334155';
       ctx2d.strokeStyle = '#ffffff';
-      ctx2d.lineWidth = 2;
+      ctx2d.lineWidth = 1.6;
       ctx2d.beginPath();
-      ctx2d.arc(0, 0, b.r, 0, Math.PI * 2);
+      if (ctx2d.roundRect) {
+        ctx2d.roundRect(-dw / 2, -dh / 2, dw, dh, 3.5);
+      } else {
+        ctx2d.rect(-dw / 2, -dh / 2, dw, dh);
+      }
       ctx2d.fill();
       ctx2d.stroke();
-      // 点滅ライト
-      ctx2d.fillStyle = Math.sin(state.time * 24) > 0 ? '#facc15' : '#ef4444';
+
+      // ドラム缶の黄色い警告バンド（2本のリブ）
+      ctx2d.fillStyle = '#facc15';
+      ctx2d.fillRect(-dw / 2 + 1, -4.5, dw - 2, 2.5);
+      ctx2d.fillRect(-dw / 2 + 1, 2, dw - 2, 2.5);
+
+      // 中央の点滅ライト
+      ctx2d.fillStyle = Math.sin(state.time * 18 + (b.wobblePhase || 0)) > 0 ? '#ef4444' : '#fef08a';
       ctx2d.beginPath();
-      ctx2d.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx2d.arc(0, 0, 2.3, 0, Math.PI * 2);
       ctx2d.fill();
       ctx2d.restore();
     }
