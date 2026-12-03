@@ -33,6 +33,10 @@ import * as slimeMerge from './slime-merge/index.js';
 import * as leverLab from './lever-lab/index.js';
 import * as typingGrandprix from './typing-grandprix/index.js';
 import * as oldSchoolEscape from './old-school-escape/index.js';
+import * as chiptuneStudio from './chiptune-studio/index.js';
+import * as twoPlayerParty from './two-player-party/index.js';
+import * as flappySky from './flappy-sky/index.js';
+import * as blockDrop from './block-drop/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -65,6 +69,10 @@ export const games = [
   leverLab,
   typingGrandprix,
   oldSchoolEscape,
+  chiptuneStudio,
+  twoPlayerParty,
+  flappySky,
+  blockDrop,
 ];
 
 /**
@@ -83,27 +91,27 @@ export function getGameById(id) {
  */
 export const upcomingGames = [
   {
-    id: 'chiptune-studio',
-    title: 'ピコピコ作曲スタジオ',
-    subtitle: 'マス目をポチポチ押すだけで自分だけの曲ができる！メロディ＆ドラム16ステップ作曲',
-    category: 'tool',
+    id: 'reversi-dojo',
+    title: '3手詰め！リバーシ道場',
+    subtitle: '逆転の3手を見つけ出せ！1局1分でサクッと頭を鍛えるボード思考パズル',
+    category: 'puzzle',
     grade: ['all'],
-    playTime: 'medium',
-    tags: ['作曲', '音楽', 'シーケンサー'],
-    accent: '#ec4899',
-    emoji: '🎹',
+    playTime: 'short',
+    tags: ['リバーシ', '思考', 'パズル'],
+    accent: '#10b981',
+    emoji: '⚫',
     statusLabel: 'まもなく開発開始',
   },
   {
-    id: 'animal-survival',
-    title: 'アニマル図鑑サバイバル',
-    subtitle: 'セキツイ動物のヒミツを見抜いて無人島を生き残れ！分類マスター決定戦',
-    category: 'study',
-    grade: ['jhs1', 'jhs2'],
-    playTime: 'short',
-    tags: ['理科', '生物', 'サバイバル'],
-    accent: '#10b981',
-    emoji: '🦁',
+    id: 'dungeon-2048',
+    title: '2048 限界突破ダンジョン',
+    subtitle: '数字を合体させてモンスターを撃破せよ！2048×RPGの爽快スライドパズル',
+    category: 'puzzle',
+    grade: ['all'],
+    playTime: 'medium',
+    tags: ['2048', 'RPG', 'パズル'],
+    accent: '#f59e0b',
+    emoji: '⚔️',
     statusLabel: 'プロトタイプ制作中',
   },
   {
@@ -119,15 +127,15 @@ export const upcomingGames = [
     statusLabel: '企画進行中',
   },
   {
-    id: 'two-player-party',
-    title: '1台で2人対戦！指相撲パーティー',
-    subtitle: 'タブレットを机に置いて休み時間に即バトル！エアホッケー＆早押し勝負',
-    category: 'arcade',
-    grade: ['all'],
+    id: 'history-timeline',
+    title: '歴史タイムライン・スリップ',
+    subtitle: '鎌倉幕府とペリーどっちが先？カードを並べ替えて歴史の流れを体感バトル！',
+    category: 'study',
+    grade: ['jhs1', 'jhs2', 'jhs3'],
     playTime: 'short',
-    tags: ['2人対戦', 'パーティー', '反射神経'],
-    accent: '#f97316',
-    emoji: '🥊',
+    tags: ['社会', '歴史', 'クイズ'],
+    accent: '#8b5cf6',
+    emoji: '⏳',
     statusLabel: '企画進行中',
   },
 ];
