@@ -726,12 +726,92 @@ export function stopBgm() {
   bgmStepIndex = 0;
 }
 
+// 高品質なネイティブ英語音声を優先選択するためのリスト
+const PREFERRED_EN_VOICES = [
+  'google us english',
+  'microsoft aria online',
+  'microsoft jenny online',
+  'microsoft guy online',
+  'samantha (enhanced)',
+  'ava (enhanced)',
+  'allison (enhanced)',
+  'samantha',
+  'ava',
+  'allison',
+  'alex',
+  'karen',
+  'daniel',
+  'google uk english female',
+  'google uk english male',
+];
+
+const EXCLUDED_NOVELTY_VOICES = [
+  'albert', 'bad news', 'bahh', 'bells', 'boing', 'bubbles', 'cellos',
+  'good news', 'jester', 'organ', 'superstar', 'trinoids', 'whisper',
+  'wobble', 'zarvox', 'ralph', 'fred', 'junior', 'kathy', 'eddy', 'flo',
+  'grandma', 'grandpa', 'reed', 'rocko', 'sandy', 'shelley',
+];
+
+let cachedVoices = [];
+let voicesHooked = false;
+
+function refreshVoices() {
+  if (typeof window === 'undefined' || !window.speechSynthesis) return [];
+  try {
+    const list = window.speechSynthesis.getVoices();
+    if (list && list.length > 0) cachedVoices = list;
+  } catch {
+    // ignore
+  }
+  if (!voicesHooked && typeof window.speechSynthesis.addEventListener === 'function') {
+    voicesHooked = true;
+    window.speechSynthesis.addEventListener('voiceschanged', () => {
+      try {
+        cachedVoices = window.speechSynthesis.getVoices() || [];
+      } catch {
+        // ignore
+      }
+    });
+  }
+  return cachedVoices;
+}
+
+function pickBestVoice(lang = 'en-US') {
+  const voices = refreshVoices();
+  if (!voices.length) return null;
+
+  const target = (lang || 'en-US').toLowerCase();
+  const baseLang = target.split('-')[0];
+
+  const candidates = voices.filter((v) => {
+    const vl = (v.lang || '').toLowerCase();
+    const vn = (v.name || '').toLowerCase();
+    if (!vl.startsWith(baseLang)) return false;
+    if (EXCLUDED_NOVELTY_VOICES.some((bad) => vn.includes(bad))) return false;
+    return true;
+  });
+
+  if (baseLang === 'en') {
+    for (const pref of PREFERRED_EN_VOICES) {
+      const hit = candidates.find((v) => (v.name || '').toLowerCase().includes(pref));
+      if (hit) return hit;
+    }
+    const natural = candidates.find((v) => /natural|neural|enhanced|premium|google/i.test(v.name || ''));
+    if (natural) return natural;
+    const usExact = candidates.find((v) => (v.lang || '').toLowerCase() === 'en-us');
+    if (usExact) return usExact;
+  }
+
+  return candidates[0] || null;
+}
+
 /**
- * Web Speech API による発音読み上げ
+ * Web Speech API による発音読み上げ（高品質ネイティブ音声を自動選択）
  * @param {string} text
  * @param {string} [lang='en-US']
+ * @param {number} [rate=0.95]
  */
-export function speak(text, lang = 'en-US') {
+export function speak(text, lang = 'en-US', rate = 0.95) {
   if (muted) return;
   if (!text || typeof text !== 'string') return;
   if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
@@ -741,8 +821,14 @@ export function speak(text, lang = 'en-US') {
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang || 'en-US';
-    utterance.rate = 0.95;
+    const voice = pickBestVoice(lang);
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang || lang || 'en-US';
+    } else {
+      utterance.lang = lang || 'en-US';
+    }
+    utterance.rate = rate;
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
     window.speechSynthesis.speak(utterance);
