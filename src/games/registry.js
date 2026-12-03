@@ -21,7 +21,10 @@ import * as vocabAnimals from './vocab-animals/index.js';
 import * as vocabBirds from './vocab-birds/index.js';
 import * as vocabFish from './vocab-fish/index.js';
 import * as vocabPlants from './vocab-plants/index.js';
+import * as morseLearn from './morse-learn/index.js';
 import * as morseBattle from './morse-battle/index.js';
+import * as morseWords from './morse-words/index.js';
+import * as morseTelegram from './morse-telegram/index.js';
 import * as flashAnzan from './flash-anzan/index.js';
 import * as subHunt from './sub-hunt/index.js';
 import * as breakoutBurst from './breakout-burst/index.js';
@@ -42,7 +45,10 @@ export const games = [
   constellationQuiz,
   flashAnzan,
   englishMath,
+  morseLearn,
   morseBattle,
+  morseWords,
+  morseTelegram,
   vocabMinecraft,
   vocabElements,
   vocabGaming,

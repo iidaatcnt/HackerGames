@@ -1,0 +1,2510 @@
+/**
+ * HackerGames 学習ゲーム
+ * Step 1『モールス入門ラボ』
+ *
+ * 音と形でA〜Zから少しずつ覚える！電鍵おためし付きモールス入門アプリ
+ * - 外部ライブラリ依存なし（Vanilla JS + Scoped CSS）
+ * - Web Audio API 700Hz 純サイン波 + 5msアタック/リリース（クリックノイズなし）
+ * - 国際モールス符号の標準比率（短点1 : 長点3 : 符号内1 : 文字間3）
+ * - WPM速度切替（10 / 15 / 20 WPM）＆ LED光信号シンクロ演出
+ * - 6ステージの段階学習カリキュラム（Stage 1〜5: A〜Z、Stage 6: 数字チャレンジ任意）
+ * - 3つの学習タブ（①おぼえるカード / ②ミニ確認テスト8問 / ③電鍵おためしパッド）
+ * - PC（キーボード / Spaceキー電鍵）＆ スマホ/タブレット（タッチ）完全両対応
+ * - 月間ハイスコア保存 & Discord結果コピー
+ */
+
+export const meta = {
+  id: 'morse-learn',
+  title: 'モールス入門ラボ',
+  subtitle: 'Step 1：音と形でA〜Zから少しずつ覚える！電鍵おためし付き',
+  category: 'study',
+  grade: ['all'],
+  playTime: 'short',
+  tags: ['モールス信号', '入門', '暗号', 'Step1'],
+  controls: 'タップ / Spaceキー電鍵',
+  accent: '#0ea5e9',
+  emoji: '📡',
+  concierge: {
+    isStudy: true,
+    isAction: false,
+    isThinking: true,
+    isQuick: true,
+  },
+};
+
+const STYLE_ID = 'hg-morse-learn-styles';
+const STORAGE_KEY = 'hg_morse_learn_progress_v1';
+const CW_FREQ = 700;       // 700Hz サイン波
+const CW_RAMP_SEC = 0.005; // 5ms アタック/リリースでクリックノイズ完全防止
+const CW_GAIN = 0.24;
+const QUIZ_LENGTH = 8;
+const CLEAR_THRESHOLD = 0.8; // 80%以上（7/8以上）でステージクリア
+
+const WPM_OPTIONS = [
+  { wpm: 10, label: '10 WPM', desc: 'ゆっくり' },
+  { wpm: 15, label: '15 WPM', desc: '標準' },
+  { wpm: 20, label: '20 WPM', desc: 'はやめ' },
+];
+
+/**
+ * 国際モールス符号データ（欧文A〜Z + 数字0〜9）
+ * 覚えやすい日本語の合調（語呂・イメージ）付き
+ */
+const MORSE_DICT = {
+  E: { char: 'E', code: '.', kana: 'ト', phonetic: 'Echo', mnemonic: '「えっ！」と短く1回だけ！英語でいちばんよく使う超基本文字。' },
+  T: { char: 'T', code: '-', kana: 'ツー', phonetic: 'Tango', mnemonic: '「ティー！」と長く1回だけ！E(・)とペアで覚えよう。' },
+  A: { char: 'A', code: '.-', kana: 'トツー', phonetic: 'Alfa', mnemonic: '「ア・レー！」短く押して長く伸ばす、いちばん定番のリズム。' },
+  N: { char: 'N', code: '-.', kana: 'ツート', phonetic: 'November', mnemonic: '「ノー・ト！」A(・－)のちょうど逆パターン！' },
+
+  I: { char: 'I', code: '..', kana: 'トト', phonetic: 'India', mnemonic: '「イ・イ！」短点2連打。テンポよくトトッ！' },
+  M: { char: 'M', code: '--', kana: 'ツーツー', phonetic: 'Mike', mnemonic: '「マー・マ！」長点2連打。どっしり2拍のM。' },
+  S: { char: 'S', code: '...', kana: 'トトト', phonetic: 'Sierra', mnemonic: '「ス・ス・ス！」短点3連打。SOSの最初と最後でおなじみ！' },
+  O: { char: 'O', code: '---', kana: 'ツーツーツー', phonetic: 'Oscar', mnemonic: '「オー・オー・オー！」長点3連打。SOSの真ん中の文字！' },
+
+  R: { char: 'R', code: '.-.', kana: 'トツート', phonetic: 'Romeo', mnemonic: '「ラ・メ・ン！」短点で長点をはさむサンドイッチ形。' },
+  K: { char: 'K', code: '-.-', kana: 'ツートツー', phonetic: 'Kilo', mnemonic: '「カー・ト・カー！」長点で短点をはさむRの逆！無線では「どうぞ」。' },
+  U: { char: 'U', code: '..-', kana: 'トトツー', phonetic: 'Uniform', mnemonic: '「ウ・チ・ュー！」短点2つのあとに長点1つ。' },
+  D: { char: 'D', code: '-..', kana: 'ツートト', phonetic: 'Delta', mnemonic: '「ドー・レ・ミ！」長点1つのあとに短点2つ。Uの逆パターン！' },
+  W: { char: 'W', code: '.--', kana: 'トツーツー', phonetic: 'Whiskey', mnemonic: '「ワ・ツー・ツー！」短点1つ＋長点2つ。A(・－)に長点をもう1個！' },
+
+  G: { char: 'G', code: '--.', kana: 'ツーツート', phonetic: 'Golf', mnemonic: '「ゴー・ル・ド！」長点2つ＋短点1つ。W(・－－)の逆パターン！' },
+  H: { char: 'H', code: '....', kana: 'トトトト', phonetic: 'Hotel', mnemonic: '「ハ・ハ・ハ・ハ！」短点4連打！S(・・・)より1つ多いよ。' },
+  V: { char: 'V', code: '...-', kana: 'トトトツー', phonetic: 'Victor', mnemonic: 'ベートーヴェン『運命』の「ジャ・ジャ・ジャ・ジャーン！」' },
+  F: { char: 'F', code: '..-.', kana: 'トトツート', phonetic: 'Foxtrot', mnemonic: '「フ・ル・ーツ・だ！」短点2・長点1・短点1。' },
+  L: { char: 'L', code: '.-..', kana: 'トツートト', phonetic: 'Lima', mnemonic: '「ラ・メーン・ト・ト！」短・長・短・短。F(・・－・)の逆パターン！' },
+
+  B: { char: 'B', code: '-...', kana: 'ツートトト', phonetic: 'Bravo', mnemonic: '「ビー・ト・ト・ト！」長点1つのあとに短点3連打。' },
+  C: { char: 'C', code: '-.-.', kana: 'ツートツート', phonetic: 'Charlie', mnemonic: '「チャー・リ・チャー・リ！」長短が交互に2回くりかえすよ。' },
+  J: { char: 'J', code: '.---', kana: 'トツーツーツー', phonetic: 'Juliett', mnemonic: '「ジャ・パーン・ゴー・ゴー！」短点1つのあとに長点3連打。' },
+  P: { char: 'P', code: '.--.', kana: 'トツーツート', phonetic: 'Papa', mnemonic: '「パ・パー・パー・パ！」短点で長点2つをサンドイッチ！' },
+  Q: { char: 'Q', code: '--.-', kana: 'ツーツートツー', phonetic: 'Quebec', mnemonic: '「キュー・キュー・ト・キュー！」無線呼び出し「CQ」の主役！' },
+  X: { char: 'X', code: '-..-', kana: 'ツートトツー', phonetic: 'X-ray', mnemonic: '「エー・ク・ス・線！」長点で短点2つをサンドイッチ（Pの逆）。' },
+  Y: { char: 'Y', code: '-.--', kana: 'ツートツーツー', phonetic: 'Yankee', mnemonic: '「ヤー・ッ・ホー・ホー！」長・短・長・長（Qの逆パターン）。' },
+  Z: { char: 'Z', code: '--..', kana: 'ツーツートト', phonetic: 'Zulu', mnemonic: '「ズー・ズー・ト・ト！」長点2つ＋短点2つの左右バランス形。' },
+
+  '0': { char: '0', code: '-----', kana: 'ツーツーツーツーツー', phonetic: 'Zero', mnemonic: '数字はぜんぶ5符号！0は長点5つぜんぶ「ツー」。' },
+  '1': { char: '1', code: '.----', kana: 'トツーツーツーツー', phonetic: 'One', mnemonic: '1〜5は頭から短点が増える法則！1は短点1＋長点4。' },
+  '2': { char: '2', code: '..---', kana: 'トトツーツーツー', phonetic: 'Two', mnemonic: '短点2つ＋長点3つ。規則的で覚えやすい！' },
+  '3': { char: '3', code: '...--', kana: 'トトトツーツー', phonetic: 'Three', mnemonic: '短点3つ＋長点2つ。無線のあいさつ「73」にも登場！' },
+  '4': { char: '4', code: '....-', kana: 'トトトトツー', phonetic: 'Four', mnemonic: '短点4つ＋長点1つ。V(・・・－)に短点を1つ足した形。' },
+  '5': { char: '5', code: '.....', kana: 'トトトトト', phonetic: 'Five', mnemonic: '短点5連打！すべて「ト」のリズム。' },
+  '6': { char: '6', code: '-....', kana: 'ツートトトト', phonetic: 'Six', mnemonic: '6〜9は頭から長点が増える法則！6は長点1＋短点4。' },
+  '7': { char: '7', code: '--...', kana: 'ツーツートトト', phonetic: 'Seven', mnemonic: '長点2つ＋短点3つ。さようならの「73」の7！' },
+  '8': { char: '8', code: '---..', kana: 'ツーツーツートト', phonetic: 'Eight', mnemonic: '長点3つ＋短点2つ。' },
+  '9': { char: '9', code: '----.', kana: 'ツーツーツーツート', phonetic: 'Nine', mnemonic: '長点4つ＋短点1つ。あと1つで0(－－－－－)！' },
+};
+
+/**
+ * 6ステージの段階学習カリキュラム
+ */
+const STAGES = [
+  {
+    id: 1,
+    name: 'Stage 1',
+    title: '超基本の4文字',
+    subtitle: 'まずは1〜2符号だけでリズムをつかもう！',
+    chars: ['E', 'T', 'A', 'N'],
+    color: '#0ea5e9',
+    optional: false,
+  },
+  {
+    id: 2,
+    name: 'Stage 2',
+    title: '短点だけ・長点だけ',
+    subtitle: 'SOSの「S」「O」もここでマスター！',
+    chars: ['I', 'M', 'S', 'O'],
+    color: '#10b981',
+    optional: false,
+  },
+  {
+    id: 3,
+    name: 'Stage 3',
+    title: '3符号のリズム隊',
+    subtitle: '逆パターン同士（RとK、UとD）をセットで覚えよう',
+    chars: ['R', 'K', 'U', 'D', 'W'],
+    color: '#f59e0b',
+    optional: false,
+  },
+  {
+    id: 4,
+    name: 'Stage 4',
+    title: '定番4符号＆運命のV',
+    subtitle: 'ベートーヴェン「運命」のVなど楽しいリズム！',
+    chars: ['G', 'H', 'V', 'F', 'L'],
+    color: '#8b5cf6',
+    optional: false,
+  },
+  {
+    id: 5,
+    name: 'Stage 5',
+    title: 'A〜Z 完全制覇！',
+    subtitle: '残りの8文字をクリアしてアルファベット卒業！',
+    chars: ['B', 'C', 'J', 'P', 'Q', 'X', 'Y', 'Z'],
+    color: '#ec4899',
+    optional: false,
+  },
+  {
+    id: 6,
+    name: 'Stage 6',
+    title: '数字チャレンジ（任意）',
+    subtitle: 'すべて5符号！規則的な法則で0〜9もラクラク',
+    chars: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+    color: '#06b6d4',
+    optional: true,
+  },
+];
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function formatMorseDots(code) {
+  return String(code || '')
+    .replace(/\./g, '・')
+    .replace(/-/g, '－');
+}
+
+function renderMorseBarsHtml(code, activeIdx = -1) {
+  return String(code || '')
+    .split('')
+    .map((ch, idx) => {
+      const cls = ch === '-' ? 'mlrn-dah' : 'mlrn-dit';
+      const activeCls = idx === activeIdx ? ' is-lit' : '';
+      return `<span class="${cls}${activeCls}" data-sym-idx="${idx}" aria-hidden="true"></span>`;
+    })
+    .join('');
+}
+
+function buildTimeline(code, wpm) {
+  const unitSec = 1.2 / wpm;
+  const segments = [];
+  let cursor = 0;
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (ch !== '.' && ch !== '-') continue;
+    const isDash = ch === '-';
+    const durSec = isDash ? unitSec * 3 : unitSec * 1;
+    segments.push({ index: i, startSec: cursor, durSec, isDash });
+    cursor += durSec;
+    if (i < code.length - 1) {
+      cursor += unitSec * 1;
+    }
+  }
+  return { segments, totalSec: cursor, unitSec };
+}
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { cleared: {}, bestQuiz: {}, keyedChars: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      cleared: parsed && typeof parsed.cleared === 'object' && parsed.cleared ? parsed.cleared : {},
+      bestQuiz: parsed && typeof parsed.bestQuiz === 'object' && parsed.bestQuiz ? parsed.bestQuiz : {},
+      keyedChars: parsed && typeof parsed.keyedChars === 'object' && parsed.keyedChars ? parsed.keyedChars : {},
+    };
+  } catch (_) {
+    return { cleared: {}, bestQuiz: {}, keyedChars: {} };
+  }
+}
+
+function saveProgress(progress) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  } catch (_) {
+    // ignore storage errors
+  }
+}
+
+function buildQuizQuestions(stageChars, count = QUIZ_LENGTH) {
+  const pool = [];
+  let bag = shuffle(stageChars);
+  let lastChar = null;
+  for (let i = 0; i < count; i++) {
+    if (bag.length === 0) {
+      bag = shuffle(stageChars);
+    }
+    if (bag.length > 1 && bag[0] === lastChar) {
+      const swapIdx = 1 + Math.floor(Math.random() * (bag.length - 1));
+      [bag[0], bag[swapIdx]] = [bag[swapIdx], bag[0]];
+    }
+    const target = bag.shift();
+    lastChar = target;
+    const others = shuffle(stageChars.filter((c) => c !== target)).slice(0, 3);
+    const choices = shuffle([target, ...others]);
+    pool.push({
+      target,
+      choices,
+    });
+  }
+  return pool;
+}
+
+const STYLES = `
+.mlrn-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 540px;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(14, 165, 233, 0.15), transparent 42%),
+    radial-gradient(circle at 88% 88%, rgba(245, 158, 11, 0.14), transparent 46%),
+    linear-gradient(155deg, #f0f9ff 0%, #ffffff 52%, #fefce8 100%);
+  color: #0f172a;
+  font-family: 'Segoe UI', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.mlrn-root *, .mlrn-root *::before, .mlrn-root *::after {
+  box-sizing: border-box;
+}
+.mlrn-bg-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(14, 165, 233, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 165, 233, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+  pointer-events: none;
+  z-index: 0;
+}
+.mlrn-wrap {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 14px 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+/* Top Bar */
+.mlrn-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid #e0f2fe;
+  border-radius: 18px;
+  padding: 10px 14px;
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.08);
+}
+.mlrn-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mlrn-brand-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  box-shadow: 0 4px 10px rgba(14, 165, 233, 0.28);
+}
+.mlrn-brand-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.15;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mlrn-step-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: #0369a1;
+  background: #e0f2fe;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.mlrn-brand-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+.mlrn-top-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-wpm-group {
+  display: inline-flex;
+  background: #f1f5f9;
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+}
+.mlrn-wpm-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mlrn-wpm-btn.is-active {
+  background: #0ea5e9;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(14, 165, 233, 0.32);
+}
+.mlrn-best-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b45309;
+  background: #fef3c7;
+  border: 1.5px solid #fde68a;
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+.mlrn-exit-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mlrn-exit-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+/* Stage Selector */
+.mlrn-stage-panel {
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+}
+.mlrn-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.mlrn-progress-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mlrn-progress-bar-wrap {
+  flex: 1;
+  min-width: 140px;
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.mlrn-progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0ea5e9, #10b981);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+.mlrn-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  .mlrn-stage-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  .mlrn-stage-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.mlrn-stage-btn {
+  position: relative;
+  border: 2px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 14px;
+  padding: 8px 8px 7px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mlrn-stage-btn:hover {
+  transform: translateY(-1px);
+  border-color: #93c5fd;
+  background: #ffffff;
+}
+.mlrn-stage-btn.is-active {
+  background: #ffffff;
+  border-color: var(--stg-color, #0ea5e9);
+  box-shadow: 0 5px 14px rgba(14, 165, 233, 0.18);
+  transform: translateY(-1px);
+}
+.mlrn-stage-btn.is-cleared {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+.mlrn-stage-btn.is-cleared.is-active {
+  background: #ffffff;
+  border-color: var(--stg-color, #10b981);
+}
+.mlrn-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+  color: #475569;
+}
+.mlrn-stage-btn.is-active .mlrn-stage-head {
+  color: var(--stg-color, #0ea5e9);
+}
+.mlrn-stage-chars {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mlrn-stage-opt {
+  font-size: 10px;
+  font-weight: 800;
+  color: #0e7490;
+  background: #cffafe;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+/* Stage Header & Tabs */
+.mlrn-main-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 2px solid #e0f2fe;
+  border-radius: 22px;
+  padding: 16px;
+  box-shadow: 0 10px 26px rgba(14, 165, 233, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mlrn-stage-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mlrn-stage-info h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-stage-info p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: #475569;
+}
+.mlrn-clear-tag {
+  font-size: 11px;
+  font-weight: 800;
+  color: #047857;
+  background: #d1fae5;
+  border: 1px solid #6ee7b7;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+/* LED Beacon Widget */
+.mlrn-led-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 6px 14px 6px 10px;
+}
+.mlrn-led-lamp {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  border: 2px solid #94a3b8;
+  transition: background 0.05s ease, box-shadow 0.05s ease, transform 0.05s ease;
+}
+.mlrn-led-lamp.is-on {
+  background: #fbbf24;
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.35), 0 0 18px rgba(245, 158, 11, 0.75);
+  transform: scale(1.1);
+}
+.mlrn-led-text {
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+  min-width: 78px;
+}
+.mlrn-led-box.is-on {
+  border-color: #fbbf24;
+  background: #fffbeb;
+}
+.mlrn-led-box.is-on .mlrn-led-text {
+  color: #b45309;
+}
+
+/* 3 Learning Tabs */
+.mlrn-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  background: #f1f5f9;
+  padding: 5px;
+  border-radius: 16px;
+}
+.mlrn-tab-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 10px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+.mlrn-tab-btn:hover {
+  color: #0f172a;
+}
+.mlrn-tab-btn.is-active {
+  background: #ffffff;
+  color: #0284c7;
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.18);
+}
+@media (max-width: 520px) {
+  .mlrn-tab-btn {
+    font-size: 12px;
+    padding: 9px 4px;
+    flex-direction: column;
+    gap: 2px;
+  }
+}
+
+/* Visual Morse Bars */
+.mlrn-morse-bars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 18px;
+}
+.mlrn-dit {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #0ea5e9;
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+.mlrn-dah {
+  display: inline-block;
+  width: 34px;
+  height: 12px;
+  border-radius: 999px;
+  background: #f59e0b;
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+.mlrn-dit.is-lit, .mlrn-dah.is-lit {
+  background: #ef4444;
+  transform: scale(1.22);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.45);
+}
+
+/* Tab 1: Learn Cards */
+.mlrn-learn-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mlrn-learn-hint {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 600;
+}
+.mlrn-btn {
+  border: none;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 9px 15px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mlrn-btn:active {
+  transform: scale(0.97);
+}
+.mlrn-btn-primary {
+  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
+}
+.mlrn-btn-primary:hover {
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.4);
+}
+.mlrn-btn-amber {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+}
+.mlrn-btn-emerald {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+}
+.mlrn-btn-soft {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1.5px solid #cbd5e1;
+}
+.mlrn-btn-soft:hover {
+  background: #e2e8f0;
+}
+
+.mlrn-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 10px;
+}
+.mlrn-char-card {
+  border: 2px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 14px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.16s ease;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.04);
+}
+.mlrn-char-card:hover {
+  transform: translateY(-2px);
+  border-color: #38bdf8;
+  box-shadow: 0 8px 18px rgba(14, 165, 233, 0.14);
+}
+.mlrn-char-card.is-selected {
+  border-color: #0ea5e9;
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
+  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.22);
+}
+.mlrn-char-card.is-playing {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+  transform: translateY(-2px) scale(1.02);
+}
+.mlrn-char-big {
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1;
+  color: #0f172a;
+}
+.mlrn-char-phonetic {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.mlrn-char-dots {
+  font-size: 16px;
+  font-weight: 900;
+  color: #0369a1;
+  letter-spacing: 0.08em;
+}
+.mlrn-char-kana {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+/* Spotlight Mnemonic Panel */
+.mlrn-spotlight {
+  background: linear-gradient(135deg, #f0f9ff 0%, #fffbeb 100%);
+  border: 2px solid #bae6fd;
+  border-radius: 18px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.mlrn-spotlight-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 220px;
+}
+.mlrn-spotlight-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 2px solid #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  font-weight: 900;
+  color: #0284c7;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(14, 165, 233, 0.15);
+}
+.mlrn-spotlight-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-spotlight-tip {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  line-height: 1.45;
+}
+
+/* Tab 2: Mini Quiz */
+.mlrn-quiz-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mlrn-quiz-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+.mlrn-quiz-stat {
+  font-size: 13px;
+  font-weight: 800;
+  color: #334155;
+}
+.mlrn-quiz-stage {
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
+  border: 2px solid #bae6fd;
+  border-radius: 20px;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.mlrn-quiz-prompt {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0369a1;
+}
+.mlrn-big-led {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  border: 4px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  transition: all 0.06s ease;
+}
+.mlrn-big-led.is-on {
+  background: #fbbf24;
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 10px rgba(251, 191, 36, 0.3), 0 0 28px rgba(245, 158, 11, 0.7);
+  transform: scale(1.08);
+}
+.mlrn-quiz-feedback {
+  min-height: 28px;
+  font-size: 15px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-quiz-feedback.is-ok { color: #059669; }
+.mlrn-quiz-feedback.is-ng { color: #e11d48; }
+
+.mlrn-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.mlrn-choice-btn {
+  position: relative;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 16px 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 28px;
+  font-weight: 900;
+  color: #0f172a;
+  transition: all 0.14s ease;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.05);
+}
+.mlrn-choice-btn:hover:not(:disabled) {
+  border-color: #0ea5e9;
+  background: #f0f9ff;
+  transform: translateY(-2px);
+}
+.mlrn-choice-btn:disabled {
+  cursor: default;
+}
+.mlrn-choice-key {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+  background: #f1f5f9;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.mlrn-choice-btn.is-correct {
+  border-color: #10b981;
+  background: #ecfdf5;
+  color: #047857;
+}
+.mlrn-choice-btn.is-wrong {
+  border-color: #f43f5e;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+/* Quiz Result */
+.mlrn-result-card {
+  background: linear-gradient(155deg, #f0f9ff 0%, #ffffff 55%, #ecfdf5 100%);
+  border: 2px solid #7dd3fc;
+  border-radius: 20px;
+  padding: 20px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.mlrn-result-badge {
+  font-size: 15px;
+  font-weight: 900;
+  padding: 6px 16px;
+  border-radius: 999px;
+}
+.mlrn-result-badge.is-clear {
+  background: #d1fae5;
+  color: #047857;
+  border: 2px solid #34d399;
+}
+.mlrn-result-badge.is-retry {
+  background: #fef3c7;
+  color: #b45309;
+  border: 2px solid #fbbf24;
+}
+.mlrn-result-score {
+  font-size: 36px;
+  font-weight: 900;
+  color: #0284c7;
+  line-height: 1.1;
+}
+.mlrn-result-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #334155;
+}
+.mlrn-miss-list {
+  width: 100%;
+  max-width: 520px;
+  background: #ffffff;
+  border: 1.5px solid #fecdd3;
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: left;
+}
+.mlrn-miss-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #be123c;
+  margin-bottom: 8px;
+}
+.mlrn-miss-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-miss-chip {
+  border: 1.5px solid #fda4af;
+  background: #fff1f2;
+  color: #9f1239;
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.mlrn-result-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* Tab 3: Telegraph Key Pad */
+.mlrn-key-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mlrn-key-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mlrn-key-pill {
+  border: 2px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 900;
+  min-width: 40px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 11px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.mlrn-key-pill.is-done {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+.mlrn-key-pill.is-active {
+  background: #0ea5e9;
+  border-color: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(14, 165, 233, 0.28);
+}
+
+.mlrn-key-board {
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
+  border: 2px solid #bae6fd;
+  border-radius: 22px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.mlrn-key-target-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.mlrn-key-target-letter {
+  width: 78px;
+  height: 78px;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 3px solid #0ea5e9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44px;
+  font-weight: 900;
+  color: #0f172a;
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.16);
+}
+.mlrn-key-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  text-align: left;
+}
+.mlrn-key-guide-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #64748b;
+}
+.mlrn-key-input-display {
+  min-height: 46px;
+  min-width: 220px;
+  padding: 8px 16px;
+  background: #ffffff;
+  border: 2px dashed #94a3b8;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-key-input-display.is-ok {
+  border-style: solid;
+  border-color: #10b981;
+  background: #ecfdf5;
+}
+.mlrn-key-input-display.is-ng {
+  border-style: solid;
+  border-color: #f43f5e;
+  background: #fff1f2;
+}
+.mlrn-key-placeholder {
+  font-size: 13px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+/* Live Press Meter */
+.mlrn-meter-wrap {
+  width: 100%;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mlrn-meter-track {
+  position: relative;
+  height: 12px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.mlrn-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #0ea5e9 0%, #f59e0b 100%);
+  border-radius: 999px;
+  transition: width 0.03s linear;
+}
+.mlrn-meter-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #0f172a;
+  opacity: 0.45;
+}
+.mlrn-meter-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+}
+
+/* Big Tactile Telegraph Key Button */
+.mlrn-telegraph-btn {
+  width: 100%;
+  max-width: 320px;
+  height: 104px;
+  border-radius: 26px;
+  border: 3px solid #0284c7;
+  background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 9px 0 #0369a1, 0 14px 24px rgba(14, 165, 233, 0.34);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: transform 0.05s ease, box-shadow 0.05s ease, background 0.05s ease;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.mlrn-telegraph-btn .mlrn-key-sub {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+.mlrn-telegraph-btn.is-pressed {
+  transform: translateY(7px);
+  box-shadow: 0 2px 0 #b45309, 0 4px 14px rgba(245, 158, 11, 0.45);
+  border-color: #d97706;
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+}
+.mlrn-key-feedback {
+  min-height: 28px;
+  font-size: 15px;
+  font-weight: 900;
+}
+.mlrn-key-feedback.is-ok { color: #059669; }
+.mlrn-key-feedback.is-ng { color: #e11d48; }
+.mlrn-key-feedback.is-info { color: #0369a1; }
+
+.mlrn-key-master-banner {
+  background: linear-gradient(135deg, #ecfdf5, #fefce8);
+  border: 2px solid #34d399;
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mlrn-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 10px 18px;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+  z-index: 999;
+  pointer-events: none;
+}
+`;
+
+export function mount(container, ctx = {}) {
+  // Inject scoped styles
+  let styleEl = document.getElementById(STYLE_ID);
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = STYLE_ID;
+    styleEl.textContent = STYLES;
+    document.head.appendChild(styleEl);
+  }
+
+  let destroyed = false;
+  const timers = new Set();
+  const rafIds = new Set();
+
+  function safeTimeout(fn, ms) {
+    const id = setTimeout(() => {
+      timers.delete(id);
+      if (!destroyed) fn();
+    }, ms);
+    timers.add(id);
+    return id;
+  }
+
+  function clearAllTimers() {
+    timers.forEach((id) => clearTimeout(id));
+    timers.clear();
+    rafIds.forEach((id) => cancelAnimationFrame(id));
+    rafIds.clear();
+  }
+
+  function playSfx(name) {
+    try {
+      ctx.sound?.play?.(name);
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  function isMuted() {
+    try {
+      return Boolean(ctx.sound?.isMuted?.());
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // =========================================================
+  // Web Audio API 700Hz CW Engine (click-free 5ms ramp)
+  // =========================================================
+  let audioCtx = null;
+  let scheduledNodes = [];
+  let playbackTimers = [];
+  let liveOsc = null;
+  let liveGain = null;
+  let playSeqToken = 0;
+
+  function ensureAudioCtx() {
+    if (destroyed) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function stopScheduledCw() {
+    playSeqToken += 1;
+    playbackTimers.forEach((id) => clearTimeout(id));
+    playbackTimers = [];
+    scheduledNodes.forEach((node) => {
+      try { node.stop(); } catch (_) {}
+      try { node.disconnect(); } catch (_) {}
+    });
+    scheduledNodes = [];
+    setLedState(false);
+  }
+
+  function startLiveKeyTone() {
+    setLedState(true);
+    if (isMuted()) return;
+    const ac = ensureAudioCtx();
+    if (!ac) return;
+    stopLiveKeyTone(false);
+
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(CW_FREQ, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(CW_GAIN, now + CW_RAMP_SEC);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+
+    liveOsc = osc;
+    liveGain = gain;
+  }
+
+  function stopLiveKeyTone(updateLed = true) {
+    if (updateLed) setLedState(false);
+    if (!liveOsc || !liveGain) return;
+    const osc = liveOsc;
+    const gain = liveGain;
+    liveOsc = null;
+    liveGain = null;
+    try {
+      const ac = audioCtx;
+      if (ac) {
+        const now = ac.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+        gain.gain.linearRampToValueAtTime(0.0001, now + CW_RAMP_SEC);
+        osc.stop(now + CW_RAMP_SEC + 0.01);
+      } else {
+        osc.stop();
+      }
+    } catch (_) {
+      try { osc.stop(); } catch (__) {}
+    }
+  }
+
+  function playMorseCode(code, wpm, opts = {}) {
+    stopScheduledCw();
+    const token = playSeqToken;
+    const { segments, totalSec } = buildTimeline(code, wpm);
+    const muted = isMuted();
+    const ac = muted ? null : ensureAudioCtx();
+
+    if (ac) {
+      const baseTime = ac.currentTime + 0.02;
+      segments.forEach((seg) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(CW_FREQ, baseTime + seg.startSec);
+
+        const t0 = baseTime + seg.startSec;
+        const t1 = t0 + seg.durSec;
+        const ramp = Math.min(CW_RAMP_SEC, seg.durSec * 0.35);
+
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(CW_GAIN, t0 + ramp);
+        gain.gain.setValueAtTime(CW_GAIN, Math.max(t0 + ramp, t1 - ramp));
+        gain.gain.linearRampToValueAtTime(0.0001, t1);
+
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t1 + 0.015);
+        scheduledNodes.push(osc);
+      });
+    }
+
+    segments.forEach((seg) => {
+      const onTimer = setTimeout(() => {
+        if (destroyed || token !== playSeqToken) return;
+        setLedState(true);
+        if (opts.onSymbol) opts.onSymbol(seg.index);
+      }, Math.round(seg.startSec * 1000) + 15);
+      playbackTimers.push(onTimer);
+
+      const offTimer = setTimeout(() => {
+        if (destroyed || token !== playSeqToken) return;
+        setLedState(false);
+        if (opts.onSymbol) opts.onSymbol(-1);
+      }, Math.round((seg.startSec + seg.durSec) * 1000) + 15);
+      playbackTimers.push(offTimer);
+    });
+
+    const endTimer = setTimeout(() => {
+      if (destroyed || token !== playSeqToken) return;
+      setLedState(false);
+      if (opts.onDone) opts.onDone();
+    }, Math.round(totalSec * 1000) + 60);
+    playbackTimers.push(endTimer);
+  }
+
+  // =========================================================
+  // App State
+  // =========================================================
+  const state = {
+    stageId: 1,
+    tab: 'learn', // 'learn' | 'quiz' | 'key'
+    wpm: 10,
+    progress: loadProgress(),
+    selectedChar: 'E',
+    playingChar: null,
+    activeSymIdx: -1,
+    isPlayingAll: false,
+    toastText: '',
+
+    // Quiz state
+    quiz: null, // { questions, index, correct, combo, maxCombo, score, answered, lastCorrect, selectedChoice, missed, finished, clearAchieved, submitRes }
+
+    // Key pad state
+    keyTarget: 'E',
+    keyShowHint: true,
+    keyInput: '',
+    keyFeedback: '',
+    keyFeedbackType: 'info', // 'info' | 'ok' | 'ng'
+    keyStreak: 0,
+    keyIsDown: false,
+    keyDownAt: 0,
+    keyJudgeTimer: null,
+    keyMasterSubmitted: false,
+  };
+
+  function getStage() {
+    return STAGES.find((s) => s.id === state.stageId) || STAGES[0];
+  }
+
+  function getAlphaClearedCount() {
+    return STAGES.filter((s) => !s.optional && state.progress.cleared[s.id]).length;
+  }
+
+  function showToast(msg) {
+    state.toastText = msg;
+    renderToastOnly();
+    safeTimeout(() => {
+      if (state.toastText === msg) {
+        state.toastText = '';
+        renderToastOnly();
+      }
+    }, 2200);
+  }
+
+  // Direct DOM updates for LED & meter (avoids full re-render on 60fps/audio ticks)
+  function setLedState(isOn) {
+    const lamps = container.querySelectorAll('.mlrn-led-lamp, .mlrn-big-led');
+    lamps.forEach((el) => el.classList.toggle('is-on', isOn));
+    const box = container.querySelector('.mlrn-led-box');
+    if (box) {
+      box.classList.toggle('is-on', isOn);
+      const txt = box.querySelector('.mlrn-led-text');
+      if (txt) txt.textContent = isOn ? '📡 送信中！' : 'LED 待機中';
+    }
+  }
+
+  function highlightSpotlightSymbol(symIdx) {
+    const bars = container.querySelectorAll('.mlrn-spotlight [data-sym-idx]');
+    bars.forEach((el) => {
+      el.classList.toggle('is-lit', Number(el.dataset.symIdx) === symIdx);
+    });
+    if (state.playingChar) {
+      const cardBars = container.querySelectorAll(
+        `.mlrn-char-card[data-char="${state.playingChar}"] [data-sym-idx]`
+      );
+      cardBars.forEach((el) => {
+        el.classList.toggle('is-lit', Number(el.dataset.symIdx) === symIdx);
+      });
+    }
+  }
+
+  // =========================================================
+  // Tab 1: Learn Logic
+  // =========================================================
+  function playLearnChar(ch, onFinished) {
+    const item = MORSE_DICT[ch];
+    if (!item) return;
+    state.selectedChar = ch;
+    state.playingChar = ch;
+    render();
+    playMorseCode(item.code, state.wpm, {
+      onSymbol: (idx) => highlightSpotlightSymbol(idx),
+      onDone: () => {
+        state.playingChar = null;
+        highlightSpotlightSymbol(-1);
+        const playingCards = container.querySelectorAll('.mlrn-char-card.is-playing');
+        playingCards.forEach((c) => c.classList.remove('is-playing'));
+        if (onFinished) onFinished();
+      },
+    });
+  }
+
+  function playAllStageChars() {
+    if (state.isPlayingAll) {
+      state.isPlayingAll = false;
+      stopScheduledCw();
+      state.playingChar = null;
+      render();
+      return;
+    }
+    const chars = getStage().chars.slice();
+    state.isPlayingAll = true;
+    let idx = 0;
+
+    function next() {
+      if (destroyed || !state.isPlayingAll || state.tab !== 'learn') {
+        state.isPlayingAll = false;
+        return;
+      }
+      if (idx >= chars.length) {
+        state.isPlayingAll = false;
+        state.playingChar = null;
+        render();
+        return;
+      }
+      const ch = chars[idx++];
+      playLearnChar(ch, () => {
+        if (!state.isPlayingAll) return;
+        safeTimeout(next, 520);
+      });
+    }
+    next();
+  }
+
+  // =========================================================
+  // Tab 2: Mini Quiz Logic (8 Questions)
+  // =========================================================
+  function startQuiz() {
+    stopScheduledCw();
+    stopLiveKeyTone();
+    const stage = getStage();
+    const questions = buildQuizQuestions(stage.chars, QUIZ_LENGTH);
+    state.quiz = {
+      stageId: stage.id,
+      questions,
+      index: 0,
+      correct: 0,
+      combo: 0,
+      maxCombo: 0,
+      score: 0,
+      answered: false,
+      lastCorrect: false,
+      selectedChoice: null,
+      missed: [],
+      finished: false,
+      clearAchieved: false,
+      submitRes: null,
+    };
+    render();
+    safeTimeout(() => playCurrentQuizAudio(), 260);
+  }
+
+  function playCurrentQuizAudio() {
+    const q = state.quiz;
+    if (!q || q.finished) return;
+    const item = MORSE_DICT[q.questions[q.index].target];
+    if (!item) return;
+    playMorseCode(item.code, state.wpm);
+  }
+
+  function answerQuiz(choiceChar) {
+    const q = state.quiz;
+    if (!q || q.finished || q.answered) return;
+    stopScheduledCw();
+
+    const current = q.questions[q.index];
+    const isOk = choiceChar === current.target;
+    q.answered = true;
+    q.selectedChoice = choiceChar;
+    q.lastCorrect = isOk;
+
+    if (isOk) {
+      q.correct += 1;
+      q.combo += 1;
+      if (q.combo > q.maxCombo) q.maxCombo = q.combo;
+      const wpmBonus = state.wpm === 20 ? 30 : state.wpm === 15 ? 15 : 0;
+      q.score += 100 + q.combo * 25 + wpmBonus;
+      playSfx('correct');
+    } else {
+      q.combo = 0;
+      if (!q.missed.includes(current.target)) {
+        q.missed.push(current.target);
+      }
+      playSfx('wrong');
+    }
+    render();
+
+    safeTimeout(() => {
+      if (!state.quiz || state.quiz !== q || state.tab !== 'quiz') return;
+      if (q.index + 1 < q.questions.length) {
+        q.index += 1;
+        q.answered = false;
+        q.selectedChoice = null;
+        render();
+        safeTimeout(() => playCurrentQuizAudio(), 220);
+      } else {
+        finishQuiz();
+      }
+    }, isOk ? 780 : 1250);
+  }
+
+  function finishQuiz() {
+    const q = state.quiz;
+    if (!q || q.finished) return;
+    q.finished = true;
+
+    const accuracy = q.correct / q.questions.length;
+    const isCleared = accuracy >= CLEAR_THRESHOLD;
+    q.clearAchieved = isCleared;
+
+    if (isCleared) {
+      q.score += accuracy === 1 ? 500 : 300;
+      state.progress.cleared[q.stageId] = true;
+    }
+    const prevBest = state.progress.bestQuiz[q.stageId] || 0;
+    if (q.correct > prevBest) {
+      state.progress.bestQuiz[q.stageId] = q.correct;
+    }
+    saveProgress(state.progress);
+
+    // Stage mastery bonus
+    const totalCleared = Object.keys(state.progress.cleared).filter((k) => state.progress.cleared[k]).length;
+    q.score += totalCleared * 100;
+
+    let submitRes = { isNewRecord: false, best: q.score };
+    try {
+      if (ctx.score?.submit) {
+        submitRes = ctx.score.submit(meta.id, q.score) || submitRes;
+      }
+    } catch (_) {}
+    q.submitRes = submitRes;
+
+    playSfx(isCleared ? 'fanfare' : 'win');
+    render();
+  }
+
+  // =========================================================
+  // Tab 3: Telegraph Key Pad Logic
+  // =========================================================
+  function getDashThresholdMs() {
+    const unitMs = 1200 / state.wpm; // 10wpm->120ms, 15wpm->80ms, 20wpm->60ms
+    return Math.max(155, Math.min(240, Math.round(unitMs * 2.0)));
+  }
+
+  function clearKeyJudgeTimer() {
+    if (state.keyJudgeTimer) {
+      clearTimeout(state.keyJudgeTimer);
+      timers.delete(state.keyJudgeTimer);
+      state.keyJudgeTimer = null;
+    }
+  }
+
+  function updateMeterLoop() {
+    if (destroyed || !state.keyIsDown || state.tab !== 'key') return;
+    const elapsed = performance.now() - state.keyDownAt;
+    const threshold = getDashThresholdMs();
+    const maxDisplay = threshold * 2;
+    const pct = Math.min(100, Math.round((elapsed / maxDisplay) * 100));
+    const fill = container.querySelector('.mlrn-meter-fill');
+    if (fill) {
+      fill.style.width = `${pct}%`;
+      fill.style.background =
+        elapsed >= threshold
+          ? 'linear-gradient(90deg, #f59e0b, #ea580c)'
+          : 'linear-gradient(90deg, #38bdf8, #0ea5e9)';
+    }
+    const id = requestAnimationFrame(updateMeterLoop);
+    rafIds.add(id);
+  }
+
+  function onKeyPadPressStart() {
+    if (destroyed || state.tab !== 'key' || state.keyIsDown) return;
+    stopScheduledCw();
+    clearKeyJudgeTimer();
+
+    // If previous attempt was judged, clear for fresh input
+    if (state.keyFeedbackType === 'ok' || state.keyFeedbackType === 'ng') {
+      state.keyInput = '';
+      state.keyFeedback = '';
+      state.keyFeedbackType = 'info';
+      renderKeyInputArea();
+    }
+
+    state.keyIsDown = true;
+    state.keyDownAt = performance.now();
+    startLiveKeyTone();
+
+    const btn = container.querySelector('.mlrn-telegraph-btn');
+    if (btn) btn.classList.add('is-pressed');
+    updateMeterLoop();
+  }
+
+  function onKeyPadPressEnd() {
+    if (!state.keyIsDown) return;
+    state.keyIsDown = false;
+    stopLiveKeyTone(true);
+
+    const btn = container.querySelector('.mlrn-telegraph-btn');
+    if (btn) btn.classList.remove('is-pressed');
+    const fill = container.querySelector('.mlrn-meter-fill');
+    if (fill) fill.style.width = '0%';
+
+    if (destroyed || state.tab !== 'key') return;
+
+    const heldMs = performance.now() - state.keyDownAt;
+    const threshold = getDashThresholdMs();
+    const sym = heldMs >= threshold ? '-' : '.';
+
+    if (state.keyInput.length < 7) {
+      state.keyInput += sym;
+    }
+    state.keyFeedback = sym === '-' ? '「－（ツー）」を入力！' : '「・（ト）」を入力！';
+    state.keyFeedbackType = 'info';
+    renderKeyInputArea();
+
+    const targetItem = MORSE_DICT[state.keyTarget];
+    if (!targetItem) return;
+
+    clearKeyJudgeTimer();
+    const exactMatch = state.keyInput === targetItem.code;
+    const waitMs = exactMatch
+      ? 380
+      : state.keyInput.length >= targetItem.code.length
+        ? 520
+        : 950;
+
+    state.keyJudgeTimer = safeTimeout(() => {
+      state.keyJudgeTimer = null;
+      judgeKeyInput();
+    }, waitMs);
+  }
+
+  function judgeKeyInput() {
+    if (state.tab !== 'key' || !state.keyInput) return;
+    const targetItem = MORSE_DICT[state.keyTarget];
+    if (!targetItem) return;
+
+    if (state.keyInput === targetItem.code) {
+      state.keyStreak += 1;
+      state.keyFeedback = `⭕ 完璧！「${targetItem.char}」(${formatMorseDots(targetItem.code)}) を打てたよ！`;
+      state.keyFeedbackType = 'ok';
+      state.progress.keyedChars[targetItem.char] = true;
+      saveProgress(state.progress);
+      playSfx('correct');
+
+      const stage = getStage();
+      const allKeyedInStage = stage.chars.every((c) => state.progress.keyedChars[c]);
+      if (allKeyedInStage && !state.keyMasterSubmitted) {
+        state.keyMasterSubmitted = true;
+        const totalKeyed = Object.keys(state.progress.keyedChars).length;
+        const keyScore = 400 + totalKeyed * 50 + state.keyStreak * 30;
+        try {
+          ctx.score?.submit?.(meta.id, keyScore);
+        } catch (_) {}
+        playSfx('fanfare');
+      }
+      render();
+
+      // Auto-advance to next unkeyed or next character in stage
+      safeTimeout(() => {
+        if (destroyed || state.tab !== 'key' || state.keyIsDown) return;
+        const stg = getStage();
+        const curIdx = stg.chars.indexOf(state.keyTarget);
+        const nextChar = stg.chars[(curIdx + 1) % stg.chars.length];
+        state.keyTarget = nextChar;
+        state.keyInput = '';
+        state.keyFeedback = `つぎは「${nextChar}」を打ってみよう！`;
+        state.keyFeedbackType = 'info';
+        render();
+      }, 1150);
+    } else {
+      state.keyStreak = 0;
+      state.keyFeedback = `おしい！あなたの入力: ${formatMorseDots(state.keyInput)}（正解は ${formatMorseDots(targetItem.code)}）`;
+      state.keyFeedbackType = 'ng';
+      playSfx('wrong');
+      renderKeyInputArea();
+    }
+  }
+
+  function renderKeyInputArea() {
+    const disp = container.querySelector('.mlrn-key-input-display');
+    if (disp) {
+      disp.classList.remove('is-ok', 'is-ng');
+      if (state.keyFeedbackType === 'ok') disp.classList.add('is-ok');
+      if (state.keyFeedbackType === 'ng') disp.classList.add('is-ng');
+      disp.innerHTML = state.keyInput
+        ? `${renderMorseBarsHtml(state.keyInput)} <span style="font-size:15px;color:#0369a1;margin-left:6px;">${escapeHtml(formatMorseDots(state.keyInput))}</span>`
+        : '<span class="mlrn-key-placeholder">下の電鍵ボタン（またはSpaceキー）で打ってみよう！</span>';
+    }
+    const fb = container.querySelector('.mlrn-key-feedback');
+    if (fb) {
+      fb.className = `mlrn-key-feedback is-${state.keyFeedbackType}`;
+      fb.textContent = state.keyFeedback || '';
+    }
+  }
+
+  // =========================================================
+  // Stage / Tab Switching
+  // =========================================================
+  function selectStage(stageId) {
+    stopScheduledCw();
+    stopLiveKeyTone();
+    clearKeyJudgeTimer();
+    state.isPlayingAll = false;
+    state.stageId = stageId;
+    const stage = getStage();
+    state.selectedChar = stage.chars[0];
+    state.playingChar = null;
+    state.keyTarget = stage.chars[0];
+    state.keyInput = '';
+    state.keyFeedback = '';
+    state.keyFeedbackType = 'info';
+    state.keyMasterSubmitted = false;
+    playSfx('click');
+
+    if (state.tab === 'quiz') {
+      startQuiz();
+    } else {
+      render();
+    }
+  }
+
+  function selectTab(tab) {
+    if (state.tab === tab && !(tab === 'quiz' && !state.quiz)) return;
+    stopScheduledCw();
+    stopLiveKeyTone();
+    clearKeyJudgeTimer();
+    state.isPlayingAll = false;
+    state.playingChar = null;
+    state.tab = tab;
+    playSfx('click');
+
+    if (tab === 'quiz') {
+      startQuiz();
+    } else if (tab === 'key') {
+      const stage = getStage();
+      if (!stage.chars.includes(state.keyTarget)) {
+        state.keyTarget = stage.chars[0];
+      }
+      state.keyInput = '';
+      state.keyFeedback = '';
+      state.keyFeedbackType = 'info';
+      render();
+    } else {
+      render();
+    }
+  }
+
+  async function handleShareResult(extraSummary) {
+    const stage = getStage();
+    const alphaCleared = getAlphaClearedCount();
+    const best = ctx.score?.getBest?.(meta.id) || 0;
+    const rank = alphaCleared >= 5 ? 'S' : alphaCleared >= 3 ? 'A' : alphaCleared >= 1 ? 'B' : 'C';
+    const scoreText = state.quiz && state.quiz.finished
+      ? `${state.quiz.correct}/${QUIZ_LENGTH}問正解 (${state.quiz.score}点)`
+      : `A〜Z進捗 ${alphaCleared}/5 ステージ (ベスト ${best}点)`;
+    try {
+      const ok = await ctx.share?.copyResult?.({
+        gameTitle: meta.title,
+        scoreText,
+        rank,
+        extra: extraSummary || `${stage.name}「${stage.title}」挑戦中！(${state.wpm} WPM)`,
+      });
+      if (ok) {
+        playSfx('powerup');
+        showToast('📋 Discord用の結果をコピーしたよ！');
+      } else {
+        showToast('コピーできませんでした');
+      }
+    } catch (_) {
+      showToast('コピーできませんでした');
+    }
+  }
+
+  // =========================================================
+  // Rendering
+  // =========================================================
+  function renderToastOnly() {
+    let el = container.querySelector('.mlrn-toast');
+    if (state.toastText) {
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'mlrn-toast';
+        container.appendChild(el);
+      }
+      el.textContent = state.toastText;
+    } else if (el) {
+      el.remove();
+    }
+  }
+
+  function renderLearnTab(stage) {
+    const spot = MORSE_DICT[state.selectedChar] || MORSE_DICT[stage.chars[0]];
+    const cardsHtml = stage.chars
+      .map((ch) => {
+        const item = MORSE_DICT[ch];
+        const isSel = ch === spot.char;
+        const isPlay = ch === state.playingChar;
+        return `
+          <button type="button" class="mlrn-char-card${isSel ? ' is-selected' : ''}${isPlay ? ' is-playing' : ''}" data-action="play-char" data-char="${ch}">
+            <div class="mlrn-char-big">${escapeHtml(item.char)}</div>
+            <div class="mlrn-char-phonetic">${escapeHtml(item.phonetic)}</div>
+            <div class="mlrn-morse-bars">${renderMorseBarsHtml(item.code)}</div>
+            <div class="mlrn-char-dots">${escapeHtml(formatMorseDots(item.code))}</div>
+            <div class="mlrn-char-kana">${escapeHtml(item.kana)}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="mlrn-spotlight">
+        <div class="mlrn-spotlight-left">
+          <div class="mlrn-spotlight-badge">${escapeHtml(spot.char)}</div>
+          <div>
+            <div class="mlrn-spotlight-title">
+              <span>${escapeHtml(spot.char)}（${escapeHtml(spot.phonetic)}）</span>
+              <span class="mlrn-morse-bars">${renderMorseBarsHtml(spot.code)}</span>
+              <span style="color:#0369a1;">${escapeHtml(formatMorseDots(spot.code))}</span>
+            </div>
+            <div class="mlrn-spotlight-tip">💡 覚え方：${escapeHtml(spot.mnemonic)}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="play-char" data-char="${spot.char}">🔊 もう1回聴く</button>
+          <button type="button" class="mlrn-btn ${state.isPlayingAll ? 'mlrn-btn-amber' : 'mlrn-btn-soft'}" data-action="play-all">
+            ${state.isPlayingAll ? '⏹ 停止' : '▶ ぜんぶ聴く'}
+          </button>
+        </div>
+      </div>
+
+      <div class="mlrn-learn-actions">
+        <div class="mlrn-learn-hint">👆 カードをタップ（またはキーボードの文字キー）で700HzのCW音とLED光を再生！</div>
+        <button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="tab" data-tab="quiz">🎯 覚えたらテストへ →</button>
+      </div>
+
+      <div class="mlrn-card-grid">
+        ${cardsHtml}
+      </div>
+    `;
+  }
+
+  function renderQuizTab(stage) {
+    const q = state.quiz;
+    if (!q) return '';
+
+    if (q.finished) {
+      const pct = Math.round((q.correct / q.questions.length) * 100);
+      const nextStage = STAGES.find((s) => s.id === stage.id + 1);
+      const missHtml = q.missed.length
+        ? `
+          <div class="mlrn-miss-list">
+            <div class="mlrn-miss-title">復習しよう（タップで音を聴けるよ）</div>
+            <div class="mlrn-miss-chips">
+              ${q.missed
+                .map((ch) => {
+                  const it = MORSE_DICT[ch];
+                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${ch}">🔊 ${escapeHtml(ch)} (${escapeHtml(formatMorseDots(it.code))})</button>`;
+                })
+                .join('')}
+            </div>
+          </div>
+        `
+        : '';
+
+      return `
+        <div class="mlrn-result-card">
+          <div class="mlrn-result-badge ${q.clearAchieved ? 'is-clear' : 'is-retry'}">
+            ${q.clearAchieved ? `🎉 ${escapeHtml(stage.name)} クリア！（80%以上達成）` : 'あと少し！80%（7問正解）でクリア！'}
+          </div>
+          <div class="mlrn-result-score">${q.correct} / ${q.questions.length} 正解（${pct}%）</div>
+          <div class="mlrn-result-meta">
+            <span>🏆 獲得スコア：${q.score} 点</span>
+            <span>🔥 最大コンボ：${q.maxCombo}</span>
+            ${q.submitRes?.isNewRecord ? '<span style="color:#d97706;">✨ 今月のNEW RECORD！</span>' : ''}
+          </div>
+          ${missHtml}
+          <div class="mlrn-result-actions">
+            <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="restart-quiz">🔁 もう1回テスト</button>
+            <button type="button" class="mlrn-btn mlrn-btn-amber" data-action="tab" data-tab="key">🎹 電鍵おためしへ</button>
+            ${
+              nextStage
+                ? `<button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="next-stage" data-stage="${nextStage.id}">🚀 ${escapeHtml(nextStage.name)}へ進む</button>`
+                : ''
+            }
+            <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="share">📋 Discord結果をコピー</button>
+          </div>
+        </div>
+      `;
+    }
+
+    const current = q.questions[q.index];
+    const targetItem = MORSE_DICT[current.target];
+    const choicesHtml = current.choices
+      .map((ch, idx) => {
+        let cls = 'mlrn-choice-btn';
+        if (q.answered) {
+          if (ch === current.target) cls += ' is-correct';
+          else if (ch === q.selectedChoice) cls += ' is-wrong';
+        }
+        return `
+          <button type="button" class="${cls}" data-action="quiz-answer" data-char="${ch}" ${q.answered ? 'disabled' : ''}>
+            <span class="mlrn-choice-key">${idx + 1}</span>
+            <span>${escapeHtml(ch)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    let feedbackHtml = '<span style="color:#64748b;font-size:13px;">音とLEDの光を聴いて当てよう！（1〜4キー / Rで再生）</span>';
+    if (q.answered) {
+      feedbackHtml = q.lastCorrect
+        ? `<span class="mlrn-quiz-feedback is-ok">⭕ 正解！ ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）</span>`
+        : `<span class="mlrn-quiz-feedback is-ng">❌ 正解は ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）</span>`;
+    }
+
+    return `
+      <div class="mlrn-quiz-box">
+        <div class="mlrn-quiz-header">
+          <div class="mlrn-quiz-stat">第 ${q.index + 1} / ${q.questions.length} 問</div>
+          <div class="mlrn-quiz-stat">正解：${q.correct}　🔥 コンボ：${q.combo}</div>
+          <div class="mlrn-quiz-stat">スコア：${q.score} 点</div>
+        </div>
+
+        <div class="mlrn-quiz-stage">
+          <div class="mlrn-quiz-prompt">📡 いま流れたモールス信号はどの文字？</div>
+          <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
+          <div>
+            <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">🔊 もう1回聴く (R)</button>
+          </div>
+          <div class="mlrn-quiz-feedback">${feedbackHtml}</div>
+        </div>
+
+        <div class="mlrn-choices">
+          ${choicesHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderKeyTab(stage) {
+    const targetItem = MORSE_DICT[state.keyTarget] || MORSE_DICT[stage.chars[0]];
+    const keyedCount = stage.chars.filter((c) => state.progress.keyedChars[c]).length;
+    const allDone = keyedCount === stage.chars.length;
+
+    const pillsHtml = stage.chars
+      .map((ch) => {
+        const isDone = Boolean(state.progress.keyedChars[ch]);
+        const isActive = ch === targetItem.char;
+        return `
+          <button type="button" class="mlrn-key-pill${isDone ? ' is-done' : ''}${isActive ? ' is-active' : ''}" data-action="key-pick" data-char="${ch}">
+            ${escapeHtml(ch)}${isDone ? '✓' : ''}
+          </button>
+        `;
+      })
+      .join('');
+
+    const guideHtml = state.keyShowHint
+      ? `
+        <div class="mlrn-morse-bars">${renderMorseBarsHtml(targetItem.code)}</div>
+        <div style="font-size:16px;font-weight:900;color:#0369a1;">${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）</div>
+      `
+      : `<div style="font-size:13px;font-weight:800;color:#64748b;">ヒントOFF中：思い出して打ってみよう！</div>`;
+
+    const masterBanner = allDone
+      ? `
+        <div class="mlrn-key-master-banner">
+          <div style="font-size:14px;font-weight:900;color:#047857;">🎉 電鍵マスター！${escapeHtml(stage.name)}の全${stage.chars.length}文字を自分で打てたよ！</div>
+          <button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="share-key">📋 Discord結果をコピー</button>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="mlrn-key-wrap">
+        ${masterBanner}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="mlrn-key-pills">${pillsHtml}</div>
+          <div style="font-size:12px;font-weight:800;color:#475569;">打電クリア：${keyedCount} / ${stage.chars.length}　🔥 連続：${state.keyStreak}</div>
+        </div>
+
+        <div class="mlrn-key-board">
+          <div class="mlrn-key-target-row">
+            <div class="mlrn-key-target-letter">${escapeHtml(targetItem.char)}</div>
+            <div class="mlrn-key-guide">
+              <div class="mlrn-key-guide-label">お題の文字（${escapeHtml(targetItem.phonetic)}）</div>
+              ${guideHtml}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:6px 10px;font-size:12px;" data-action="key-sample">🔊 お手本を聴く</button>
+                <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:6px 10px;font-size:12px;" data-action="key-toggle-hint">
+                  ${state.keyShowHint ? '🙈 ヒントを隠す' : '👀 ヒントを見る'}
+                </button>
+                <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:6px 10px;font-size:12px;" data-action="key-clear">↺ クリア</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mlrn-key-input-display${state.keyFeedbackType === 'ok' ? ' is-ok' : state.keyFeedbackType === 'ng' ? ' is-ng' : ''}">
+            ${
+              state.keyInput
+                ? `${renderMorseBarsHtml(state.keyInput)} <span style="font-size:15px;color:#0369a1;margin-left:6px;">${escapeHtml(formatMorseDots(state.keyInput))}</span>`
+                : '<span class="mlrn-key-placeholder">下の電鍵ボタン（またはSpaceキー）で打ってみよう！</span>'
+            }
+          </div>
+
+          <div class="mlrn-meter-wrap">
+            <div class="mlrn-meter-track">
+              <div class="mlrn-meter-fill"></div>
+              <div class="mlrn-meter-mark" style="left:50%;"></div>
+            </div>
+            <div class="mlrn-meter-labels">
+              <span>短押し：・（ト）</span>
+              <span>長押し：－（ツー）</span>
+            </div>
+          </div>
+
+          <button type="button" class="mlrn-telegraph-btn" data-action="telegraph-key">
+            <span>📡 電鍵（タップ / 長押し）</span>
+            <span class="mlrn-key-sub">PCは Space キーを押している間 700Hz が鳴るよ！</span>
+          </button>
+
+          <div class="mlrn-key-feedback is-${state.keyFeedbackType}">${escapeHtml(state.keyFeedback)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    if (destroyed) return;
+    const stage = getStage();
+    const alphaCleared = getAlphaClearedCount();
+    const alphaPct = Math.round((alphaCleared / 5) * 100);
+    const bestScore = ctx.score?.getBest?.(meta.id) || 0;
+    const isStageCleared = Boolean(state.progress.cleared[stage.id]);
+
+    const wpmButtonsHtml = WPM_OPTIONS.map(
+      (opt) => `
+        <button type="button" class="mlrn-wpm-btn${state.wpm === opt.wpm ? ' is-active' : ''}" data-action="wpm" data-wpm="${opt.wpm}">
+          ${opt.wpm}
+        </button>
+      `
+    ).join('');
+
+    const stageButtonsHtml = STAGES.map((s) => {
+      const cleared = Boolean(state.progress.cleared[s.id]);
+      const active = s.id === state.stageId;
+      const preview = s.optional ? '0〜9' : s.chars.join(' ');
+      return `
+        <button
+          type="button"
+          class="mlrn-stage-btn${active ? ' is-active' : ''}${cleared ? ' is-cleared' : ''}"
+          style="--stg-color:${s.color};"
+          data-action="stage"
+          data-stage="${s.id}"
+        >
+          <div class="mlrn-stage-head">
+            <span>${escapeHtml(s.name)}</span>
+            ${cleared ? '<span>✅</span>' : s.optional ? '<span class="mlrn-stage-opt">任意</span>' : ''}
+          </div>
+          <div class="mlrn-stage-chars">${escapeHtml(preview)}</div>
+        </button>
+      `;
+    }).join('');
+
+    let tabBodyHtml = '';
+    if (state.tab === 'learn') tabBodyHtml = renderLearnTab(stage);
+    else if (state.tab === 'quiz') tabBodyHtml = renderQuizTab(stage);
+    else tabBodyHtml = renderKeyTab(stage);
+
+    container.innerHTML = `
+      <div class="mlrn-root">
+        <div class="mlrn-bg-grid" aria-hidden="true"></div>
+        <div class="mlrn-wrap">
+          <header class="mlrn-topbar">
+            <div class="mlrn-brand">
+              <div class="mlrn-brand-icon" aria-hidden="true">📡</div>
+              <div>
+                <div class="mlrn-brand-title">
+                  <span>モールス入門ラボ</span>
+                  <span class="mlrn-step-pill">Step 1</span>
+                </div>
+                <div class="mlrn-brand-sub">700Hz CW音と光でA〜Zから少しずつマスター！</div>
+              </div>
+            </div>
+            <div class="mlrn-top-controls">
+              <div class="mlrn-wpm-group" title="速度切替 (WPM)">
+                ${wpmButtonsHtml}
+              </div>
+              <div class="mlrn-best-badge">🏆 今月 ${bestScore}点</div>
+              ${ctx.onExit ? '<button type="button" class="mlrn-exit-btn" data-action="exit">← もどる</button>' : ''}
+            </div>
+          </header>
+
+          <section class="mlrn-stage-panel" aria-label="ステージ選択">
+            <div class="mlrn-progress-row">
+              <div class="mlrn-progress-label">
+                <span>🎓 A〜Z 修得進捗：<strong>${alphaCleared} / 5</strong> ステージ</span>
+                ${state.progress.cleared[6] ? '<span class="mlrn-clear-tag">数字もクリア！</span>' : ''}
+              </div>
+              <div class="mlrn-progress-bar-wrap" aria-hidden="true">
+                <div class="mlrn-progress-bar-fill" style="width:${alphaPct}%;"></div>
+              </div>
+            </div>
+            <div class="mlrn-stage-grid">
+              ${stageButtonsHtml}
+            </div>
+          </section>
+
+          <main class="mlrn-main-card">
+            <div class="mlrn-stage-banner">
+              <div class="mlrn-stage-info">
+                <h2>
+                  <span style="color:${stage.color};">${escapeHtml(stage.name)}</span>
+                  <span>${escapeHtml(stage.title)}</span>
+                  ${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}
+                </h2>
+                <p>${escapeHtml(stage.subtitle)}</p>
+              </div>
+              <div class="mlrn-led-box">
+                <span class="mlrn-led-lamp" aria-hidden="true"></span>
+                <span class="mlrn-led-text">LED 待機中</span>
+              </div>
+            </div>
+
+            <div class="mlrn-tabs" role="tablist">
+              <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'learn' ? ' is-active' : ''}" data-action="tab" data-tab="learn">
+                <span>📖</span><span>① おぼえるカード</span>
+              </button>
+              <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'quiz' ? ' is-active' : ''}" data-action="tab" data-tab="quiz">
+                <span>🎯</span><span>② ミニ確認テスト</span>
+              </button>
+              <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'key' ? ' is-active' : ''}" data-action="tab" data-tab="key">
+                <span>🎹</span><span>③ 電鍵おためし</span>
+              </button>
+            </div>
+
+            <div>${tabBodyHtml}</div>
+          </main>
+        </div>
+      </div>
+    `;
+
+    renderToastOnly();
+  }
+
+  // =========================================================
+  // Event Delegation (Click, Pointer, Keyboard)
+  // =========================================================
+  function handleClick(e) {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === 'exit') {
+      playSfx('click');
+      ctx.onExit?.();
+      return;
+    }
+    if (action === 'wpm') {
+      const nextWpm = Number(btn.dataset.wpm);
+      if ([10, 15, 20].includes(nextWpm)) {
+        state.wpm = nextWpm;
+        playSfx('click');
+        render();
+        showToast(`速度を ${nextWpm} WPM に変更したよ！`);
+      }
+      return;
+    }
+    if (action === 'stage' || action === 'next-stage') {
+      selectStage(Number(btn.dataset.stage));
+      return;
+    }
+    if (action === 'tab') {
+      selectTab(btn.dataset.tab);
+      return;
+    }
+    if (action === 'play-char') {
+      state.isPlayingAll = false;
+      playLearnChar(btn.dataset.char);
+      return;
+    }
+    if (action === 'play-all') {
+      playAllStageChars();
+      return;
+    }
+    if (action === 'replay-quiz') {
+      playCurrentQuizAudio();
+      return;
+    }
+    if (action === 'quiz-answer') {
+      answerQuiz(btn.dataset.char);
+      return;
+    }
+    if (action === 'restart-quiz') {
+      playSfx('click');
+      startQuiz();
+      return;
+    }
+    if (action === 'preview-char') {
+      const it = MORSE_DICT[btn.dataset.char];
+      if (it) playMorseCode(it.code, state.wpm);
+      return;
+    }
+    if (action === 'share') {
+      handleShareResult();
+      return;
+    }
+    if (action === 'share-key') {
+      const stage = getStage();
+      handleShareResult(`電鍵おためしで${stage.name}全${stage.chars.length}文字を打電クリア！`);
+      return;
+    }
+    if (action === 'key-pick') {
+      stopScheduledCw();
+      clearKeyJudgeTimer();
+      state.keyTarget = btn.dataset.char;
+      state.keyInput = '';
+      state.keyFeedback = '';
+      state.keyFeedbackType = 'info';
+      playSfx('click');
+      render();
+      return;
+    }
+    if (action === 'key-sample') {
+      const it = MORSE_DICT[state.keyTarget];
+      if (it) playMorseCode(it.code, state.wpm);
+      return;
+    }
+    if (action === 'key-toggle-hint') {
+      state.keyShowHint = !state.keyShowHint;
+      playSfx('click');
+      render();
+      return;
+    }
+    if (action === 'key-clear') {
+      clearKeyJudgeTimer();
+      state.keyInput = '';
+      state.keyFeedback = '';
+      state.keyFeedbackType = 'info';
+      playSfx('click');
+      renderKeyInputArea();
+      return;
+    }
+  }
+
+  function handlePointerDown(e) {
+    const keyBtn = e.target.closest('[data-action="telegraph-key"]');
+    if (!keyBtn) return;
+    e.preventDefault();
+    try {
+      keyBtn.setPointerCapture?.(e.pointerId);
+    } catch (_) {}
+    onKeyPadPressStart();
+  }
+
+  function handlePointerUp() {
+    if (state.keyIsDown) {
+      onKeyPadPressEnd();
+    }
+  }
+
+  function handleKeyDown(e) {
+    if (destroyed) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if (state.tab === 'key') {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) onKeyPadPressStart();
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        const it = MORSE_DICT[state.keyTarget];
+        if (it) playMorseCode(it.code, state.wpm);
+        return;
+      }
+    } else if (state.tab === 'quiz') {
+      const q = state.quiz;
+      if (q && !q.finished) {
+        if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          playCurrentQuizAudio();
+          return;
+        }
+        const num = Number(e.key);
+        if (num >= 1 && num <= 4 && !q.answered) {
+          const ch = q.questions[q.index].choices[num - 1];
+          if (ch) {
+            e.preventDefault();
+            answerQuiz(ch);
+          }
+        }
+      }
+    } else if (state.tab === 'learn') {
+      const upper = String(e.key || '').toUpperCase();
+      if (getStage().chars.includes(upper)) {
+        e.preventDefault();
+        state.isPlayingAll = false;
+        playLearnChar(upper);
+      }
+    }
+  }
+
+  function handleKeyUp(e) {
+    if (destroyed) return;
+    if (state.tab === 'key' && e.code === 'Space') {
+      e.preventDefault();
+      onKeyPadPressEnd();
+    }
+  }
+
+  function handleWindowBlur() {
+    if (state.keyIsDown) {
+      onKeyPadPressEnd();
+    }
+  }
+
+  container.addEventListener('click', handleClick);
+  container.addEventListener('pointerdown', handlePointerDown);
+  window.addEventListener('pointerup', handlePointerUp);
+  window.addEventListener('pointercancel', handlePointerUp);
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('blur', handleWindowBlur);
+
+  render();
+
+  return {
+    destroy() {
+      destroyed = true;
+      stopScheduledCw();
+      stopLiveKeyTone(false);
+      clearAllTimers();
+
+      container.removeEventListener('click', handleClick);
+      container.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+
+      if (audioCtx) {
+        try {
+          audioCtx.close();
+        } catch (_) {}
+        audioCtx = null;
+      }
+
+      const st = document.getElementById(STYLE_ID);
+      if (st) st.remove();
+
+      container.innerHTML = '';
+    },
+  };
+}
