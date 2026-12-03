@@ -65,7 +65,7 @@ const DIFFICULTIES = [
     level: 'Lv.3',
     name: 'チャレンジ',
     badge: '上級',
-    desc: '2ステップ計算！大人も本気の日常暗算',
+    desc: '長めの英文×2ステップ！計算はシンプル',
     basePts: 240,
     speedBonus: 140,
     color: '#f59e0b',
@@ -191,9 +191,9 @@ const TEMPLATES = {
     ],
     hard: [
       () => {
-        const a = randInt(28, 36);
-        const b = randInt(28, 36);
-        const c = randInt(3, 9);
+        const a = pick([10, 15, 20, 25, 30]);
+        const b = pick([10, 15, 20, 25, 30]);
+        const c = pick([2, 3, 4, 5]);
         const ans = a + b - c;
         return {
           en: `Class A has ${a} students and Class B has ${b} students. If ${c} students are absent today, how many students are present?`,
@@ -204,9 +204,9 @@ const TEMPLATES = {
         };
       },
       () => {
-        const boxes = randInt(3, 6);
-        const perBox = pick([6, 8, 10, 12]);
-        const extra = randInt(4, 15);
+        const boxes = randInt(2, 5);
+        const perBox = pick([5, 10]);
+        const extra = pick([2, 3, 4, 5]);
         const ans = boxes * perBox + extra;
         return {
           en: `A teacher buys ${boxes} boxes of ${perBox} pens each and already has ${extra} pens. How many pens does the teacher have in total?`,
@@ -217,9 +217,9 @@ const TEMPLATES = {
         };
       },
       () => {
-        const days = randInt(3, 6);
-        const perDay = pick([12, 15, 16, 18, 20, 24, 25]);
-        const left = pick([15, 18, 20, 24, 25, 30, 35, 40]);
+        const days = randInt(2, 5);
+        const perDay = pick([10, 20]);
+        const left = pick([10, 20, 30, 40, 50]);
         const total = days * perDay + left;
         return {
           en: `A book has ${total} pages. Miki reads ${perDay} pages a day for ${days} days. How many pages are left?`,
@@ -299,9 +299,9 @@ const TEMPLATES = {
     ],
     hard: [
       () => {
-        const wage = pick([1050, 1100, 1150, 1200, 1250, 1300]);
-        const hours = randInt(4, 8);
-        const train = pick([300, 400, 460, 500, 600, 720]);
+        const wage = pick([1000, 1100, 1200]);
+        const hours = randInt(2, 5);
+        const train = pick([200, 300, 400, 500]);
         const ans = wage * hours + train;
         return {
           en: `You earn ${wage} yen per hour and work for ${hours} hours. You also get ${train} yen for the train. How much do you get in total?`,
@@ -312,9 +312,9 @@ const TEMPLATES = {
         };
       },
       () => {
-        const wage = pick([1000, 1100, 1200, 1250, 1300]);
-        const h1 = randInt(3, 6);
-        const h2 = randInt(4, 7);
+        const wage = pick([1000, 1100, 1200]);
+        const h1 = randInt(2, 3);
+        const h2 = randInt(2, 3);
         const ans = wage * (h1 + h2);
         return {
           en: `You earn ${wage} yen per hour. You work ${h1} hours on Saturday and ${h2} hours on Sunday. How much do you earn on the weekend?`,
@@ -325,9 +325,9 @@ const TEMPLATES = {
         };
       },
       () => {
-        const wage = pick([1100, 1200, 1300, 1400]);
-        const hours = randInt(4, 6);
-        const shirt = pick([1500, 1800, 2200, 2500, 2900, 3200]);
+        const wage = pick([1000, 1200]);
+        const hours = randInt(3, 5);
+        const shirt = pick([1000, 1500, 2000]);
         const ans = wage * hours - shirt;
         return {
           en: `You earn ${wage} yen per hour for ${hours} hours, then buy a ${shirt} yen shirt. How much money is left?`,
@@ -408,8 +408,8 @@ const TEMPLATES = {
     hard: [
       () => {
         const count = randInt(2, 4);
-        const p1 = pick([160, 180, 220, 240, 250, 280]);
-        const p2 = pick([120, 130, 140, 150, 160, 180]);
+        const p1 = pick([100, 150, 200, 300]);
+        const p2 = pick([100, 150, 200]);
         const ans = count * p1 + p2;
         return {
           en: `You buy ${count} buns for ${p1} yen each and a ${p2} yen bottle of juice. How much is the total?`,
@@ -420,8 +420,8 @@ const TEMPLATES = {
         };
       },
       () => {
-        const p1 = pick([480, 520, 550, 580, 620, 650]);
-        const p2 = pick([120, 130, 140, 150, 160]);
+        const p1 = pick([400, 450, 500, 550, 600]);
+        const p2 = pick([100, 150, 200]);
         const pay = 1000;
         const ans = pay - (p1 + p2);
         return {
@@ -434,9 +434,9 @@ const TEMPLATES = {
       },
       () => {
         const count = randInt(2, 4);
-        const price = pick([180, 210, 220, 240, 250, 320]);
+        const price = pick([100, 150, 200]);
         const subtotal = count * price;
-        const pay = subtotal >= 950 ? 2000 : 1000;
+        const pay = 1000;
         const ans = pay - subtotal;
         return {
           en: `You buy ${count} notebooks for ${price} yen each and pay ${pay} yen. How much is your change?`,
@@ -515,11 +515,12 @@ const TEMPLATES = {
     ],
     hard: [
       () => {
-        const friends = pick([3, 4, 5]);
-        const each = pick([500, 550, 600, 650, 700, 750, 800, 850, 900]);
+        const friends = pick([2, 3, 4, 5]);
+        const each = friends === 2 ? pick([300, 400, 500, 600]) : pick([200, 300, 400, 500]);
         const total = friends * each;
-        const p1 = Math.round((total * 0.7) / 100) * 100;
-        const p2 = total - p1;
+        const p2Candidates = [200, 300, 400, 500].filter((v) => v <= total - 400);
+        const p2 = pick(p2Candidates.length ? p2Candidates : [200]);
+        const p1 = total - p2;
         return {
           en: `${friends} friends buy a ${p1} yen pizza and a ${p2} yen drink set together. How much does each person pay?`,
           ja: `${friends}人で${p1}円のピザと${p2}円のドリンクセットを一緒に買って割り勘しました。1人いくらですか？`,
@@ -529,10 +530,10 @@ const TEMPLATES = {
         };
       },
       () => {
-        const friends = pick([3, 4, 5]);
-        const each = pick([600, 700, 750, 800, 900, 1000, 1200]);
+        const friends = pick([2, 3, 4, 5]);
+        const each = pick([200, 300, 400, 500]);
         const net = friends * each;
-        const disc = pick([300, 400, 500, 600]);
+        const disc = pick([200, 300, 500]);
         const orig = net + disc;
         return {
           en: `A ${orig} yen dinner gets a ${disc} yen discount, and ${friends} friends share the rest equally. How much does each person pay?`,
@@ -544,14 +545,14 @@ const TEMPLATES = {
       },
       () => {
         const combos = [
-          { b: 3, c: 8, f: 4, each: 6 },
-          { b: 2, c: 9, f: 3, each: 6 },
-          { b: 4, c: 6, f: 3, each: 8 },
+          { b: 2, c: 10, f: 4, each: 5 },
+          { b: 2, c: 10, f: 5, each: 4 },
           { b: 3, c: 10, f: 5, each: 6 },
           { b: 4, c: 10, f: 5, each: 8 },
-          { b: 3, c: 12, f: 4, each: 9 },
-          { b: 5, c: 6, f: 3, each: 10 },
-          { b: 2, c: 12, f: 4, each: 6 },
+          { b: 2, c: 6, f: 3, each: 4 },
+          { b: 2, c: 8, f: 4, each: 4 },
+          { b: 3, c: 8, f: 4, each: 6 },
+          { b: 4, c: 5, f: 2, each: 10 },
         ];
         const { b, c, f, each } = pick(combos);
         return {
@@ -633,11 +634,12 @@ const TEMPLATES = {
     ],
     hard: [
       () => {
-        const hours = pick([2, 3]);
-        const brk = pick([15, 20, 25, 30, 35, 40]);
+        const hours = pick([1, 2]);
+        const brk = pick([10, 15, 20, 30]);
         const ans = hours * 60 - brk;
+        const hWord = hours === 1 ? '1 hour' : `${hours} hours`;
         return {
-          en: `You study for ${hours} hours, including a ${brk} minute break. How many minutes do you actually study?`,
+          en: `You study for ${hWord}, including a ${brk} minute break. How many minutes do you actually study?`,
           ja: `${hours}時間の勉強時間の中に${brk}分の休憩が含まれています。実際に勉強したのは何分ですか？`,
           formula: `${hours} × 60 - ${brk} = ${ans}`,
           answer: ans,
@@ -645,9 +647,13 @@ const TEMPLATES = {
         };
       },
       () => {
-        const days = randInt(3, 6);
-        const run = pick([15, 20, 25, 30]);
-        const stretch = pick([5, 10, 15]);
+        const days = randInt(2, 4);
+        const [run, stretch] = pick([
+          [10, 10],
+          [15, 5],
+          [20, 10],
+          [15, 15],
+        ]);
         const ans = days * (run + stretch);
         return {
           en: `Every day for ${days} days, you run ${run} minutes and stretch for ${stretch} minutes. How many minutes do you exercise in ${days} days?`,
@@ -658,9 +664,9 @@ const TEMPLATES = {
         };
       },
       () => {
-        const a = pick([12, 15, 18, 20, 25]);
-        const b = pick([22, 25, 28, 30, 35, 40]);
-        const c = pick([6, 8, 10, 12, 15]);
+        const a = pick([10, 15, 20]);
+        const b = pick([10, 20, 30]);
+        const c = pick([5, 10]);
         const ans = a + b + c;
         return {
           en: `Your trip takes ${a} minutes by bus, ${b} minutes by train, and a ${c} minute walk. How many minutes is the whole trip?`,
