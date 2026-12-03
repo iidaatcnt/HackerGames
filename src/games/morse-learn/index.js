@@ -293,10 +293,10 @@ const STYLES = `
   width: 100%;
   max-width: 840px;
   margin: 0 auto;
-  padding: 14px 14px 28px;
+  padding: 10px 14px 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   flex: 1;
 }
 
@@ -405,20 +405,20 @@ const STYLES = `
   border-color: #94a3b8;
 }
 
-/* Stage Selector */
+/* Stage Selector (Compact Combined Header) */
 .mlrn-stage-panel {
   background: rgba(255, 255, 255, 0.94);
-  border: 2px solid #e2e8f0;
-  border-radius: 18px;
-  padding: 12px 14px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+  border: 2px solid #e0f2fe;
+  border-radius: 16px;
+  padding: 8px 12px;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.06);
 }
 .mlrn-progress-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 7px;
   flex-wrap: wrap;
 }
 .mlrn-progress-label {
@@ -431,8 +431,8 @@ const STYLES = `
 }
 .mlrn-progress-bar-wrap {
   flex: 1;
-  min-width: 140px;
-  height: 10px;
+  min-width: 90px;
+  height: 8px;
   background: #e2e8f0;
   border-radius: 999px;
   overflow: hidden;
@@ -446,7 +446,7 @@ const STYLES = `
 .mlrn-stage-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 @media (max-width: 700px) {
   .mlrn-stage-grid {
@@ -460,16 +460,16 @@ const STYLES = `
 }
 .mlrn-stage-btn {
   position: relative;
-  border: 2px solid #e2e8f0;
+  border: 1.5px solid #e2e8f0;
   background: #f8fafc;
-  border-radius: 14px;
-  padding: 8px 8px 7px;
+  border-radius: 11px;
+  padding: 5px 8px;
   text-align: left;
   cursor: pointer;
   transition: all 0.16s ease;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 1px;
 }
 .mlrn-stage-btn:hover {
   transform: translateY(-1px);
@@ -479,8 +479,7 @@ const STYLES = `
 .mlrn-stage-btn.is-active {
   background: #ffffff;
   border-color: var(--stg-color, #0ea5e9);
-  box-shadow: 0 5px 14px rgba(14, 165, 233, 0.18);
-  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(14, 165, 233, 0.16);
 }
 .mlrn-stage-btn.is-cleared {
   background: #f0fdf4;
@@ -494,7 +493,7 @@ const STYLES = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   color: #475569;
 }
@@ -502,20 +501,20 @@ const STYLES = `
   color: var(--stg-color, #0ea5e9);
 }
 .mlrn-stage-chars {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: #0f172a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mlrn-stage-opt {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   color: #0e7490;
   background: #cffafe;
-  padding: 1px 5px;
+  padding: 0 5px;
   border-radius: 999px;
 }
 
@@ -523,34 +522,34 @@ const STYLES = `
 .mlrn-main-card {
   background: rgba(255, 255, 255, 0.96);
   border: 2px solid #e0f2fe;
-  border-radius: 22px;
-  padding: 16px;
-  box-shadow: 0 10px 26px rgba(14, 165, 233, 0.09);
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 .mlrn-stage-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .mlrn-stage-info h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 900;
   color: #0f172a;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 .mlrn-stage-info p {
-  margin: 3px 0 0;
-  font-size: 13px;
-  color: #475569;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
 }
 .mlrn-clear-tag {
   font-size: 11px;
@@ -604,10 +603,10 @@ const STYLES = `
 .mlrn-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
   background: #f1f5f9;
-  padding: 5px;
-  border-radius: 16px;
+  padding: 4px;
+  border-radius: 14px;
 }
 .mlrn-tab-btn {
   border: none;
@@ -615,8 +614,8 @@ const STYLES = `
   color: #475569;
   font-size: 13px;
   font-weight: 800;
-  padding: 10px 8px;
-  border-radius: 12px;
+  padding: 7px 8px;
+  border-radius: 10px;
   cursor: pointer;
   transition: all 0.16s ease;
   display: flex;
@@ -842,7 +841,7 @@ const STYLES = `
 .mlrn-quiz-box {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 .mlrn-quiz-header {
   display: flex;
@@ -852,51 +851,58 @@ const STYLES = `
   flex-wrap: wrap;
   background: #f8fafc;
   border: 1.5px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 10px 14px;
+  border-radius: 12px;
+  padding: 7px 12px;
 }
 .mlrn-quiz-stat {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   color: #334155;
 }
 .mlrn-quiz-stage {
   background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
   border: 2px solid #bae6fd;
-  border-radius: 20px;
-  padding: 20px 16px;
+  border-radius: 16px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   text-align: center;
 }
+.mlrn-quiz-mid-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
 .mlrn-quiz-prompt {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   color: #0369a1;
 }
 .mlrn-big-led {
-  width: 68px;
-  height: 68px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   background: #e2e8f0;
-  border: 4px solid #cbd5e1;
+  border: 3px solid #cbd5e1;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
+  font-size: 22px;
   transition: all 0.06s ease;
 }
 .mlrn-big-led.is-on {
   background: #fbbf24;
   border-color: #f59e0b;
-  box-shadow: 0 0 0 10px rgba(251, 191, 36, 0.3), 0 0 28px rgba(245, 158, 11, 0.7);
+  box-shadow: 0 0 0 8px rgba(251, 191, 36, 0.3), 0 0 22px rgba(245, 158, 11, 0.7);
   transform: scale(1.08);
 }
 .mlrn-quiz-feedback {
-  min-height: 28px;
-  font-size: 15px;
+  min-height: 22px;
+  font-size: 14px;
   font-weight: 900;
   display: flex;
   align-items: center;
@@ -910,24 +916,24 @@ const STYLES = `
 .mlrn-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 .mlrn-choice-btn {
   position: relative;
   border: 2px solid #cbd5e1;
   background: #ffffff;
-  border-radius: 16px;
-  padding: 16px 12px;
+  border-radius: 14px;
+  padding: 12px 10px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 900;
   color: #0f172a;
   transition: all 0.14s ease;
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.05);
 }
 .mlrn-choice-btn:hover:not(:disabled) {
   border-color: #0ea5e9;
@@ -2077,8 +2083,8 @@ export function mount(container, ctx = {}) {
 
         <div class="mlrn-quiz-stage">
           <div class="mlrn-quiz-prompt">📡 いま流れたモールス信号はどの文字？</div>
-          <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
-          <div>
+          <div class="mlrn-quiz-mid-row">
+            <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
             <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">🔊 もう1回聴く (R)</button>
           </div>
           <div class="mlrn-quiz-feedback">${feedbackHtml}</div>
@@ -2224,34 +2230,23 @@ export function mount(container, ctx = {}) {
       <div class="mlrn-root">
         <div class="mlrn-bg-grid" aria-hidden="true"></div>
         <div class="mlrn-wrap">
-          <header class="mlrn-topbar">
-            <div class="mlrn-brand">
-              <div class="mlrn-brand-icon" aria-hidden="true">📡</div>
-              <div>
-                <div class="mlrn-brand-title">
-                  <span>モールス入門ラボ</span>
-                  <span class="mlrn-step-pill">Step 1</span>
-                </div>
-                <div class="mlrn-brand-sub">700Hz CW音と光でA〜Zから少しずつマスター！</div>
-              </div>
-            </div>
-            <div class="mlrn-top-controls">
-              <div class="mlrn-wpm-group" title="速度切替 (WPM)">
-                ${wpmButtonsHtml}
-              </div>
-              <div class="mlrn-best-badge">🏆 今月 ${bestScore}点</div>
-              ${ctx.onExit ? '<button type="button" class="mlrn-exit-btn" data-action="exit">← もどる</button>' : ''}
-            </div>
-          </header>
-
-          <section class="mlrn-stage-panel" aria-label="ステージ選択">
+          <section class="mlrn-stage-panel" aria-label="ステージ選択と速度設定">
             <div class="mlrn-progress-row">
               <div class="mlrn-progress-label">
-                <span>🎓 A〜Z 修得進捗：<strong>${alphaCleared} / 5</strong> ステージ</span>
+                <span>🎓 進捗：<strong>${alphaCleared} / 5</strong></span>
                 ${state.progress.cleared[6] ? '<span class="mlrn-clear-tag">数字もクリア！</span>' : ''}
               </div>
               <div class="mlrn-progress-bar-wrap" aria-hidden="true">
                 <div class="mlrn-progress-bar-fill" style="width:${alphaPct}%;"></div>
+              </div>
+              <div class="mlrn-top-controls">
+                <div class="mlrn-wpm-group" title="速度切替 (WPM)">
+                  ${wpmButtonsHtml}
+                </div>
+                <div class="mlrn-led-box" style="padding:3px 10px 3px 7px;">
+                  <span class="mlrn-led-lamp" style="width:16px;height:16px;" aria-hidden="true"></span>
+                  <span class="mlrn-led-text" style="font-size:11px;min-width:66px;">LED 待機中</span>
+                </div>
               </div>
             </div>
             <div class="mlrn-stage-grid">
@@ -2267,11 +2262,7 @@ export function mount(container, ctx = {}) {
                   <span>${escapeHtml(stage.title)}</span>
                   ${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}
                 </h2>
-                <p>${escapeHtml(stage.subtitle)}</p>
-              </div>
-              <div class="mlrn-led-box">
-                <span class="mlrn-led-lamp" aria-hidden="true"></span>
-                <span class="mlrn-led-text">LED 待機中</span>
+                ${state.tab === 'quiz' ? '' : `<p>${escapeHtml(stage.subtitle)}</p>`}
               </div>
             </div>
 
