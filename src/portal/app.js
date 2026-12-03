@@ -6,6 +6,7 @@
 import { createCoreContext, input, score, sound } from '../core/index.js';
 import { games, upcomingGames, getGameById } from '../games/registry.js';
 import { createConcierge } from './concierge.js';
+import { openFeedbackModal } from './feedback.js';
 
 const CATEGORY_TABS = [
   { id: 'all', label: '✨ すべて' },
@@ -599,7 +600,22 @@ function buildShell() {
             <button type="button" id="heroGachaBtn" class="secondary-btn">
               🎲 おまかせガチャ
             </button>
+            <button type="button" id="heroFeedbackBtn" class="feedback-hero-btn">
+              💡 アイデア募集・🐞 バグ報告
+            </button>
           </div>
+        </section>
+
+        <section class="live-dev-banner" aria-label="ライブ開発のお知らせ">
+          <div class="live-dev-content">
+            <span class="live-dev-badge">LIVE</span>
+            <p class="live-dev-text">
+              🛠️ ライブ開発中！みんなのアイデアとバグ報告（スクショ歓迎）で毎日アップデート中
+            </p>
+          </div>
+          <button type="button" id="liveDevOpenBtn" class="live-dev-btn">
+            参加してみる →
+          </button>
         </section>
 
         <section class="filter-panel" aria-label="ゲーム検索と絞り込み">
@@ -672,6 +688,7 @@ function buildShell() {
 
         <div class="play-header-right">
           <span id="playBestPill" class="play-best-pill"></span>
+          <button type="button" id="playFeedbackBtn" class="icon-btn play-feedback-btn" title="バグ報告・ゲームアイデアを送る" aria-label="バグ報告・ゲームアイデアを送る">🐞</button>
           <button type="button" id="playShareLinkBtn" class="icon-btn" title="このゲームの直リンクをコピー" aria-label="このゲームの直リンクをコピー">🔗</button>
           <button type="button" id="playModeBtn" class="mode-badge-btn"></button>
           <button type="button" id="playMuteBtn" class="icon-btn"></button>
@@ -693,6 +710,8 @@ function buildShell() {
   els.openConciergeBtn = document.getElementById('openConciergeBtn');
   els.heroConciergeBtn = document.getElementById('heroConciergeBtn');
   els.heroGachaBtn = document.getElementById('heroGachaBtn');
+  els.heroFeedbackBtn = document.getElementById('heroFeedbackBtn');
+  els.liveDevOpenBtn = document.getElementById('liveDevOpenBtn');
   els.heroStats = document.getElementById('heroStats');
   els.searchInput = document.getElementById('searchInput');
   els.searchClearBtn = document.getElementById('searchClearBtn');
@@ -707,6 +726,7 @@ function buildShell() {
   els.playGameEmoji = document.getElementById('playGameEmoji');
   els.playGameTitle = document.getElementById('playGameTitle');
   els.playBestPill = document.getElementById('playBestPill');
+  els.playFeedbackBtn = document.getElementById('playFeedbackBtn');
   els.playShareLinkBtn = document.getElementById('playShareLinkBtn');
   els.playModeBtn = document.getElementById('playModeBtn');
   els.playMuteBtn = document.getElementById('playMuteBtn');
@@ -730,6 +750,18 @@ function bindEvents() {
   els.openConciergeBtn?.addEventListener('click', () => concierge?.open());
   els.heroConciergeBtn?.addEventListener('click', () => concierge?.open());
   els.heroGachaBtn?.addEventListener('click', () => concierge?.openGacha());
+
+  const handleOpenFeedback = () => {
+    openFeedbackModal({
+      currentGame: activeGame,
+      inputMode: input.getMode(),
+      sound,
+      onToast: showToast,
+    });
+  };
+  els.heroFeedbackBtn?.addEventListener('click', handleOpenFeedback);
+  els.liveDevOpenBtn?.addEventListener('click', handleOpenFeedback);
+  els.playFeedbackBtn?.addEventListener('click', handleOpenFeedback);
 
   els.searchInput?.addEventListener('input', (e) => {
     state.query = e.target.value || '';
