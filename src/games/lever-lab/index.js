@@ -1516,7 +1516,7 @@ export function mount(container, ctx) {
       const isBalanced = diff === 0 && placedRight.length > 0;
 
       // 目標角度（最大約 ±17度 = ±0.30rad）
-      const targetAngle = isBalanced ? 0 : Math.max(-0.30, Math.min(0.30, diff / 260));
+      const targetAngle = isBalanced ? 0 : Math.max(-0.20, Math.min(0.20, diff / 340));
       const stiffness = 28;
       const damping = 5.6;
       const acc = (targetAngle - beamAngle) * stiffness - beamAngularVel * damping;
@@ -1685,9 +1685,9 @@ export function mount(container, ctx) {
     }
 
     // 実験台の天板（下部）
-    const tableY = h - 34;
+    const tableY = h - 20;
     g.fillStyle = '#fde68a';
-    g.fillRect(0, tableY, w, 34);
+    g.fillRect(0, tableY, w, 20);
     g.fillStyle = '#f59e0b';
     g.fillRect(0, tableY, w, 4);
 
@@ -1724,7 +1724,8 @@ export function mount(container, ctx) {
     const slotStep = beamSpan / 10; // -5..+5 で10等分
     const centerZeroX = w * 0.5;
     const pivotX = centerZeroX + st.fulcrum * slotStep;
-    const pivotY = tableY - 76;
+    // 支点を高めに配置し、左右に傾いても目盛り5のおもりまで確実に見える余白を確保
+    const pivotY = Math.max(96, Math.min(tableY - 128, Math.round(h * 0.44)));
 
     // 水平ガイドの点線
     g.save();
