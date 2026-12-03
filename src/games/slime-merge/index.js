@@ -1,20 +1,20 @@
 /**
- * スライム合体！メガドロップ（Slime Merge: Mega Drop）
+ * フルーツ合体！スイカドロップ（Fruit Merge: Suika Drop）
  * 明るく爽やかポップ＆パステル路線の2D物理マージパズル
  * ゼロ依存・60fps円形物理エンジン・PC/スマホ完全両対応
  */
 
 export const meta = {
   id: 'slime-merge',
-  title: 'スライム合体！メガドロップ',
-  subtitle: 'ぷるぷるスライムを落として合体！キングスライムを目指せ',
+  title: 'フルーツ合体！スイカドロップ',
+  subtitle: 'フルーツを落として合体！大きなスイカを目指そう',
   category: 'puzzle',
   grade: ['all'],
   playTime: 'medium',
   tags: ['パズル', '物理', 'マージ', 'スコアアタック'],
   controls: 'ドラッグ / マウス / キーボード両対応',
   accent: '#10b981',
-  emoji: '🫧',
+  emoji: '🍉',
   concierge: {
     isStudy: false,
     isAction: false,
@@ -26,158 +26,158 @@ export const meta = {
 const GAME_ID = 'slime-merge';
 
 // ============================================================================
-// 10段階スライム進化データ
+// 10段階フルーツ進化データ（さくらんぼ → … → スイカ）
 // ============================================================================
 const SLIMES = [
   {
     level: 1,
-    name: 'ミントプチ',
-    shortName: 'ミント',
-    emoji: '🌱',
+    name: 'さくらんぼ',
+    shortName: 'さくらんぼ',
+    emoji: '🍒',
     r: 16,
     score: 10,
-    fill: '#6ee7b7',
-    fillLight: '#d1fae5',
-    fillDeep: '#10b981',
-    stroke: '#059669',
+    fill: '#dc2626',
+    fillLight: '#ff6b81',
+    fillDeep: '#881337',
+    stroke: '#7f1d1d',
     cheek: '#fda4af',
     face: 'happy',
-    deco: 'sprout',
+    deco: 'cherry',
   },
   {
     level: 2,
-    name: 'レモン',
-    shortName: 'レモン',
-    emoji: '🍋',
+    name: 'いちご',
+    shortName: 'いちご',
+    emoji: '🍓',
     r: 21,
     score: 20,
-    fill: '#fde047',
-    fillLight: '#fef9c3',
-    fillDeep: '#eab308',
-    stroke: '#ca8a04',
-    cheek: '#fb923c',
+    fill: '#ef4444',
+    fillLight: '#ff8a96',
+    fillDeep: '#b91c1c',
+    stroke: '#991b1b',
+    cheek: '#fde047',
     face: 'wink',
-    deco: 'lemon',
+    deco: 'strawberry',
   },
   {
     level: 3,
-    name: 'ピーチ',
-    shortName: 'ピーチ',
-    emoji: '🍑',
-    r: 27,
-    score: 40,
-    fill: '#fda4af',
-    fillLight: '#ffe4e6',
-    fillDeep: '#f43f5e',
-    stroke: '#e11d48',
-    cheek: '#fb7185',
-    face: 'sweet',
-    deco: 'peach',
-  },
-  {
-    level: 4,
-    name: 'スカイ',
-    shortName: 'スカイ',
-    emoji: '💧',
-    r: 33,
-    score: 80,
-    fill: '#7dd3fc',
-    fillLight: '#e0f2fe',
-    fillDeep: '#0ea5e9',
-    stroke: '#0284c7',
-    cheek: '#f9a8d4',
-    face: 'sparkle',
-    deco: 'cloud',
-  },
-  {
-    level: 5,
     name: 'ぶどう',
     shortName: 'ぶどう',
     emoji: '🍇',
-    r: 40,
-    score: 150,
-    fill: '#c4b5fd',
-    fillLight: '#ede9fe',
-    fillDeep: '#8b5cf6',
-    stroke: '#7c3aed',
+    r: 27,
+    score: 40,
+    fill: '#7e22ce',
+    fillLight: '#c084fc',
+    fillDeep: '#4c1d95',
+    stroke: '#4c1d95',
     cheek: '#f9a8d4',
     face: 'gentle',
     deco: 'grape',
   },
   {
-    level: 6,
-    name: 'オレンジ',
-    shortName: 'オレンジ',
+    level: 4,
+    name: 'みかん',
+    shortName: 'みかん',
     emoji: '🍊',
-    r: 47,
-    score: 250,
-    fill: '#fdba74',
-    fillLight: '#ffedd5',
-    fillDeep: '#f97316',
-    stroke: '#ea580c',
+    r: 33,
+    score: 80,
+    fill: '#fb923c',
+    fillLight: '#fde047',
+    fillDeep: '#ea580c',
+    stroke: '#c2410c',
     cheek: '#fb7185',
     face: 'cheerful',
-    deco: 'orange',
+    deco: 'mikan',
+  },
+  {
+    level: 5,
+    name: 'かき',
+    shortName: 'かき',
+    emoji: '🟠',
+    r: 40,
+    score: 150,
+    fill: '#f97316',
+    fillLight: '#fdba74',
+    fillDeep: '#c2410c',
+    stroke: '#9a3412',
+    cheek: '#fda4af',
+    face: 'sweet',
+    deco: 'persimmon',
+  },
+  {
+    level: 6,
+    name: 'りんご',
+    shortName: 'りんご',
+    emoji: '🍎',
+    r: 47,
+    score: 250,
+    fill: '#ef4444',
+    fillLight: '#fca5a5',
+    fillDeep: '#b91c1c',
+    stroke: '#991b1b',
+    cheek: '#fde047',
+    face: 'sparkle',
+    deco: 'apple',
   },
   {
     level: 7,
-    name: 'ベリー',
-    shortName: 'ベリー',
-    emoji: '🍓',
+    name: 'なし',
+    shortName: 'なし',
+    emoji: '🍐',
     r: 55,
     score: 400,
-    fill: '#f472b6',
-    fillLight: '#fce7f3',
-    fillDeep: '#db2777',
-    stroke: '#be185d',
-    cheek: '#fde047',
-    face: 'star',
-    deco: 'berry',
+    fill: '#fde047',
+    fillLight: '#fef9c3',
+    fillDeep: '#ca8a04',
+    stroke: '#a16207',
+    cheek: '#fb923c',
+    face: 'happy',
+    deco: 'pear',
   },
   {
     level: 8,
+    name: 'もも',
+    shortName: 'もも',
+    emoji: '🍑',
+    r: 64,
+    score: 650,
+    fill: '#f472b6',
+    fillLight: '#fff1f2',
+    fillDeep: '#db2777',
+    stroke: '#be185d',
+    cheek: '#fb7185',
+    face: 'sweet',
+    deco: 'peach',
+  },
+  {
+    level: 9,
     name: 'メロン',
     shortName: 'メロン',
     emoji: '🍈',
-    r: 64,
-    score: 650,
-    fill: '#34d399',
-    fillLight: '#a7f3d0',
-    fillDeep: '#059669',
-    stroke: '#047857',
+    r: 74,
+    score: 1000,
+    fill: '#86efac',
+    fillLight: '#dcfce7',
+    fillDeep: '#22c55e',
+    stroke: '#15803d',
     cheek: '#fda4af',
     face: 'proud',
     deco: 'melon',
   },
   {
-    level: 9,
-    name: 'ドラゴン',
-    shortName: 'ドラゴン',
-    emoji: '🐉',
-    r: 74,
-    score: 1000,
-    fill: '#fb7185',
-    fillLight: '#fecdd3',
-    fillDeep: '#e11d48',
-    stroke: '#be123c',
-    cheek: '#fde047',
-    face: 'hero',
-    deco: 'dragon',
-  },
-  {
     level: 10,
-    name: 'キングスライム',
-    shortName: 'キング',
-    emoji: '👑',
+    name: 'スイカ',
+    shortName: 'スイカ',
+    emoji: '🍉',
     r: 86,
     score: 2000,
-    fill: '#fcd34d',
-    fillLight: '#fef3c7',
-    fillDeep: '#f59e0b',
-    stroke: '#d97706',
+    fill: '#16a34a',
+    fillLight: '#4ade80',
+    fillDeep: '#14532d',
+    stroke: '#052e16',
     cheek: '#fb7185',
     face: 'king',
-    deco: 'crown',
+    deco: 'watermelon',
   },
 ];
 
@@ -202,9 +202,11 @@ const SOLVER_ITERS = 3;
 const RESTITUTION = 0.16;
 const WALL_RESTITUTION = 0.2;
 const FRICTION = 0.24;
-const LINEAR_DAMPING = 0.996;
-const ANGULAR_DAMPING = 0.985;
+const LINEAR_DAMPING = 0.994;
+const ANGULAR_DAMPING = 0.935;
+const MAX_ANG_VEL = 5.0;
 const DROP_COOLDOWN = 0.42;
+const AUTO_DROP_TIME = 6.0;
 const COMBO_WINDOW = 1.65;
 const DANGER_LIMIT = 2.6;
 
@@ -218,18 +220,18 @@ function rand(min, max) {
 
 function getRank(score, maxLevel) {
   if (maxLevel >= 10 || score >= 4500) {
-    return { grade: 'S+', color: '#d97706', bg: '#fef3c7', label: 'キングスライム王' };
+    return { grade: 'S+', color: '#15803d', bg: '#dcfce7', label: 'スイカ王' };
   }
   if (score >= 2800 || maxLevel >= 9) {
-    return { grade: 'S', color: '#059669', bg: '#d1fae5', label: 'スライムマスター' };
+    return { grade: 'S', color: '#059669', bg: '#d1fae5', label: 'フルーツマスター' };
   }
   if (score >= 1500 || maxLevel >= 7) {
-    return { grade: 'A', color: '#0284c7', bg: '#e0f2fe', label: 'すご腕ブリーダー' };
+    return { grade: 'A', color: '#0284c7', bg: '#e0f2fe', label: 'すご腕フルーツ職人' };
   }
   if (score >= 600 || maxLevel >= 5) {
-    return { grade: 'B', color: '#7c3aed', bg: '#ede9fe', label: 'ぷるぷる名人' };
+    return { grade: 'B', color: '#7c3aed', bg: '#ede9fe', label: 'もぎたて名人' };
   }
-  return { grade: 'C', color: '#ea580c', bg: '#ffedd5', label: 'スライム見習い' };
+  return { grade: 'C', color: '#ea580c', bg: '#ffedd5', label: 'フルーツ見習い' };
 }
 
 function pickSpawnLevel(dropCount) {
@@ -254,8 +256,24 @@ function pickSpawnLevel(dropCount) {
 }
 
 // ============================================================================
-// スライム描画ヘルパー（Canvas 2D・可愛い顔＆デコレーション）
+// フルーツ描画ヘルパー（Canvas 2D・果物の質感＆可愛い顔）
 // ============================================================================
+function drawFruitLeaf(ctx, x, y, len, rot, color1, color2) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  const grad = ctx.createLinearGradient(0, 0, len, 0);
+  grad.addColorStop(0, color1);
+  grad.addColorStop(1, color2);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.5, -len * 0.45, len, 0);
+  ctx.quadraticCurveTo(len * 0.5, len * 0.45, 0, 0);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawSlime(ctx, x, y, r, level, angle, sx, sy, blink, alpha = 1) {
   const def = SLIMES[level - 1];
   if (!def) return;
@@ -272,8 +290,8 @@ function drawSlime(ctx, x, y, r, level, angle, sx, sy, blink, alpha = 1) {
   ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
   ctx.fill();
 
-  // 本体グラデーション（ぷるぷるゼリー感）
-  const grad = ctx.createRadialGradient(-r * 0.28, -r * 0.32, r * 0.12, 0, 0, r * 1.05);
+  // 本体グラデーション
+  const grad = ctx.createRadialGradient(-r * 0.28, -r * 0.3, r * 0.1, 0, 0, r * 1.04);
   grad.addColorStop(0, def.fillLight);
   grad.addColorStop(0.55, def.fill);
   grad.addColorStop(1, def.fillDeep);
@@ -283,67 +301,135 @@ function drawSlime(ctx, x, y, r, level, angle, sx, sy, blink, alpha = 1) {
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // 輪郭線（はっきり見やすいポップな枠線）
-  ctx.lineWidth = Math.max(1.8, r * 0.065);
+  // 果物別の内側模様（円内クリップ）
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 1.2, 0, Math.PI * 2);
+  ctx.clip();
+
+  if (def.deco === 'strawberry') {
+    // いちごの種ドット＋緑のヘタ冠
+    ctx.fillStyle = '#fef08a';
+    const seeds = [
+      [-0.52, -0.18], [0.52, -0.18], [-0.32, 0.34], [0.32, 0.34],
+      [0, 0.62], [-0.58, 0.36], [0.58, 0.36], [0, -0.45],
+    ];
+    for (const [dx, dy] of seeds) {
+      ctx.beginPath();
+      ctx.ellipse(dx * r, dy * r, r * 0.055, r * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.78, -r * 0.76);
+    ctx.lineTo(-r * 0.36, -r * 0.54);
+    ctx.lineTo(0, -r * 0.7);
+    ctx.lineTo(r * 0.36, -r * 0.54);
+    ctx.lineTo(r * 0.78, -r * 0.76);
+    ctx.lineTo(r * 0.65, -r * 1.08);
+    ctx.lineTo(-r * 0.65, -r * 1.08);
+    ctx.closePath();
+    ctx.fill();
+  } else if (def.deco === 'grape') {
+    // ぶどうの粒の立体ハイライト
+    const berries = [
+      [-0.44, -0.34, 0.42], [0, -0.4, 0.42], [0.44, -0.34, 0.42],
+      [-0.38, 0.16, 0.42], [0.38, 0.16, 0.42], [0, 0.48, 0.42], [0, 0.02, 0.44],
+    ];
+    for (const [bx, by, br] of berries) {
+      const bg = ctx.createRadialGradient((bx - 0.12) * r, (by - 0.12) * r, r * 0.04, bx * r, by * r, br * r);
+      bg.addColorStop(0, 'rgba(233, 213, 255, 0.48)');
+      bg.addColorStop(0.55, 'rgba(126, 34, 206, 0.2)');
+      bg.addColorStop(1, 'rgba(59, 7, 100, 0.48)');
+      ctx.beginPath();
+      ctx.arc(bx * r, by * r, br * r, 0, Math.PI * 2);
+      ctx.fillStyle = bg;
+      ctx.fill();
+    }
+  } else if (def.deco === 'mikan') {
+    // みかんの皮のつぶつぶ
+    ctx.fillStyle = 'rgba(154, 52, 18, 0.16)';
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.39996;
+      const rad = r * (0.28 + 0.56 * Math.sqrt((i + 0.5) / 16));
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad, Math.max(1, r * 0.035), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (def.deco === 'persimmon') {
+    // かきの4枚ヘタ
+    ctx.fillStyle = '#3f6212';
+    for (let k = -1.5; k <= 1.5; k += 1) {
+      ctx.beginPath();
+      ctx.ellipse(k * r * 0.26, -r * 0.78, r * 0.24, r * 0.13, k * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (def.deco === 'pear') {
+    // なしの茶色い斑点
+    ctx.fillStyle = 'rgba(133, 77, 14, 0.28)';
+    for (let i = 0; i < 22; i++) {
+      const a = i * 2.39996;
+      const rad = r * (0.2 + 0.7 * Math.sqrt((i + 0.5) / 22));
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad, Math.max(1.1, r * 0.025), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (def.deco === 'peach') {
+    // ももの割れ目カーブ
+    ctx.strokeStyle = 'rgba(190, 24, 93, 0.3)';
+    ctx.lineWidth = Math.max(2, r * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.95);
+    ctx.quadraticCurveTo(r * 0.2, -r * 0.1, 0, r * 0.95);
+    ctx.stroke();
+  } else if (def.deco === 'melon') {
+    // メロンの網目模様
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = Math.max(1.5, r * 0.032);
+    const step = r * 0.36;
+    for (let k = -r * 2; k <= r * 2; k += step) {
+      ctx.beginPath();
+      ctx.moveTo(k, -r);
+      ctx.lineTo(k + r * 0.85, r);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k + r * 0.85, -r);
+      ctx.lineTo(k, r);
+      ctx.stroke();
+    }
+  } else if (def.deco === 'watermelon') {
+    // スイカの濃い緑のギザギザ縞模様
+    ctx.strokeStyle = '#052e16';
+    ctx.lineWidth = r * 0.125;
+    ctx.lineCap = 'round';
+    const offsets = [-0.66, -0.33, 0, 0.33, 0.66];
+    for (const ox of offsets) {
+      ctx.beginPath();
+      for (let py = -r; py <= r; py += 6) {
+        const t = py / r;
+        const curveX = ox * r * Math.cos(t * 0.72) + Math.sin(py * 0.22 + ox * 5) * (r * 0.05);
+        if (py === -r) ctx.moveTo(curveX, py);
+        else ctx.lineTo(curveX, py);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // 輪郭線（はっきり見やすい枠線）
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.lineWidth = Math.max(1.6, r * 0.055);
   ctx.strokeStyle = def.stroke;
   ctx.stroke();
 
-  // レベル別模様（内側クリップ）
-  if (def.deco === 'melon' || def.deco === 'berry' || def.deco === 'crown') {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, r - 1.5, 0, Math.PI * 2);
-    ctx.clip();
-
-    if (def.deco === 'melon') {
-      // さわやかメロン網目模様
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-      ctx.lineWidth = Math.max(1.5, r * 0.04);
-      for (let i = -3; i <= 3; i++) {
-        ctx.beginPath();
-        ctx.moveTo(i * r * 0.42 - r, -r);
-        ctx.lineTo(i * r * 0.42 + r, r);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(i * r * 0.42 + r, -r);
-        ctx.lineTo(i * r * 0.42 - r, r);
-        ctx.stroke();
-      }
-    } else if (def.deco === 'berry') {
-      // イチゴの小さな種ドット
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.65)';
-      const dots = [
-        [-0.55, -0.35], [0.55, -0.32], [-0.65, 0.22],
-        [0.64, 0.26], [-0.36, 0.62], [0.38, 0.6], [0, -0.68],
-      ];
-      for (const [dx, dy] of dots) {
-        ctx.beginPath();
-        ctx.ellipse(dx * r, dy * r, r * 0.045, r * 0.07, 0.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (def.deco === 'crown') {
-      // キングスライムのきらめきオーラ帯
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-      ctx.lineWidth = r * 0.14;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.78, -Math.PI * 0.8, -Math.PI * 0.2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   // 上部ツヤツヤハイライト
   ctx.beginPath();
-  ctx.ellipse(-r * 0.3, -r * 0.38, r * 0.28, r * 0.15, -0.5, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+  ctx.ellipse(-r * 0.32, -r * 0.36, r * 0.24, r * 0.12, -0.5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
   ctx.fill();
 
-  ctx.beginPath();
-  ctx.arc(-r * 0.05, -r * 0.56, r * 0.075, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-  ctx.fill();
-
-  // デコレーション（頭上の飾り）
+  // 頭上のヘタ・軸・葉っぱ
   drawSlimeDeco(ctx, r, def.deco);
 
   // 可愛い顔（ほっぺ・目・口）
@@ -353,77 +439,75 @@ function drawSlime(ctx, x, y, r, level, angle, sx, sy, blink, alpha = 1) {
 }
 
 function drawSlimeDeco(ctx, r, deco) {
-  if (deco === 'sprout') {
-    // ミントプチの小さな葉っぱ
+  if (deco === 'cherry') {
     ctx.save();
-    ctx.translate(0, -r * 0.96);
-    ctx.strokeStyle = '#059669';
-    ctx.lineWidth = Math.max(1.5, r * 0.1);
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = Math.max(1.6, r * 0.11);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, r * 0.14);
-    ctx.quadraticCurveTo(0, -r * 0.12, r * 0.12, -r * 0.24);
+    ctx.moveTo(0, -r * 0.78);
+    ctx.quadraticCurveTo(r * 0.22, -r * 1.16, r * 0.46, -r * 1.06);
     ctx.stroke();
-    ctx.fillStyle = '#34d399';
-    ctx.beginPath();
-    ctx.ellipse(r * 0.2, -r * 0.24, r * 0.18, r * 0.1, -0.35, 0, Math.PI * 2);
-    ctx.fill();
+    drawFruitLeaf(ctx, r * 0.12, -r * 0.96, r * 0.5, -0.35, '#22c55e', '#15803d');
     ctx.restore();
-  } else if (deco === 'orange') {
-    // みかんのヘタ
+  } else if (deco === 'grape') {
     ctx.save();
-    ctx.translate(0, -r * 0.92);
+    ctx.strokeStyle = '#15803d';
+    ctx.lineWidth = Math.max(2, r * 0.09);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.86);
+    ctx.lineTo(0, -r * 1.12);
+    ctx.stroke();
+    ctx.restore();
+  } else if (deco === 'mikan') {
+    ctx.save();
     ctx.fillStyle = '#16a34a';
     ctx.beginPath();
-    ctx.ellipse(-r * 0.14, -r * 0.05, r * 0.16, r * 0.07, -0.3, 0, Math.PI * 2);
-    ctx.ellipse(r * 0.14, -r * 0.05, r * 0.16, r * 0.07, 0.3, 0, Math.PI * 2);
+    ctx.arc(0, -r * 0.84, r * 0.14, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-  } else if (deco === 'dragon') {
-    // ドラゴンの金色ミニツノ
+  } else if (deco === 'apple') {
     ctx.save();
-    ctx.fillStyle = '#fde047';
-    ctx.strokeStyle = '#ca8a04';
-    ctx.lineWidth = Math.max(1.5, r * 0.04);
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(dir * r * 0.32, -r * 0.84);
-      ctx.lineTo(dir * r * 0.52, -r * 1.12);
-      ctx.lineTo(dir * r * 0.56, -r * 0.72);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-  } else if (deco === 'crown') {
-    // キングスライムの輝く王冠👑
-    ctx.save();
-    ctx.translate(0, -r * 0.86);
-    ctx.fillStyle = '#fef08a';
-    ctx.strokeStyle = '#b45309';
-    ctx.lineWidth = Math.max(2, r * 0.04);
-    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(127, 29, 29, 0.42)';
+    ctx.lineWidth = Math.max(1.6, r * 0.045);
     ctx.beginPath();
-    ctx.moveTo(-r * 0.36, 0);
-    ctx.lineTo(-r * 0.42, -r * 0.34);
-    ctx.lineTo(-r * 0.16, -r * 0.16);
-    ctx.lineTo(0, -r * 0.42);
-    ctx.lineTo(r * 0.16, -r * 0.16);
-    ctx.lineTo(r * 0.42, -r * 0.34);
-    ctx.lineTo(r * 0.36, 0);
-    ctx.closePath();
-    ctx.fill();
+    ctx.arc(0, -r * 0.78, r * 0.24, 0.25 * Math.PI, 0.75 * Math.PI);
     ctx.stroke();
-
-    // 王冠の宝石
-    ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = Math.max(2.2, r * 0.065);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, -r * 0.12, r * 0.065, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#38bdf8';
+    ctx.moveTo(0, -r * 0.66);
+    ctx.quadraticCurveTo(r * 0.05, -r * 0.95, r * 0.16, -r * 1.12);
+    ctx.stroke();
+    drawFruitLeaf(ctx, r * 0.06, -r * 0.92, r * 0.44, -0.35, '#4ade80', '#16a34a');
+    ctx.restore();
+  } else if (deco === 'pear') {
+    ctx.save();
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = Math.max(2.4, r * 0.06);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(-r * 0.21, -r * 0.08, r * 0.045, 0, Math.PI * 2);
-    ctx.arc(r * 0.21, -r * 0.08, r * 0.045, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(0, -r * 0.82);
+    ctx.lineTo(r * 0.1, -r * 1.12);
+    ctx.stroke();
+    ctx.restore();
+  } else if (deco === 'peach') {
+    ctx.save();
+    drawFruitLeaf(ctx, 0, -r * 0.88, r * 0.42, -0.45, '#4ade80', '#16a34a');
+    ctx.restore();
+  } else if (deco === 'melon') {
+    ctx.save();
+    ctx.strokeStyle = '#65a30d';
+    ctx.lineWidth = Math.max(2.6, r * 0.055);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.88);
+    ctx.lineTo(0, -r * 1.1);
+    ctx.moveTo(-r * 0.22, -r * 1.1);
+    ctx.lineTo(r * 0.22, -r * 1.1);
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -1107,8 +1191,8 @@ export function mount(container, ctx = {}) {
       <div class="sm-hud-left">
         ${onExit ? '<button type="button" class="sm-icon-btn sm-exit-btn" title="ポータルへ戻る">←</button>' : ''}
         <div class="sm-brand">
-          <span class="sm-brand-emoji">🫧</span>
-          <span class="sm-brand-text">スライム合体</span>
+          <span class="sm-brand-emoji">🍉</span>
+          <span class="sm-brand-text">フルーツ合体</span>
         </div>
         <div class="sm-stat-pill score">
           <span class="sm-stat-label">SCORE</span>
@@ -1120,16 +1204,16 @@ export function mount(container, ctx = {}) {
         </div>
       </div>
       <div class="sm-hud-right">
-        <div class="sm-next-pill" title="次に出てくるスライム">
+        <div class="sm-next-pill" title="次に出てくるフルーツ">
           <span class="sm-next-label">NEXT</span>
-          <img class="sm-next-img" alt="次のスライム" src="${slimeIcons[0]}" />
+          <img class="sm-next-img" alt="次のフルーツ" src="${slimeIcons[0]}" />
         </div>
         <button type="button" class="sm-icon-btn sm-mute-btn" title="音ON/OFF">${sound.isMuted() ? '🔇' : '🔊'}</button>
         <button type="button" class="sm-icon-btn sm-restart-btn" title="はじめから">↻</button>
       </div>
     </div>
 
-    <div class="sm-evo-bar" aria-label="スライム進化表">
+    <div class="sm-evo-bar" aria-label="フルーツ進化表">
       ${SLIMES.map((s, idx) => `
         <div class="sm-evo-item" data-level="${s.level}" title="Lv.${s.level} ${s.name}">
           <img src="${slimeIcons[idx]}" alt="${s.name}" />
@@ -1147,20 +1231,20 @@ export function mount(container, ctx = {}) {
 
     <div class="sm-overlay sm-start-overlay show">
       <div class="sm-card">
-        <div class="sm-card-badge">ぷるぷる物理パズル</div>
-        <h2 class="sm-card-title">スライム合体！メガドロップ</h2>
-        <p class="sm-card-desc">同じスライムをぶつけて大きく進化させよう！</p>
+        <div class="sm-card-badge">フルーツ物理パズル</div>
+        <h2 class="sm-card-title">フルーツ合体！スイカドロップ</h2>
+        <p class="sm-card-desc">同じフルーツをぶつけて大きく進化させよう！</p>
         <div class="sm-parade">
-          <img src="${slimeIcons[0]}" alt="ミントプチ" />
-          <img src="${slimeIcons[2]}" alt="ピーチ" />
-          <img src="${slimeIcons[3]}" alt="スカイ" />
-          <img src="${slimeIcons[7]}" alt="メロン" />
-          <img src="${slimeIcons[9]}" alt="キングスライム" />
+          <img src="${slimeIcons[0]}" alt="さくらんぼ" />
+          <img src="${slimeIcons[3]}" alt="みかん" />
+          <img src="${slimeIcons[5]}" alt="りんご" />
+          <img src="${slimeIcons[8]}" alt="メロン" />
+          <img src="${slimeIcons[9]}" alt="スイカ" />
         </div>
         <div class="sm-rules">
-          <div>🫧 同じ色のスライム同士がぶつかるとポンッと合体！</div>
-          <div>✨ 連続で合体させると<b>コンボボーナス</b>で高得点！</div>
-          <div>👑 10段階目の<b>キングスライム</b>誕生を目指そう！</div>
+          <div>🍒 同じフルーツ同士がぶつかるとポンッと合体して進化！</div>
+          <div>⏱️ <b>6秒</b>たつと自動で落下！リズムよく落としていこう</div>
+          <div>🍉 10段階目の大きな<b>スイカ</b>誕生を目指そう！</div>
           <div>⚠️ 上の点線ラインを一定時間こえるとゲームオーバー</div>
         </div>
         <div class="sm-btn-stack">
@@ -1252,6 +1336,7 @@ export function mount(container, ctx = {}) {
   let nextLevel = 2;
   let aimX = STAGE_W * 0.5;
   let dropCooldown = 0;
+  let autoDropTimer = AUTO_DROP_TIME;
 
   let comboCount = 0;
   let maxCombo = 0;
@@ -1383,6 +1468,7 @@ export function mount(container, ctx = {}) {
     nextLevel = pickSpawnLevel(1);
     aimX = STAGE_W * 0.5;
     dropCooldown = 0.1;
+    autoDropTimer = AUTO_DROP_TIME;
 
     comboCount = 0;
     maxCombo = 0;
@@ -1467,6 +1553,7 @@ export function mount(container, ctx = {}) {
 
     dropCount++;
     dropCooldown = DROP_COOLDOWN;
+    autoDropTimer = AUTO_DROP_TIME;
     if (lv > maxLevelReached) {
       maxLevelReached = lv;
       updateEvoBar();
@@ -1495,6 +1582,11 @@ export function mount(container, ctx = {}) {
         b.vx *= Math.pow(LINEAR_DAMPING, subDt * 60);
         b.vy *= Math.pow(LINEAR_DAMPING, subDt * 60);
         b.angVel *= Math.pow(ANGULAR_DAMPING, subDt * 60);
+        // ほぼ静止しているときは微小振動による回転をピタッと止める
+        if (Math.abs(b.vx) < 10 && Math.abs(b.vy) < 10 && Math.abs(b.angVel) < 0.35) {
+          b.angVel = 0;
+        }
+        b.angVel = clamp(b.angVel, -MAX_ANG_VEL, MAX_ANG_VEL);
 
         b.x += b.vx * subDt;
         b.y += b.vy * subDt;
@@ -1511,13 +1603,17 @@ export function mount(container, ctx = {}) {
             b.x = BOX_LEFT + b.r;
             if (b.vx < 0) {
               b.vx = -b.vx * WALL_RESTITUTION;
-              b.angVel -= b.vy * 0.002;
+              if (iter === 0 && Math.abs(b.vy) > 45) {
+                b.angVel = clamp(b.angVel - b.vy * 0.001, -MAX_ANG_VEL, MAX_ANG_VEL);
+              }
             }
           } else if (b.x + b.r > BOX_RIGHT) {
             b.x = BOX_RIGHT - b.r;
             if (b.vx > 0) {
               b.vx = -b.vx * WALL_RESTITUTION;
-              b.angVel += b.vy * 0.002;
+              if (iter === 0 && Math.abs(b.vy) > 45) {
+                b.angVel = clamp(b.angVel + b.vy * 0.001, -MAX_ANG_VEL, MAX_ANG_VEL);
+              }
             }
           }
 
@@ -1527,7 +1623,11 @@ export function mount(container, ctx = {}) {
             if (b.vy > 0) {
               b.vy = -b.vy * RESTITUTION;
               b.vx *= 1 - FRICTION * 0.35;
-              b.angVel = b.vx / b.r;
+              if (Math.abs(b.vx) > 8) {
+                b.angVel = clamp(b.vx / b.r, -MAX_ANG_VEL, MAX_ANG_VEL);
+              } else {
+                b.angVel *= 0.8;
+              }
               if (iter === 0 && impact > 260) {
                 const squish = Math.min(0.22, impact * 0.00028);
                 b.sx = 1 + squish;
@@ -1601,8 +1701,10 @@ export function mount(container, ctx = {}) {
                 b.vx += jt * tx * invMb;
                 b.vy += jt * ty * invMb;
 
-                a.angVel -= (velAlongTangent * 0.004) / Math.max(12, a.r) * 16;
-                b.angVel += (velAlongTangent * 0.004) / Math.max(12, b.r) * 16;
+                if (iter === 0 && Math.abs(velAlongTangent) > 28) {
+                  a.angVel = clamp(a.angVel - (velAlongTangent * 0.015) / Math.max(16, a.r), -MAX_ANG_VEL, MAX_ANG_VEL);
+                  b.angVel = clamp(b.angVel + (velAlongTangent * 0.015) / Math.max(16, b.r), -MAX_ANG_VEL, MAX_ANG_VEL);
+                }
 
                 // ぷるん揺れ
                 if (iter === 0 && -velAlongNormal > 220) {
@@ -1707,7 +1809,7 @@ export function mount(container, ctx = {}) {
     }
 
     if (nextLv === 10) {
-      spawnFloat(clampedX, clampedY - nextDef.r - 16, '👑 キングスライム誕生！', '#d97706', 21);
+      spawnFloat(clampedX, clampedY - nextDef.r - 16, '🍉 スイカ誕生！', '#15803d', 21);
       triggerShake(6.5, 0.26);
       sound.play('fanfare');
     } else if (isNewTier && nextLv >= 6) {
@@ -1737,6 +1839,12 @@ export function mount(container, ctx = {}) {
 
     if (dropCooldown > 0) {
       dropCooldown = Math.max(0, dropCooldown - dt);
+    } else if (phase === 'playing') {
+      // 時間切れオートドロップ
+      autoDropTimer -= dt;
+      if (autoDropTimer <= 0) {
+        dropCurrentSlime();
+      }
     }
 
     if (comboTimer > 0) {
@@ -1859,10 +1967,12 @@ export function mount(container, ctx = {}) {
     // 1. 落下ボックス背景（クリーンなアクリルガラス＋メープル木目風フレーム）
     drawContainerBack(g);
 
-    // 2. 狙いガイド線＆待機スライム
+    // 2. 狙いガイド線＆待機フルーツ（オートドロップ残り時間ゲージ付き）
     if (phase === 'playing' && dropCooldown <= 0) {
       const def = SLIMES[currentLevel - 1];
       const gx = clampAimX(aimX, currentLevel);
+      const timerRatio = clamp(autoDropTimer / AUTO_DROP_TIME, 0, 1);
+      const isUrgent = autoDropTimer <= 1.8;
 
       // ガイド線
       g.save();
@@ -1870,24 +1980,37 @@ export function mount(container, ctx = {}) {
       g.setLineDash([6, 7]);
       g.moveTo(gx, SPAWN_Y + def.r);
       g.lineTo(gx, BOX_BOTTOM - 2);
-      g.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+      g.strokeStyle = isUrgent ? 'rgba(239, 68, 68, 0.45)' : 'rgba(16, 185, 129, 0.35)';
       g.lineWidth = 2.5;
       g.stroke();
       g.setLineDash([]);
 
-      // ガイド上部のつまみ雲
-      g.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      g.strokeStyle = '#a7f3d0';
+      // ガイド上部のオートドロップ残り時間ゲージ
+      const barW = 48;
+      const barH = 12;
+      const barX = gx - barW * 0.5;
+      const barY = 7;
+      g.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      g.strokeStyle = isUrgent ? '#fca5a5' : '#a7f3d0';
       g.lineWidth = 2;
       g.beginPath();
-      g.roundRect(gx - 22, 6, 44, 14, 7);
+      g.roundRect(barX, barY, barW, barH, 6);
       g.fill();
       g.stroke();
+
+      const fillW = Math.max(0, (barW - 4) * timerRatio);
+      if (fillW > 0.5) {
+        g.fillStyle = timerRatio <= 0.3 ? '#ef4444' : timerRatio <= 0.55 ? '#f59e0b' : '#10b981';
+        g.beginPath();
+        g.roundRect(barX + 2, barY + 2, fillW, barH - 4, 4);
+        g.fill();
+      }
       g.restore();
 
-      // 待機中スライム（ふわっと上下に揺れる）
+      // 待機中フルーツ（残り時間が少ないときは小刻みに揺れてお知らせ）
       const bob = Math.sin(elapsed * 4.5) * 2.2;
-      drawSlime(g, gx, SPAWN_Y + bob, def.r, currentLevel, 0, 1, 1, false, 1);
+      const wobbleX = isUrgent ? Math.sin(elapsed * 36) * 2.2 : 0;
+      drawSlime(g, gx + wobbleX, SPAWN_Y + bob, def.r, currentLevel, 0, 1, 1, false, 1);
     }
 
     // 3. 危険ライン（点線＋警告点滅）
