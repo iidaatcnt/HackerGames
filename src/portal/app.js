@@ -8,8 +8,11 @@ import { games, upcomingGames, getGameById } from '../games/registry.js';
 import { createConcierge } from './concierge.js';
 import { openFeedbackModal } from './feedback.js';
 
+const LIKES_STORAGE_KEY = 'hackergames:likes';
+
 const CATEGORY_TABS = [
   { id: 'all', label: '✨ すべて' },
+  { id: 'liked', label: '❤️ お気に入り' },
   { id: 'arcade', label: '🕹️ アーケード' },
   { id: 'puzzle', label: '🧩 パズル' },
   { id: 'study', label: '📚 学習' },
@@ -45,10 +48,97 @@ const state = {
 let activeGame = null;
 let activeInstance = null;
 let toastTimerId = null;
+let likeRerenderTimerId = null;
 let concierge = null;
+let likedGameIds = loadLikedGameIds();
 
 // DOM refs
 const els = {};
+
+function loadLikedGameIds() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(LIKES_STORAGE_KEY);
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return new Set(parsed.filter((id) => typeof id === 'string' && id.length > 0));
+      }
+      if (parsed && typeof parsed === 'object') {
+        return new Set(Object.keys(parsed).filter((id) => Boolean(parsed[id])));
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return new Set();
+}
+
+function saveLikedGameIds(idSet) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(LIKES_STORAGE_KEY, JSON.stringify([...idSet]));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function isGameLiked(gameId) {
+  return Boolean(gameId && likedGameIds.has(gameId));
+}
+
+function getLikedCount() {
+  return games.filter((g) => g && g.meta && isGameLiked(g.meta.id)).length;
+}
+
+function applyLikeButtonState(btn, gameTitle, liked) {
+  if (!btn) return;
+  btn.classList.toggle('is-liked', liked);
+  btn.setAttribute('aria-pressed', String(liked));
+  const actionLabel = liked ? 'お気に入りを解除' : '高評価（お気に入り）に登録';
+  btn.title = liked ? 'お気に入り解除' : '高評価（お気に入り）';
+  btn.setAttribute('aria-label', gameTitle ? `${gameTitle} を${actionLabel}` : actionLabel);
+  const heartEl = btn.querySelector('.like-heart');
+  if (heartEl) {
+    heartEl.textContent = liked ? '❤️' : '🤍';
+  }
+}
+
+function triggerHeartPop(btn) {
+  if (!btn) return;
+  btn.classList.remove('is-popping');
+  void btn.offsetWidth;
+  btn.classList.add('is-popping');
+
+  if (btn._popTimerId) {
+    clearTimeout(btn._popTimerId);
+  }
+  btn._popTimerId = setTimeout(() => {
+    btn.classList.remove('is-popping');
+    btn._popTimerId = null;
+  }, 520);
+}
+
+function toggleGameLike(gameId) {
+  if (!gameId) return false;
+  const nowLiked = !likedGameIds.has(gameId);
+  if (nowLiked) {
+    likedGameIds.add(gameId);
+  } else {
+    likedGameIds.delete(gameId);
+  }
+  saveLikedGameIds(likedGameIds);
+  sound.play(nowLiked ? 'powerup' : 'click');
+
+  const game = getGameById(gameId);
+  const title = game?.meta?.title || gameId;
+  showToast(nowLiked ? `❤️ 『${title}』を高評価したよ！` : `🤍 『${title}』の高評価を解除しました`);
+
+  updateCategoryTabsUI();
+  renderHeroStats();
+  return nowLiked;
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -126,7 +216,11 @@ function getFilteredAndSortedGames() {
       if (!game || !game.meta) return false;
       const meta = game.meta;
 
-      if (state.category !== 'all' && meta.category !== state.category) {
+      if (state.category === 'liked') {
+        if (!isGameLiked(meta.id)) {
+          return false;
+        }
+      } else if (state.category !== 'all' && meta.category !== state.category) {
         return false;
       }
 
@@ -154,6 +248,20 @@ function getFilteredAndSortedGames() {
   filtered.sort((a, b) => {
     const metaA = a.game.meta;
     const metaB = b.game.meta;
+
+    if (state.sort === 'newest') {
+      const orderA = Number.isFinite(metaA.releaseOrder) ? metaA.releaseOrder : a.index;
+      const orderB = Number.isFinite(metaB.releaseOrder) ? metaB.releaseOrder : b.index;
+      if (orderB !== orderA) return orderB - orderA;
+      return b.index - a.index;
+    }
+
+    if (state.sort === 'likes') {
+      const likedA = isGameLiked(metaA.id) ? 1 : 0;
+      const likedB = isGameLiked(metaB.id) ? 1 : 0;
+      if (likedB !== likedA) return likedB - likedA;
+      return a.index - b.index;
+    }
 
     if (state.sort === 'highscore') {
       const bestDiff = score.getBest(metaB.id) - score.getBest(metaA.id);
@@ -223,14 +331,27 @@ function updatePlayBestUI(gameId) {
   els.playBestPill.textContent = best > 0 ? `🏆 今月BEST ${best.toLocaleString()}` : '🏆 今月未記録';
 }
 
+function updatePlayLikeUI(gameId) {
+  if (!els.playLikeBtn || !gameId) return;
+  const game = getGameById(gameId);
+  const title = game?.meta?.title || '';
+  applyLikeButtonState(els.playLikeBtn, title, isGameLiked(gameId));
+}
+
 function renderHeroStats() {
   if (!els.heroStats) return;
   const playedCount = games.filter((g) => g && g.meta && score.getBest(g.meta.id) > 0).length;
-  els.heroStats.textContent = `全${games.length}タイトル配信中 ・ 今月プレイ済み ${playedCount}/${games.length}`;
+  const likedCount = getLikedCount();
+  els.heroStats.textContent = `全${games.length}タイトル配信中 ・ 今月プレイ済み ${playedCount}/${games.length} ・ ❤️ お気に入り ${likedCount}`;
 }
 
 function renderGameCards() {
   if (!els.gamesGrid) return;
+  if (likeRerenderTimerId !== null) {
+    clearTimeout(likeRerenderTimerId);
+    likeRerenderTimerId = null;
+  }
+
   const list = getFilteredAndSortedGames();
 
   if (els.gamesCount) {
@@ -240,7 +361,17 @@ function renderGameCards() {
   renderHeroStats();
 
   if (list.length === 0) {
-    els.gamesGrid.innerHTML = `
+    const isLikedEmpty = state.category === 'liked' && getLikedCount() === 0 && !state.query.trim() && state.grade === 'all';
+    els.gamesGrid.innerHTML = isLikedEmpty
+      ? `
+      <div class="empty-state">
+        <div class="empty-state-emoji" aria-hidden="true">💖</div>
+        <h3 class="empty-state-title">まだお気に入り（ハート）がないよ</h3>
+        <p class="empty-state-desc">気になるゲームの 🤍 ハートボタンをポチッと押すと、ここにお気に入り一覧ができるよ！</p>
+        <button type="button" class="primary-btn" id="resetFiltersBtn">🎮 すべてのゲームを見る</button>
+      </div>
+    `
+      : `
       <div class="empty-state">
         <div class="empty-state-emoji" aria-hidden="true">🔍</div>
         <h3 class="empty-state-title">条件に合うゲームが見つからなかったよ</h3>
@@ -262,6 +393,7 @@ function renderGameCards() {
     .map((game) => {
       const meta = game.meta;
       const accent = meta.accent || '#0ea5e9';
+      const liked = isGameLiked(meta.id);
       const best = score.getBest(meta.id);
       const bestBadge =
         best > 0
@@ -286,9 +418,21 @@ function renderGameCards() {
         >
           <div class="game-card-head">
             <div class="game-emoji-box" aria-hidden="true">${escapeHtml(meta.emoji || '🎮')}</div>
-            <div class="game-badges-top">
-              ${bestBadge}
-              <span class="category-chip">${escapeHtml(categoryLabel)}</span>
+            <div class="game-head-right">
+              <div class="game-badges-top">
+                ${bestBadge}
+                <span class="category-chip">${escapeHtml(categoryLabel)}</span>
+              </div>
+              <button
+                type="button"
+                class="like-btn ${liked ? 'is-liked' : ''}"
+                data-like-id="${escapeHtml(meta.id)}"
+                aria-pressed="${liked}"
+                aria-label="${escapeHtml(meta.title)} を${liked ? 'お気に入りを解除' : '高評価（お気に入り）に登録'}"
+                title="${liked ? 'お気に入り解除' : '高評価（お気に入り）'}"
+              >
+                <span class="like-heart" aria-hidden="true">${liked ? '❤️' : '🤍'}</span>
+              </button>
             </div>
           </div>
 
@@ -325,6 +469,34 @@ function renderGameCards() {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         launch();
+      }
+    });
+  });
+
+  els.gamesGrid.querySelectorAll('.like-btn[data-like-id]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const gameId = btn.dataset.likeId;
+      if (!gameId) return;
+      const nowLiked = toggleGameLike(gameId);
+      const game = getGameById(gameId);
+      applyLikeButtonState(btn, game?.meta?.title || '', nowLiked);
+      triggerHeartPop(btn);
+
+      if (state.category === 'liked' || state.sort === 'likes') {
+        if (likeRerenderTimerId !== null) {
+          clearTimeout(likeRerenderTimerId);
+        }
+        likeRerenderTimerId = setTimeout(() => {
+          likeRerenderTimerId = null;
+          renderGameCards();
+        }, 360);
+      }
+    });
+
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.stopPropagation();
       }
     });
   });
@@ -392,10 +564,18 @@ function resetFilters() {
 
 function updateCategoryTabsUI() {
   if (!els.categoryTabs) return;
+  const likedCount = getLikedCount();
   els.categoryTabs.querySelectorAll('.tab-btn').forEach((btn) => {
     const isActive = btn.dataset.category === state.category;
     btn.classList.toggle('is-active', isActive);
     btn.setAttribute('aria-pressed', String(isActive));
+
+    if (btn.dataset.category === 'liked') {
+      const countEl = btn.querySelector('.tab-like-count');
+      if (countEl) {
+        countEl.textContent = String(likedCount);
+      }
+    }
   });
 }
 
@@ -433,6 +613,7 @@ function exitToPortal({ updateHash = true } = {}) {
   }
 
   updateSeasonDisplay();
+  updateCategoryTabsUI();
   renderGameCards();
 }
 
@@ -456,6 +637,7 @@ function openGame(gameId, { updateHash = true } = {}) {
   if (els.playGameEmoji) els.playGameEmoji.textContent = meta.emoji || '🎮';
   if (els.playGameTitle) els.playGameTitle.textContent = meta.title || gameId;
   updatePlayBestUI(meta.id);
+  updatePlayLikeUI(meta.id);
   updateInputModeUI();
   updateMuteUI();
 
@@ -554,10 +736,11 @@ function buildShell() {
   const app = document.getElementById('app');
   if (!app) return;
 
-  const categoryTabsHtml = CATEGORY_TABS.map(
-    (tab) =>
-      `<button type="button" class="tab-btn ${tab.id === state.category ? 'is-active' : ''}" data-category="${tab.id}" aria-pressed="${tab.id === state.category}">${tab.label}</button>`
-  ).join('');
+  const categoryTabsHtml = CATEGORY_TABS.map((tab) => {
+    const extraClass = tab.id === 'liked' ? ' tab-btn-liked' : '';
+    const countBadge = tab.id === 'liked' ? ` <span class="tab-like-count">${getLikedCount()}</span>` : '';
+    return `<button type="button" class="tab-btn${extraClass} ${tab.id === state.category ? 'is-active' : ''}" data-category="${tab.id}" aria-pressed="${tab.id === state.category}">${tab.label}${countBadge}</button>`;
+  }).join('');
 
   app.innerHTML = `
     <div id="portalView" class="portal-view">
@@ -641,9 +824,11 @@ function buildShell() {
               </select>
 
               <select id="sortSelect" class="filter-select" aria-label="並び替え">
-                <option value="recommended">✨ おすすめ順</option>
+                <option value="recommended" selected>⭐ おすすめ順</option>
+                <option value="newest">🆕 新着順</option>
+                <option value="likes">❤️ ハート（高評価）順</option>
                 <option value="highscore">🏆 ハイスコア高い順</option>
-                <option value="unplayed">🆕 未プレイ優先</option>
+                <option value="unplayed">✨ 未プレイ優先</option>
                 <option value="quick">⚡ プレイ時間短い順</option>
               </select>
             </div>
@@ -688,6 +873,9 @@ function buildShell() {
 
         <div class="play-header-right">
           <span id="playBestPill" class="play-best-pill"></span>
+          <button type="button" id="playLikeBtn" class="icon-btn play-like-btn" title="高評価（お気に入り）" aria-label="高評価（お気に入り）に登録" aria-pressed="false">
+            <span class="like-heart" aria-hidden="true">🤍</span>
+          </button>
           <button type="button" id="playFeedbackBtn" class="icon-btn play-feedback-btn" title="バグ報告・ゲームアイデアを送る" aria-label="バグ報告・ゲームアイデアを送る">🐞</button>
           <button type="button" id="playShareLinkBtn" class="icon-btn" title="このゲームの直リンクをコピー" aria-label="このゲームの直リンクをコピー">🔗</button>
           <button type="button" id="playModeBtn" class="mode-badge-btn"></button>
@@ -726,6 +914,7 @@ function buildShell() {
   els.playGameEmoji = document.getElementById('playGameEmoji');
   els.playGameTitle = document.getElementById('playGameTitle');
   els.playBestPill = document.getElementById('playBestPill');
+  els.playLikeBtn = document.getElementById('playLikeBtn');
   els.playFeedbackBtn = document.getElementById('playFeedbackBtn');
   els.playShareLinkBtn = document.getElementById('playShareLinkBtn');
   els.playModeBtn = document.getElementById('playModeBtn');
@@ -808,6 +997,14 @@ function bindEvents() {
     exitToPortal({ updateHash: true });
   });
 
+  els.playLikeBtn?.addEventListener('click', () => {
+    const gameId = activeGame?.meta?.id;
+    if (!gameId) return;
+    const nowLiked = toggleGameLike(gameId);
+    applyLikeButtonState(els.playLikeBtn, activeGame?.meta?.title || '', nowLiked);
+    triggerHeartPop(els.playLikeBtn);
+  });
+
   els.playShareLinkBtn?.addEventListener('click', async () => {
     sound.play('click');
     const url = window.location.href;
@@ -838,6 +1035,7 @@ function init() {
   updateSeasonDisplay();
   updateInputModeUI();
   updateMuteUI();
+  updateCategoryTabsUI();
   renderGameCards();
   renderUpcomingCards();
 

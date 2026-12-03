@@ -717,6 +717,48 @@ select:focus-visible {
   box-shadow: 0 3px 0 var(--brand-blue-dark);
 }
 
+.tab-btn-liked {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.tab-btn-liked:hover {
+  border-color: #fda4af;
+  background: #ffe4e6;
+  color: #9f1239;
+}
+
+.tab-btn-liked.is-active {
+  background: linear-gradient(180deg, #fb7185 0%, #f43f5e 100%);
+  border-color: #e11d48;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #e11d48;
+}
+
+.tab-like-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(244, 63, 94, 0.14);
+  color: #be123c;
+  font-size: 0.74rem;
+  font-weight: 900;
+  font-family: var(--font-mono);
+}
+
+.tab-btn-liked.is-active .tab-like-count {
+  background: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
 /* ==========================================================================
    Section Header & Game Grid
    ========================================================================== */
@@ -821,11 +863,137 @@ select:focus-visible {
   flex-shrink: 0;
 }
 
+.game-head-right {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
 .game-badges-top {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 5px;
+}
+
+.like-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  box-shadow: 0 2px 0 #e2e8f0;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.14s ease;
+}
+
+.like-btn:hover {
+  border-color: #fda4af;
+  background: #fff1f2;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 #fecdd3;
+}
+
+.like-btn:active {
+  transform: scale(0.92);
+  box-shadow: 0 1px 0 #e2e8f0;
+}
+
+.like-btn.is-liked {
+  border-color: #fb7185;
+  background: #fff1f2;
+  box-shadow: 0 2px 0 #fda4af;
+}
+
+.like-btn.is-liked:hover {
+  border-color: #f43f5e;
+  background: #ffe4e6;
+}
+
+.like-heart {
+  display: inline-block;
+  font-size: 1.12rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.like-btn.is-popping .like-heart {
+  animation: heartPoyon 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.like-btn.is-liked.is-popping::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid #fb7185;
+  pointer-events: none;
+  animation: heartRingPop 0.45s ease-out forwards;
+}
+
+.play-like-btn.is-liked {
+  border-color: #fb7185;
+  background: #fff1f2;
+  box-shadow: 0 2px 0 #fda4af;
+}
+
+.play-like-btn.is-liked:hover {
+  border-color: #f43f5e;
+  background: #ffe4e6;
+}
+
+.play-like-btn.is-popping .like-heart {
+  animation: heartPoyon 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.play-like-btn.is-liked.is-popping::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--radius-pill);
+  border: 2.5px solid #fb7185;
+  pointer-events: none;
+  animation: heartRingPop 0.45s ease-out forwards;
+}
+
+.play-like-btn {
+  position: relative;
+}
+
+@keyframes heartPoyon {
+  0% {
+    transform: scale(0.72);
+  }
+  35% {
+    transform: scale(1.42) rotate(-10deg);
+  }
+  62% {
+    transform: scale(0.88) rotate(6deg);
+  }
+  82% {
+    transform: scale(1.16) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes heartRingPop {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
 }
 
 .best-badge {
@@ -2012,6 +2180,16 @@ select:focus-visible {
     font-size: 16px;
   }
 
+  .select-group {
+    width: 100%;
+  }
+
+  .filter-select {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .games-grid {
     grid-template-columns: 1fr;
   }
@@ -2035,5 +2213,19 @@ select:focus-visible {
 
   .play-header .mode-label-text {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .play-header .icon-btn {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 7px;
+    font-size: 0.92rem;
+  }
+
+  .play-header .mode-badge-btn {
+    height: 34px;
+    padding: 0 9px;
   }
 }

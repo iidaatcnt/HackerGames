@@ -30,9 +30,12 @@ import * as subHunt from './sub-hunt/index.js';
 import * as breakoutBurst from './breakout-burst/index.js';
 import * as spaceInvaderZ from './space-invader-z/index.js';
 import * as slimeMerge from './slime-merge/index.js';
+import * as leverLab from './lever-lab/index.js';
+import * as typingGrandprix from './typing-grandprix/index.js';
+import * as oldSchoolEscape from './old-school-escape/index.js';
 
 /**
- * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース）
+ * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
  * 各要素は { meta, mount } をエクスポートするゲームモジュール
  */
 export const games = [
@@ -59,6 +62,9 @@ export const games = [
   vocabJhs1,
   vocabJhs2,
   vocabJhs3,
+  leverLab,
+  typingGrandprix,
+  oldSchoolEscape,
 ];
 
 /**
@@ -77,16 +83,16 @@ export function getGameById(id) {
  */
 export const upcomingGames = [
   {
-    id: 'lever-lab',
-    title: 'てこ＆モーメント大実験室',
-    subtitle: 'おもりをつり合わせて巨大ロボを起動せよ！物理の法則が体感でわかる実験パズル',
-    category: 'study',
-    grade: ['jhs1', 'jhs2', 'jhs3'],
+    id: 'chiptune-studio',
+    title: 'ピコピコ作曲スタジオ',
+    subtitle: 'マス目をポチポチ押すだけで自分だけの曲ができる！メロディ＆ドラム16ステップ作曲',
+    category: 'tool',
+    grade: ['all'],
     playTime: 'medium',
-    tags: ['理科', '物理', 'シミュレーション'],
-    accent: '#f59e0b',
-    emoji: '⚖️',
-    statusLabel: '企画進行中',
+    tags: ['作曲', '音楽', 'シーケンサー'],
+    accent: '#ec4899',
+    emoji: '🎹',
+    statusLabel: 'まもなく開発開始',
   },
   {
     id: 'animal-survival',
@@ -101,30 +107,6 @@ export const upcomingGames = [
     statusLabel: 'プロトタイプ制作中',
   },
   {
-    id: 'typing-grandprix',
-    title: 'タイピング・グランプリ',
-    subtitle: '英単語やことわざをスピード入力してライバルを追い抜け！爽快レーシングバトル',
-    category: 'arcade',
-    grade: ['all'],
-    playTime: 'short',
-    tags: ['タイピング', 'スピード', 'スコアアタック'],
-    accent: '#f97316',
-    emoji: '🏎️',
-    statusLabel: 'まもなく開発開始',
-  },
-  {
-    id: 'old-school-escape',
-    title: '放課後の旧校舎・謎解き脱出',
-    subtitle: '校舎に隠された7つの暗号を解き明かせ！キミはチャイムが鳴る前に脱出できるか？',
-    category: 'story',
-    grade: ['all'],
-    playTime: 'medium',
-    tags: ['脱出', '謎解き', 'ミステリー'],
-    accent: '#8b5cf6',
-    emoji: '🗝️',
-    statusLabel: 'シナリオ執筆中',
-  },
-  {
     id: 'equation-rush',
     title: '連立方程式スピードバトル',
     subtitle: '制限時間60秒！加減法・代入法を駆使してライバルAIを撃破する数学タイムアタック',
@@ -134,6 +116,18 @@ export const upcomingGames = [
     tags: ['数学', '計算', 'タイムアタック'],
     accent: '#0ea5e9',
     emoji: '🧮',
+    statusLabel: '企画進行中',
+  },
+  {
+    id: 'two-player-party',
+    title: '1台で2人対戦！指相撲パーティー',
+    subtitle: 'タブレットを机に置いて休み時間に即バトル！エアホッケー＆早押し勝負',
+    category: 'arcade',
+    grade: ['all'],
+    playTime: 'short',
+    tags: ['2人対戦', 'パーティー', '反射神経'],
+    accent: '#f97316',
+    emoji: '🥊',
     statusLabel: '企画進行中',
   },
 ];
