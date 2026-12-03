@@ -1081,9 +1081,19 @@ export function mount(container, ctx = {}) {
     sound.play('fanfare');
     $('upgradeBadge').textContent = `🎉 WAVE ${state.wave} クリア！`;
 
-    // 選べる候補をシャッフルして3つ選出
+    // 選べる候補をシャッフルして3つ選出（全強化MAX時はボーナスカードで進行停止を防止）
     const eligible = POWERUPS.filter((p) => (state.upgrades[p.id] || 0) < p.maxLv);
-    const pool = [...eligible];
+    const pool = eligible.length > 0 ? [...eligible] : [
+      {
+        id: 'score',
+        name: 'ボーナススター',
+        emoji: '🌟',
+        color: '#d97706',
+        bg: '#fef3c7',
+        maxLv: 99,
+        getDesc: () => 'スコア +1,000 & ボム +1！',
+      },
+    ];
     const picked = [];
     while (picked.length < 3 && pool.length > 0) {
       const idx = randInt(0, pool.length - 1);
@@ -1288,11 +1298,14 @@ export function mount(container, ctx = {}) {
   }
 
   // --- ダメージ処理 ---
-  function damageEnemy(e, idx, dmg, fromSpecial = false) {
+  function damageEnemy(e, _idx, dmg, fromSpecial = false) {
+    if (!e) return;
+    const realIdx = state.enemies.indexOf(e);
+    if (realIdx === -1) return;
     e.hp -= dmg;
     e.flash = 0.12;
     if (e.hp <= 0) {
-      state.enemies.splice(idx, 1);
+      state.enemies.splice(realIdx, 1);
       state.kills += 1;
       state.combo += 1;
       state.comboTimer = 2.6;
@@ -1808,7 +1821,7 @@ export function mount(container, ctx = {}) {
         continue;
       }
       if (p.type === 'ring') {
-        p.r = p.maxR * (1 - p.life / p.maxLife);
+        p.r = Math.max(0.5, p.maxR * (1 - p.life / Math.max(0.001, p.maxLife)));
       } else {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
@@ -2308,19 +2321,19 @@ export function mount(container, ctx = {}) {
       c.globalAlpha = alpha;
       if (p.type === 'ring') {
         c.strokeStyle = p.color;
-        c.lineWidth = 3.5 * alpha;
+        c.lineWidth = Math.max(0.5, 3.5 * alpha);
         c.beginPath();
-        c.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        c.arc(p.x, p.y, Math.max(0.5, p.r), 0, Math.PI * 2);
         c.stroke();
       } else if (p.type === 'star') {
         c.translate(p.x, p.y);
         c.rotate(p.rot);
         c.fillStyle = p.color;
-        drawStar(c, 0, 0, p.r * 1.3, 5, 0.48);
+        drawStar(c, 0, 0, Math.max(0.5, p.r * 1.3), 5, 0.48);
       } else {
         c.fillStyle = p.color;
         c.beginPath();
-        c.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        c.arc(p.x, p.y, Math.max(0.5, p.r), 0, Math.PI * 2);
         c.fill();
       }
       c.restore();
@@ -2389,12 +2402,16 @@ export function mount(container, ctx = {}) {
   // --- メインループ ---
   function loop(now) {
     if (isDestroyed) return;
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-    lastTime = now;
-
-    update(dt);
-    render();
     rafId = requestAnimationFrame(loop);
+    try {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      update(dt);
+      render();
+    } catch (err) {
+      console.error('[space-invader-z] loop error recovered:', err);
+    }
   }
 
   // --- リサイズ対応（高DPI＋アスペクト比維持） ---

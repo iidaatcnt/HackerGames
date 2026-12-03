@@ -199,10 +199,11 @@ function scheduleNoise(ctx, dest, {
  */
 export function play(name) {
   if (muted) return;
-  const ctx = ensureAudio();
-  if (!ctx || !sfxGain) return;
+  try {
+    const ctx = ensureAudio();
+    if (!ctx || !sfxGain) return;
 
-  const t = ctx.currentTime;
+    const t = ctx.currentTime;
 
   switch (name) {
     case 'click': {
@@ -436,6 +437,9 @@ export function play(name) {
 
     default:
       break;
+  }
+  } catch {
+    // ignore Web Audio transient errors
   }
 }
 
