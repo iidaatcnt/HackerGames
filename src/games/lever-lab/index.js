@@ -2,12 +2,12 @@
  * HackerGames 学習ゲーム（24本目）
  * 『てこ＆モーメント大実験室』
  *
- * おもりをつり合わせて巨大ロボを起動せよ！体感物理パズル
+ * てこの原理とモーメントを体感でマスターする物理パズル
  * - 明るく爽やかな理科実験室デザイン（Canvas 2D + ライト＆ポップUI、CSSプレフィックス lvlb-）
  * - 外部ライブラリ・外部画像ゼロ（100% Vanilla JS + Canvas 2D + Scoped CSS）
  * - バネ・ダンパー物理による滑らかな天秤の傾き＆重力方向に垂れるおもりアニメーション
- * - 水準器（気泡レベル）＆エネルギー充填パーティクル＆巨大ロボ起動ドック演出
- * - 全10ステージ（入門 → 複数おもり → 支点がズレる応用 → 最終ボス「超巨大ロボ起動！」）
+ * - 水準器（気泡レベル）＆重さ別の色分けおもり＆進捗インジケーター
+ * - 全10ステージ（入門 → 複数おもり → 支点がズレる応用 → 最終問題「3連おもりの完全つり合い」）
  * - スマホ/タブレット（タップ＆配置）＆ PC（キーボード完全操作）両対応
  * - 計算ヒント機能・ノーヒントボーナス・スピードボーナス・月間ハイスコア・Discord結果コピー
  */
@@ -15,7 +15,7 @@
 export const meta = {
   id: 'lever-lab',
   title: 'てこ＆モーメント大実験室',
-  subtitle: 'おもりをつり合わせて巨大ロボを起動せよ！体感物理パズル',
+  subtitle: 'てこの原理とモーメントを体感でマスターする物理パズル',
   category: 'study',
   grade: ['jhs1', 'jhs2', 'jhs3'],
   playTime: 'medium',
@@ -39,6 +39,7 @@ const WEIGHT_COLORS = {
   10: { bg: '#0ea5e9', dark: '#0369a1', light: '#e0f2fe', text: '#ffffff' },
   20: { bg: '#10b981', dark: '#047857', light: '#d1fae5', text: '#ffffff' },
   30: { bg: '#f59e0b', dark: '#b45309', light: '#fef3c7', text: '#ffffff' },
+  35: { bg: '#64748b', dark: '#334155', light: '#f1f5f9', text: '#ffffff' },
   40: { bg: '#8b5cf6', dark: '#6d28d9', light: '#ede9fe', text: '#ffffff' },
   50: { bg: '#ef4444', dark: '#b91c1c', light: '#fee2e2', text: '#ffffff' },
   60: { bg: '#4f46e5', dark: '#3730a3', light: '#e0e7ff', text: '#ffffff' },
@@ -51,7 +52,7 @@ function getWeightStyle(g) {
 /**
  * 全10ステージ定義（全ステージ数学的に解の存在を検算済み）
  * - fulcrum: 支点のスロット位置（通常0、応用ステージで -1 や +1 にズレる）
- * - leftItems: [{ slot, weight, emoji, name }]
+ * - leftItems: [{ slot, weight }]
  * - hand: プレイヤーに配られるおもりの配列（g）
  */
 const STAGES = [
@@ -59,12 +60,11 @@ const STAGES = [
     id: 1,
     badge: '入門 1',
     title: 'はじめてのつり合い',
-    mission: '左のミニ怪獣と同じ「重さ×距離」をつくろう！',
+    mission: '左のおもりと同じ「重さ×距離」をつくろう！',
     tip: '支点から同じ距離に同じ重さを掛けるとピタッと水平になるよ。',
-    partName: 'フットギア',
     fulcrum: 0,
     leftItems: [
-      { slot: -3, weight: 20, emoji: '🦖', name: 'ミニ怪獣' },
+      { slot: -3, weight: 20 },
     ],
     hand: [20, 10],
   },
@@ -74,10 +74,9 @@ const STAGES = [
     title: '距離が2倍なら重さは半分！',
     mission: '40gのおもりがない！遠くのフックを活用しよう',
     tip: '距離を2倍にすると、半分の重さでも同じはたらき（モーメント）になるよ！',
-    partName: 'レッグフレーム',
     fulcrum: 0,
     leftItems: [
-      { slot: -2, weight: 40, emoji: '🧰', name: '宝箱' },
+      { slot: -2, weight: 40 },
     ],
     hand: [20, 10, 10],
   },
@@ -87,51 +86,47 @@ const STAGES = [
     title: '重いおもりは支点の近くに',
     mission: '左のモーメントは 30×4 = 120！60gをどこに掛ける？',
     tip: '重いおもりを支点の近くに置くと、小さくコンパクトにつり合うよ。',
-    partName: 'パワーアーム',
     fulcrum: 0,
     leftItems: [
-      { slot: -4, weight: 30, emoji: '🤖', name: 'ロボの腕' },
+      { slot: -4, weight: 30 },
     ],
     hand: [60, 20],
   },
   {
     id: 4,
     badge: '基礎 4',
-    title: '2つのおもりで力を合わせろ',
+    title: '2つのおもりで力を合わせる',
     mission: '1個だけではつり合わない！2つのおもりの合計で140をつくろう',
     tip: '右側のモーメントは「それぞれのおもりの 重さ×距離 の足し算」だよ！',
-    partName: 'エネルギー電池',
     fulcrum: 0,
     leftItems: [
-      { slot: -4, weight: 35, emoji: '🔋', name: 'パワー電池' },
+      { slot: -4, weight: 35 },
     ],
     hand: [30, 20, 10],
   },
   {
     id: 5,
     badge: '基礎 5',
-    title: '左にも2つ！合計モーメントを見抜け',
-    mission: 'チビ怪獣と巨大ギアの合計モーメントを計算しよう',
+    title: '左にも2つ！合計モーメントを見抜く',
+    mission: '左にある2つのおもりの合計モーメントを計算しよう',
     tip: '左側も「重さ×距離」を全部足し算するだけ！20×4 + 30×2 = ?',
-    partName: 'タービンギア',
     fulcrum: 0,
     leftItems: [
-      { slot: -4, weight: 20, emoji: '🦖', name: 'チビ怪獣' },
-      { slot: -2, weight: 30, emoji: '⚙️', name: '巨大ギア' },
+      { slot: -4, weight: 20 },
+      { slot: -2, weight: 30 },
     ],
     hand: [50, 20, 10],
   },
   {
     id: 6,
     badge: '中級 6',
-    title: 'ロボの心臓部へチャージ！',
-    mission: '3つのおもりを自由に組み合わせて合計230をつくれ！',
+    title: '3つのおもりで精密バランス',
+    mission: '3つのおもりを自由に組み合わせて合計230をつくろう',
     tip: '大きいおもりを先に遠くへ置いて、残りを小さいおもりで微調整すると簡単！',
-    partName: 'エネルギータンク',
     fulcrum: 0,
     leftItems: [
-      { slot: -5, weight: 40, emoji: '💎', name: '結晶コア' },
-      { slot: -1, weight: 30, emoji: '🧲', name: '強力マグネット' },
+      { slot: -5, weight: 40 },
+      { slot: -1, weight: 30 },
     ],
     hand: [50, 30, 20],
   },
@@ -139,12 +134,11 @@ const STAGES = [
     id: 7,
     badge: '応用 7',
     title: '支点が左にズレた！',
-    mission: '注意！支点の位置が変わったぞ。「支点からの距離」を数えよう',
-    tip: '目盛り下の数字が「支点からの距離」だよ。右は距離6まで使える！',
-    partName: 'レーダーユニット',
+    mission: '支点の位置が変わった。「支点からの距離」を数えてつり合わせよう',
+    tip: '目盛り上の数字が「支点からの距離」だよ。右は距離6まで使える！',
     fulcrum: -1,
     leftItems: [
-      { slot: -4, weight: 40, emoji: '🛸', name: 'UFOパーツ' },
+      { slot: -4, weight: 40 },
     ],
     hand: [30, 20],
   },
@@ -152,43 +146,40 @@ const STAGES = [
     id: 8,
     badge: '応用 8',
     title: '短い腕の逆転バランス',
-    mission: '支点が右にズレて右の腕が短い！重いおもりで対抗しよう',
+    mission: '支点が右にズレて右の腕が短い！重いおもりや重ね掛けで対抗しよう',
     tip: '同じフックに複数のおもりを重ねて掛けることもできるよ（最大3個）！',
-    partName: 'シールド装甲',
     fulcrum: 1,
     leftItems: [
-      { slot: -4, weight: 30, emoji: '🦖', name: 'メカ怪獣' },
-      { slot: -1, weight: 20, emoji: '🧰', name: '工具箱' },
+      { slot: -4, weight: 30 },
+      { slot: -1, weight: 20 },
     ],
     hand: [50, 30, 10],
   },
   {
     id: 9,
     badge: '上級 9',
-    title: 'ダブルコアとズレた支点',
-    mission: 'ドラゴンコア＆プラズマ砲の強烈な重みをつり合わせろ！',
+    title: '複数おもり×ズレた支点',
+    mission: '支点が左にズレた状態で、2つのおもりの合計モーメントをつり合わせよう',
     tip: '左は距離4と距離2。合計モーメントを出してから50gを軸に組み立てよう！',
-    partName: 'プラズマキャノン',
     fulcrum: -1,
     leftItems: [
-      { slot: -5, weight: 50, emoji: '🐉', name: 'ドラゴンコア' },
-      { slot: -3, weight: 40, emoji: '⚡', name: 'プラズマ砲' },
+      { slot: -5, weight: 50 },
+      { slot: -3, weight: 40 },
     ],
     hand: [50, 30, 20, 10],
   },
   {
     id: 10,
-    badge: '最終ボス',
-    title: '超巨大ロボ『GIGA-LEVER』起動！',
-    mission: '全パーツ集結！3つの超重量コアをつり合わせてロボを起動せよ！',
-    tip: '左のモーメント合計は 60×5 + 40×3 + 30×1 = 450！複数の正解があるぞ！',
-    partName: 'GIGA-LEVER 起動コア',
-    isBoss: true,
+    badge: '最終問題',
+    title: '3連おもりの完全つり合い',
+    mission: '左の3つのおもりの合計モーメントをすべてつり合わせよう！',
+    tip: '左のモーメント合計は 60×5 + 40×3 + 30×1 = 450！複数の正解があるよ！',
+    isFinal: true,
     fulcrum: 0,
     leftItems: [
-      { slot: -5, weight: 60, emoji: '🦾', name: '超合金ボディ' },
-      { slot: -3, weight: 40, emoji: '🧠', name: 'AIコア' },
-      { slot: -1, weight: 30, emoji: '🚀', name: 'ブースター' },
+      { slot: -5, weight: 60 },
+      { slot: -3, weight: 40 },
+      { slot: -1, weight: 30 },
     ],
     hand: [50, 50, 40, 30, 20],
   },
@@ -1034,7 +1025,7 @@ export function mount(container, ctx) {
           <span class="lvlb-title-badge">🔬 理科・中学物理 体感パズル ／ ${seasonInfo.label}</span>
           <h1 class="lvlb-title-h1">⚖️ てこ＆モーメント大実験室</h1>
           <p class="lvlb-title-sub">
-            左側の怪獣やロボットパーツとピタッと水平につり合わせて、巨大ロボ『GIGA-LEVER』を起動しよう！
+            左側のおもりとピタッと水平につり合わせて、てこの原理とモーメントを体感でマスターしよう！
           </p>
           <div class="lvlb-formula-banner">
             <span>📐 てこの公式：</span>
@@ -1047,8 +1038,8 @@ export function mount(container, ctx) {
               <p class="lvlb-howto-desc">下のおもりカードをタップして、天秤の右フックをタップするだけ！外すときはフックをもう一度タップ。</p>
             </div>
             <div class="lvlb-howto-item">
-              <div class="lvlb-howto-title">2️⃣ 全10ステージ＋巨大ロボ</div>
-              <p class="lvlb-howto-desc">入門から複数おもり、支点がズレる応用問題、最終ボス「超巨大ロボ起動！」まで完全収録！</p>
+              <div class="lvlb-howto-title">2️⃣ 段階的に学べる全10ステージ</div>
+              <p class="lvlb-howto-desc">入門から複数おもり、支点がズレる応用、3連おもりの最終問題まで段階的にチャレンジ！</p>
             </div>
             <div class="lvlb-howto-item">
               <div class="lvlb-howto-title">3️⃣ ノーヒントで高得点！</div>
@@ -1117,7 +1108,7 @@ export function mount(container, ctx) {
       <div class="lvlb-stage-bar">
         <div class="lvlb-stage-info">
           <div class="lvlb-stage-head">
-            <span class="lvlb-stage-tag ${st.isBoss ? 'lvlb-boss' : ''}">${st.badge}</span>
+            <span class="lvlb-stage-tag ${st.isFinal ? 'lvlb-boss' : ''}">${st.badge}</span>
             <span class="lvlb-stage-title">${st.title}</span>
           </div>
           <div class="lvlb-stage-mission">${st.mission}</div>
@@ -1379,7 +1370,7 @@ export function mount(container, ctx) {
     clearedCount += 1;
     if (!hintUsedThisStage) noHintCount += 1;
 
-    ctx.sound.play(st.isBoss ? 'fanfare' : 'correct');
+    ctx.sound.play(st.isFinal ? 'fanfare' : 'correct');
     renderHeader();
 
     // パーティクル＆エネルギービーム演出
@@ -1387,7 +1378,7 @@ export function mount(container, ctx) {
       const w = canvas.getBoundingClientRect().width;
       const h = canvas.getBoundingClientRect().height;
       spawnParticles(w * 0.5, h * 0.48, 34, ['#f59e0b', '#10b981', '#0ea5e9', '#ef4444', '#fbbf24']);
-      spawnEnergyBeams(w * 0.5, h * 0.52, w - 70, 62);
+      spawnEnergyBeams(w * 0.5, h * 0.52, w - 70, 42);
     }
 
     const leftEq = formatSideFormula(st.leftItems, st.fulcrum);
@@ -1397,10 +1388,10 @@ export function mount(container, ctx) {
     safeTimeout(() => {
       overlay.innerHTML = `
         <div class="lvlb-modal">
-          <div style="font-size: 40px; line-height: 1;">${st.isBoss ? '🤖⚡🎉' : '⚡🤖✨'}</div>
-          <h2 class="lvlb-modal-title">${st.isBoss ? '超巨大ロボ『GIGA-LEVER』完全起動！' : 'パワー充填！ロボパーツ起動！'}</h2>
+          <div style="font-size: 40px; line-height: 1;">${st.isFinal ? '⚖️🏆🎉' : '⚖️✨'}</div>
+          <h2 class="lvlb-modal-title">${st.isFinal ? '全10ステージ完全制覇！' : 'つり合い成功！'}</h2>
           <p class="lvlb-modal-sub">
-            ${st.isBoss ? 'すべての実験をクリア！きみは完璧な物理マスターだ！' : `「${st.partName}」が起動したよ！（クリア ${clearedCount}/${STAGES.length}）`}
+            ${st.isFinal ? 'すべての実験をクリア！てことモーメントを完全マスター！' : `Stage ${st.id} クリア！（クリア ${clearedCount}/${STAGES.length}）`}
           </p>
           <div class="lvlb-eq-box">
             <div>✅ ピタッと水平！つり合いの式：</div>
@@ -1451,7 +1442,7 @@ export function mount(container, ctx) {
         <div class="lvlb-title-hero">
           <span class="lvlb-title-badge">🔬 実験レポート ／ ${seasonInfo.label}</span>
           ${res.isNewRecord && totalScore > 0 ? '<span class="lvlb-new-record">🎉 NEW MONTHLY RECORD!</span>' : ''}
-          <h2 class="lvlb-title-h1">${clearedCount === STAGES.length ? '🤖 超巨大ロボ完全起動おめでとう！' : '⚖️ 実験おつかれさま！'}</h2>
+          <h2 class="lvlb-title-h1">${clearedCount === STAGES.length ? '🏆 全10ステージ完全制覇おめでとう！' : '⚖️ 実験おつかれさま！'}</h2>
           <div class="lvlb-result-rank">RANK ${rank}</div>
           <div class="lvlb-result-grid">
             <div class="lvlb-stat-box">
@@ -1574,75 +1565,47 @@ export function mount(container, ctx) {
     g.closePath();
   }
 
-  function drawMiniRoboDock(g, w, cleared, chargingRatio) {
-    const dockW = 104;
-    const dockH = 88;
+  function drawProgressGauge(g, w, cleared, chargingRatio) {
+    const dockW = 124;
+    const dockH = 54;
     const x = w - dockW - 12;
-    const y = 10;
+    const y = 12;
 
     g.save();
-    drawRoundedRect(g, x, y, dockW, dockH, 14);
+    drawRoundedRect(g, x, y, dockW, dockH, 12);
     g.fillStyle = 'rgba(255, 255, 255, 0.92)';
     g.fill();
     g.lineWidth = 2;
     g.strokeStyle = chargingRatio > 0 ? '#10b981' : '#bae6fd';
     g.stroke();
 
-    // ラベル
+    // ラベル＆クリア数
     g.fillStyle = '#0369a1';
-    g.font = '800 10px sans-serif';
-    g.textAlign = 'center';
-    g.fillText('GIGA-LEVER', x + dockW / 2, y + 15);
+    g.font = '800 11px sans-serif';
+    g.textAlign = 'left';
+    g.fillText('進捗', x + 10, y + 19);
+    g.fillStyle = '#0f172a';
+    g.textAlign = 'right';
+    g.fillText(`${cleared} / ${STAGES.length}`, x + dockW - 10, y + 19);
 
-    // ロボシルエット（クリア数に応じてパーツが色づく）
-    const cx = x + dockW / 2;
-    const lit = (n) => cleared >= n || (chargingRatio > 0.6 && cleared + 1 >= n);
-    const activeColor = '#f59e0b';
-    const dimColor = '#cbd5e1';
-
-    // 脚（Stage 1-2）
-    g.fillStyle = lit(1) ? '#0ea5e9' : dimColor;
-    g.fillRect(cx - 14, y + 54, 10, 14);
-    g.fillStyle = lit(2) ? '#0ea5e9' : dimColor;
-    g.fillRect(cx + 4, y + 54, 10, 14);
-
-    // 胴体（Stage 4-6）
-    g.fillStyle = lit(4) ? activeColor : dimColor;
-    drawRoundedRect(g, cx - 16, y + 34, 32, 21, 5);
-    g.fill();
-
-    // コアランプ（Stage 6）
-    g.beginPath();
-    g.arc(cx, y + 44, 5, 0, Math.PI * 2);
-    g.fillStyle = lit(6) ? '#10b981' : '#94a3b8';
-    g.fill();
-
-    // 腕（Stage 3, 8）
-    g.fillStyle = lit(3) ? '#f97316' : dimColor;
-    g.fillRect(cx - 25, y + 36, 8, 16);
-    g.fillStyle = lit(8) ? '#f97316' : dimColor;
-    g.fillRect(cx + 17, y + 36, 8, 16);
-
-    // 頭（Stage 7, 9, 10）
-    g.fillStyle = lit(7) ? '#3b82f6' : dimColor;
-    drawRoundedRect(g, cx - 11, y + 20, 22, 13, 4);
-    g.fill();
-    // 目
-    g.fillStyle = lit(10) ? '#fde047' : lit(9) ? '#38bdf8' : '#e2e8f0';
-    g.fillRect(cx - 7, y + 24, 5, 4);
-    g.fillRect(cx + 2, y + 24, 5, 4);
-
-    // パワーゲージ
-    const barX = x + 12;
-    const barY = y + 73;
-    const barW = dockW - 24;
-    g.fillStyle = '#e2e8f0';
-    drawRoundedRect(g, barX, barY, barW, 8, 4);
-    g.fill();
-    const prog = Math.min(1, (cleared + chargingRatio) / STAGES.length);
-    g.fillStyle = prog >= 1 ? '#10b981' : '#f59e0b';
-    drawRoundedRect(g, barX, barY, Math.max(4, barW * prog), 8, 4);
-    g.fill();
+    // 10段階ステップランプ
+    const stepGap = 2.5;
+    const innerW = dockW - 20;
+    const segW = (innerW - stepGap * (STAGES.length - 1)) / STAGES.length;
+    const segY = y + 29;
+    const segH = 12;
+    for (let i = 0; i < STAGES.length; i++) {
+      const sx = x + 10 + i * (segW + stepGap);
+      let color = '#e2e8f0';
+      if (i < cleared) {
+        color = '#10b981';
+      } else if (i === cleared && chargingRatio > 0.1) {
+        color = '#f59e0b';
+      }
+      g.fillStyle = color;
+      drawRoundedRect(g, sx, segY, segW, segH, 3);
+      g.fill();
+    }
 
     g.restore();
   }
@@ -1698,25 +1661,26 @@ export function mount(container, ctx) {
 
     // 左上ステータスバッジ（傾きインジケーター）
     g.save();
-    drawRoundedRect(g, 12, 12, 164, 34, 12);
+    g.font = '800 13px sans-serif';
+    g.textAlign = 'left';
+    const statusTxt = isBalanced
+      ? '✨ 水平ピッタリ！つり合いOK'
+      : diff < 0
+        ? '↙ 左が重い（右を増やそう）'
+        : '↘ 右が重い（軽くしよう）';
+    const badgeW = Math.max(164, Math.ceil(g.measureText(statusTxt).width) + 22);
+    drawRoundedRect(g, 12, 12, badgeW, 34, 12);
     g.fillStyle = isBalanced ? '#d1fae5' : 'rgba(255, 255, 255, 0.92)';
     g.fill();
     g.lineWidth = 2;
     g.strokeStyle = isBalanced ? '#10b981' : '#cbd5e1';
     g.stroke();
     g.fillStyle = isBalanced ? '#047857' : '#334155';
-    g.font = '800 13px sans-serif';
-    g.textAlign = 'left';
-    const statusTxt = isBalanced
-      ? '⚡ 水平ピッタリ！充電中'
-      : diff < 0
-        ? '↙ 左が重い（右を増やそう）'
-        : '↘ 右が重い（軽くしよう）';
     g.fillText(statusTxt, 22, 34);
     g.restore();
 
-    // 右上：巨大ロボ起動ドック
-    drawMiniRoboDock(g, w, clearedCount, chargingRatio);
+    // 右上：進捗メーター
+    drawProgressGauge(g, w, clearedCount, chargingRatio);
 
     // 天秤ジオメトリ計算
     const marginX = Math.max(38, w * 0.08);
@@ -1931,40 +1895,53 @@ export function mount(container, ctx) {
         });
         g.restore();
       } else {
-        // 左側の固定アイテム描画
+        // 左側の固定おもり描画（手元・右側のおもりと色を完全一致させる）
         const leftHere = st.leftItems.filter((it) => it.slot === slot);
         if (leftHere.length > 0) {
           g.save();
-          g.strokeStyle = '#92400e';
-          g.lineWidth = 2.5;
+          g.strokeStyle = '#64748b';
+          g.lineWidth = 2.4;
           g.beginPath();
           g.moveTo(hookX, hookY - 2);
-          g.lineTo(hookX, hookY + 16);
+          g.lineTo(hookX, hookY + 14);
           g.stroke();
 
           leftHere.forEach((item, idx) => {
-            const wy = hookY + 16 + idx * 54;
-            const bw = 56;
-            const bh = 50;
-            drawRoundedRect(g, hookX - bw / 2, wy, bw, bh, 12);
-            g.fillStyle = '#ffffff';
-            g.fill();
-            g.lineWidth = 2.5;
-            g.strokeStyle = '#f59e0b';
+            const wy = hookY + 14 + idx * 38;
+            const ws = getWeightStyle(item.weight);
+            const bw = 48;
+            const bh = 32;
+
+            // 連結線（複数段の場合）
+            if (idx > 0) {
+              g.strokeStyle = '#64748b';
+              g.lineWidth = 2;
+              g.beginPath();
+              g.moveTo(hookX, wy - 6);
+              g.lineTo(hookX, wy);
+              g.stroke();
+            }
+
+            // 分銅上部のリング
+            g.beginPath();
+            g.arc(hookX, wy, 4, Math.PI, 0);
+            g.strokeStyle = ws.dark;
+            g.lineWidth = 2.2;
             g.stroke();
 
-            // 絵文字
-            g.font = '22px sans-serif';
-            g.textAlign = 'center';
-            g.fillText(item.emoji, hookX, wy + 25);
-
-            // 重さバッジ
-            drawRoundedRect(g, hookX - 22, wy + 30, 44, 16, 6);
-            g.fillStyle = '#f59e0b';
+            // 分銅本体（手元・右側と同一カラー）
+            drawRoundedRect(g, hookX - bw / 2, wy, bw, bh, 9);
+            g.fillStyle = ws.bg;
             g.fill();
-            g.fillStyle = '#ffffff';
-            g.font = '900 11px sans-serif';
-            g.fillText(`${item.weight}g`, hookX, wy + 42);
+            g.lineWidth = 2.2;
+            g.strokeStyle = ws.dark;
+            g.stroke();
+
+            // 重さテキスト
+            g.fillStyle = ws.text;
+            g.font = '900 13px sans-serif';
+            g.textAlign = 'center';
+            g.fillText(`${item.weight}g`, hookX, wy + 21);
           });
           g.restore();
         }
