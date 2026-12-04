@@ -14,11 +14,11 @@
 export const meta = {
   id: 'chiptune-studio',
   title: 'ピコピコ作曲スタジオ',
-  subtitle: 'マス目をポチポチ押すだけで作曲できる！メロディ＆ドラム16ステップ',
+  subtitle: 'マス目をポチポチ押すだけで作曲！完成した曲はWAV保存してスマホの着信音にもできる',
   category: 'tool',
   grade: ['all'],
   playTime: 'medium',
-  tags: ['作曲', '音楽', 'シーケンサー', 'クリエイティブ'],
+  tags: ['作曲', '音楽', '着信音', 'クリエイティブ'],
   controls: 'タップ＆ドラッグ / Space再生',
   accent: '#ec4899',
   emoji: '🎹',
@@ -379,8 +379,282 @@ function generateRandomSong(currentScale) {
 }
 
 // ============================================================
-// Web Audio API シンセサイザー＆ドラムエンジン
+// Web Audio API シンセサイザー＆ドラムエンジン（リアルタイム／WAV書き出し共通）
 // ============================================================
+function createWhiteNoiseBuffer(audioCtx) {
+  const sampleRate = audioCtx.sampleRate;
+  const length = Math.floor(sampleRate * 0.5);
+  const buffer = audioCtx.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  return buffer;
+}
+
+function triggerNoteOnContext(ctx, destination, freq, timbre, t, duration = 0.2) {
+  if (timbre === '8bit') {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, t);
+
+    // チップチューン特有の歯切れよいアタック
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.16, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.08, t + duration * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+
+    osc.connect(gain);
+    gain.connect(destination);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  } else if (timbre === 'epiano') {
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    const gain2 = ctx.createGain();
+    const dur = Math.max(duration, 0.34);
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, t);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, t);
+
+    gain1.gain.setValueAtTime(0.0001, t);
+    gain1.gain.linearRampToValueAtTime(0.24, t + 0.012);
+    gain1.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    gain2.gain.setValueAtTime(0.0001, t);
+    gain2.gain.linearRampToValueAtTime(0.075, t + 0.008);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.45);
+
+    osc1.connect(gain1);
+    osc2.connect(gain2);
+    gain1.connect(destination);
+    gain2.connect(destination);
+
+    osc1.start(t);
+    osc2.start(t);
+    osc1.stop(t + dur + 0.02);
+    osc2.stop(t + dur + 0.02);
+  } else {
+    // bell: キラキラしたシンセベル
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    const gain2 = ctx.createGain();
+    const dur = Math.max(duration, 0.42);
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, t);
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 3, t);
+
+    gain1.gain.setValueAtTime(0.0001, t);
+    gain1.gain.linearRampToValueAtTime(0.22, t + 0.006);
+    gain1.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    gain2.gain.setValueAtTime(0.0001, t);
+    gain2.gain.linearRampToValueAtTime(0.08, t + 0.004);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.32);
+
+    osc1.connect(gain1);
+    osc2.connect(gain2);
+    gain1.connect(destination);
+    gain2.connect(destination);
+
+    osc1.start(t);
+    osc2.start(t);
+    osc1.stop(t + dur + 0.02);
+    osc2.stop(t + dur + 0.02);
+  }
+}
+
+function triggerDrumOnContext(ctx, destination, noiseBuffer, type, t) {
+  if (type === 'kick') {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(155, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+
+    gain.gain.setValueAtTime(0.55, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+
+    osc.connect(gain);
+    gain.connect(destination);
+    osc.start(t);
+    osc.stop(t + 0.18);
+  } else if (type === 'snare') {
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1200, t);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.28, t);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(destination);
+    noise.start(t);
+    noise.stop(t + 0.15);
+
+    const osc = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.07);
+    oGain.gain.setValueAtTime(0.24, t);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+
+    osc.connect(oGain);
+    oGain.connect(destination);
+    osc.start(t);
+    osc.stop(t + 0.1);
+  } else if (type === 'hihat') {
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(7200, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.18, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(destination);
+    noise.start(t);
+    noise.stop(t + 0.065);
+  }
+}
+
+// ============================================================
+// オフラインレンダリング → 着信音用 WAV (16bit PCM / 44.1kHz) 生成
+// ============================================================
+function encodeAudioBufferToWav(audioBuffer) {
+  const numChannels = audioBuffer.numberOfChannels;
+  const sampleRate = audioBuffer.sampleRate;
+  const numFrames = audioBuffer.length;
+  const bytesPerSample = 2; // 16-bit PCM
+  const blockAlign = numChannels * bytesPerSample;
+  const dataSize = numFrames * blockAlign;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true);  // PCM format
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true); // 16-bit
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const channels = [];
+  for (let ch = 0; ch < numChannels; ch++) {
+    channels.push(audioBuffer.getChannelData(ch));
+  }
+
+  let offset = 44;
+  for (let i = 0; i < numFrames; i++) {
+    for (let ch = 0; ch < numChannels; ch++) {
+      const sample = Math.max(-1, Math.min(1, channels[ch][i]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+function getEffectiveLoops(bpm, requestedLoops) {
+  const barSec = (60 / bpm / 4) * STEPS;
+  // iPhone着信音の上限（30秒）に必ず収まる最大ループ数
+  const maxLoops = Math.max(1, Math.floor(29.0 / barSec));
+  return Math.max(1, Math.min(requestedLoops, maxLoops));
+}
+
+function getRenderDurationSec(bpm, requestedLoops) {
+  const loops = getEffectiveLoops(bpm, requestedLoops);
+  const barSec = (60 / bpm / 4) * STEPS;
+  return loops * barSec + 0.45;
+}
+
+async function renderSongToWavBlob(songState, requestedLoops = 4) {
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OfflineCtx) {
+    throw new Error('このブラウザは音声ファイル書き出しに対応していません');
+  }
+
+  const sampleRate = 44100;
+  const stepDuration = 60 / songState.bpm / 4;
+  const loops = getEffectiveLoops(songState.bpm, requestedLoops);
+  const totalSec = Math.min(29.8, loops * STEPS * stepDuration + 0.45);
+  const totalFrames = Math.ceil(totalSec * sampleRate);
+
+  const offlineCtx = new OfflineCtx(2, totalFrames, sampleRate);
+
+  const comp = offlineCtx.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-16, 0);
+  comp.knee.setValueAtTime(18, 0);
+  comp.ratio.setValueAtTime(6, 0);
+  comp.attack.setValueAtTime(0.004, 0);
+  comp.release.setValueAtTime(0.12, 0);
+
+  const master = offlineCtx.createGain();
+  master.gain.setValueAtTime(0.82, 0);
+  // 終端のプチノイズ防止フェードアウト
+  const fadeStart = Math.max(0, totalSec - 0.12);
+  master.gain.setValueAtTime(0.82, fadeStart);
+  master.gain.linearRampToValueAtTime(0.0001, totalSec);
+
+  master.connect(comp);
+  comp.connect(offlineCtx.destination);
+
+  const noiseBuffer = createWhiteNoiseBuffer(offlineCtx);
+  const scaleNotes = SCALES[songState.scale].notes;
+
+  for (let loop = 0; loop < loops; loop++) {
+    for (let step = 0; step < STEPS; step++) {
+      const t = 0.02 + (loop * STEPS + step) * stepDuration;
+      for (let r = 0; r < MELODY_ROWS; r++) {
+        if (songState.melody[r][step]) {
+          triggerNoteOnContext(offlineCtx, master, scaleNotes[r].freq, songState.timbre, t, stepDuration * 1.45);
+        }
+      }
+      for (let r = 0; r < DRUM_ROWS; r++) {
+        if (songState.drums[r][step]) {
+          triggerDrumOnContext(offlineCtx, master, noiseBuffer, DRUM_TRACKS[r].id, t);
+        }
+      }
+    }
+  }
+
+  const renderedBuffer = await offlineCtx.startRendering();
+  return {
+    blob: encodeAudioBufferToWav(renderedBuffer),
+    durationSec: totalSec,
+    loops,
+  };
+}
+
 class ChiptuneAudioEngine {
   constructor() {
     this.ctx = null;
@@ -408,15 +682,7 @@ class ChiptuneAudioEngine {
       this.master.connect(comp);
       comp.connect(this.ctx.destination);
 
-      // ドラム用ホワイトノイズバッファを事前生成
-      const sampleRate = this.ctx.sampleRate;
-      const length = Math.floor(sampleRate * 0.5);
-      const buffer = this.ctx.createBuffer(1, length, sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
-      this.noiseBuffer = buffer;
+      this.noiseBuffer = createWhiteNoiseBuffer(this.ctx);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -439,152 +705,14 @@ class ChiptuneAudioEngine {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
     const t = time !== null ? time : ctx.currentTime;
-
-    if (timbre === '8bit') {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(freq, t);
-
-      // チップチューン特有の歯切れよいアタック
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.16, t + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.08, t + duration * 0.45);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.start(t);
-      osc.stop(t + duration + 0.02);
-    } else if (timbre === 'epiano') {
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      const gain2 = ctx.createGain();
-      const dur = Math.max(duration, 0.34);
-
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, t);
-      osc2.type = 'triangle';
-      osc2.frequency.setValueAtTime(freq * 2, t);
-
-      gain1.gain.setValueAtTime(0.0001, t);
-      gain1.gain.linearRampToValueAtTime(0.24, t + 0.012);
-      gain1.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-      gain2.gain.setValueAtTime(0.0001, t);
-      gain2.gain.linearRampToValueAtTime(0.075, t + 0.008);
-      gain2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.45);
-
-      osc1.connect(gain1);
-      osc2.connect(gain2);
-      gain1.connect(this.master);
-      gain2.connect(this.master);
-
-      osc1.start(t);
-      osc2.start(t);
-      osc1.stop(t + dur + 0.02);
-      osc2.stop(t + dur + 0.02);
-    } else {
-      // bell: キラキラしたシンセベル
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      const gain2 = ctx.createGain();
-      const dur = Math.max(duration, 0.42);
-
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, t);
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(freq * 3, t);
-
-      gain1.gain.setValueAtTime(0.0001, t);
-      gain1.gain.linearRampToValueAtTime(0.22, t + 0.006);
-      gain1.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-      gain2.gain.setValueAtTime(0.0001, t);
-      gain2.gain.linearRampToValueAtTime(0.08, t + 0.004);
-      gain2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.32);
-
-      osc1.connect(gain1);
-      osc2.connect(gain2);
-      gain1.connect(this.master);
-      gain2.connect(this.master);
-
-      osc1.start(t);
-      osc2.start(t);
-      osc1.stop(t + dur + 0.02);
-      osc2.stop(t + dur + 0.02);
-    }
+    triggerNoteOnContext(ctx, this.master, freq, timbre, t, duration);
   }
 
   playDrum(type, time = null) {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
     const t = time !== null ? time : ctx.currentTime;
-
-    if (type === 'kick') {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(155, t);
-      osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
-
-      gain.gain.setValueAtTime(0.55, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.start(t);
-      osc.stop(t + 0.18);
-    } else if (type === 'snare') {
-      // ノイズ成分
-      const noise = ctx.createBufferSource();
-      noise.buffer = this.noiseBuffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.setValueAtTime(1200, t);
-
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.28, t);
-      nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
-
-      noise.connect(filter);
-      filter.connect(nGain);
-      nGain.connect(this.master);
-      noise.start(t);
-      noise.stop(t + 0.15);
-
-      // ボディトーン
-      const osc = ctx.createOscillator();
-      const oGain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(210, t);
-      osc.frequency.exponentialRampToValueAtTime(110, t + 0.07);
-      oGain.gain.setValueAtTime(0.24, t);
-      oGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-
-      osc.connect(oGain);
-      oGain.connect(this.master);
-      osc.start(t);
-      osc.stop(t + 0.1);
-    } else if (type === 'hihat') {
-      const noise = ctx.createBufferSource();
-      noise.buffer = this.noiseBuffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.setValueAtTime(7200, t);
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.18, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
-
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.master);
-      noise.start(t);
-      noise.stop(t + 0.065);
-    }
+    triggerDrumOnContext(ctx, this.master, this.noiseBuffer, type, t);
   }
 
   destroy() {
@@ -623,7 +751,7 @@ function injectStyles() {
       width: 100%;
       min-height: 100%;
       box-sizing: border-box;
-      padding: 12px 14px 24px;
+      padding: 8px 12px 14px;
       background: linear-gradient(155deg, #fff5f9 0%, #f0f9ff 52%, #ecfdf5 100%);
       color: var(--cts-text);
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Segoe UI", sans-serif;
@@ -641,76 +769,40 @@ function injectStyles() {
 
     .cts-shell {
       width: 100%;
-      max-width: 1020px;
+      max-width: 1040px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 7px;
     }
 
-    /* ヘッダー＆イコライザーカード */
+    /* コンパクト上部ステータス＆イコライザーバー */
     .cts-header {
       background: var(--cts-card);
       border: 2px solid #fbcfe8;
-      border-radius: 18px;
-      padding: 12px 16px;
-      box-shadow: 0 6px 20px rgba(236, 72, 153, 0.10);
+      border-radius: 14px;
+      padding: 7px 12px;
+      box-shadow: 0 4px 14px rgba(236, 72, 153, 0.08);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-    }
-
-    .cts-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .cts-logo {
-      width: 44px;
-      height: 44px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #ec4899, #f472b6);
-      color: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 24px;
-      box-shadow: 0 4px 10px rgba(236, 72, 153, 0.30);
-      flex-shrink: 0;
-    }
-
-    .cts-title-wrap h1 {
-      margin: 0;
-      font-size: 19px;
-      font-weight: 800;
-      color: var(--cts-text);
-      letter-spacing: -0.01em;
-      line-height: 1.2;
-    }
-
-    .cts-title-wrap p {
-      margin: 2px 0 0;
-      font-size: 12px;
-      color: var(--cts-muted);
-      font-weight: 600;
+      gap: 8px;
     }
 
     /* イコライザー */
     .cts-eq-wrap {
       flex: 1;
-      min-width: 180px;
-      max-width: 300px;
-      height: 44px;
+      min-width: 160px;
+      max-width: 280px;
+      height: 32px;
       background: #f8fafc;
-      border: 2px solid #e0f2fe;
-      border-radius: 12px;
-      padding: 5px 8px;
+      border: 1.5px solid #e0f2fe;
+      border-radius: 10px;
+      padding: 4px 7px;
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 4px;
+      gap: 3px;
       position: relative;
       overflow: hidden;
     }
@@ -718,7 +810,7 @@ function injectStyles() {
     .cts-eq-bar {
       flex: 1;
       height: 14%;
-      min-height: 4px;
+      min-height: 3px;
       border-radius: 99px;
       background: linear-gradient(180deg, #ec4899, #0ea5e9);
       transition: height 60ms ease-out;
@@ -729,17 +821,17 @@ function injectStyles() {
     .cts-score-box {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
     }
 
     .cts-pill {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 6px 11px;
+      gap: 4px;
+      padding: 4px 9px;
       border-radius: 999px;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 800;
       background: #fdf2f8;
       color: #be185d;
@@ -762,33 +854,33 @@ function injectStyles() {
     .cts-controls {
       background: var(--cts-card);
       border: 2px solid #e0f2fe;
-      border-radius: 18px;
-      padding: 12px 14px;
-      box-shadow: 0 5px 16px rgba(14, 165, 233, 0.08);
+      border-radius: 14px;
+      padding: 8px 12px;
+      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.07);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 7px;
     }
 
     .cts-ctrl-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
 
     .cts-btn {
       appearance: none;
       border: 2px solid transparent;
-      border-radius: 12px;
-      padding: 8px 14px;
-      font-size: 13px;
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 12.5px;
       font-weight: 800;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 5px;
       transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
       font-family: inherit;
       line-height: 1.2;
@@ -799,18 +891,36 @@ function injectStyles() {
       transform: translateY(1px) scale(0.97);
     }
 
+    .cts-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
     .cts-btn-play {
       background: linear-gradient(135deg, #ec4899, #f43f5e);
       color: #fff;
-      min-width: 112px;
-      padding: 10px 18px;
-      font-size: 14px;
-      box-shadow: 0 4px 12px rgba(236, 72, 153, 0.35);
+      min-width: 96px;
+      padding: 7px 14px;
+      font-size: 13px;
+      box-shadow: 0 3px 10px rgba(236, 72, 153, 0.32);
     }
 
     .cts-btn-play.playing {
       background: linear-gradient(135deg, #0ea5e9, #0284c7);
-      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+      box-shadow: 0 3px 10px rgba(14, 165, 233, 0.32);
+    }
+
+    .cts-btn-ringtone {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(14, 165, 233, 0.32);
+    }
+
+    .cts-btn-mail {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.28);
     }
 
     .cts-btn-secondary {
@@ -826,7 +936,7 @@ function injectStyles() {
     .cts-btn-random {
       background: linear-gradient(135deg, #10b981, #06b6d4);
       color: #fff;
-      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.28);
+      box-shadow: 0 3px 8px rgba(16, 185, 129, 0.25);
     }
 
     .cts-btn-clear {
@@ -838,7 +948,7 @@ function injectStyles() {
     .cts-btn-share {
       background: linear-gradient(135deg, #6366f1, #ec4899);
       color: #fff;
-      box-shadow: 0 3px 10px rgba(99, 102, 241, 0.28);
+      box-shadow: 0 3px 8px rgba(99, 102, 241, 0.25);
     }
 
     .cts-btn-load {
@@ -851,9 +961,9 @@ function injectStyles() {
     .cts-seg-group {
       display: inline-flex;
       background: #f1f5f9;
-      border-radius: 12px;
-      padding: 3px;
-      gap: 3px;
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
       border: 1.5px solid #e2e8f0;
     }
 
@@ -863,9 +973,9 @@ function injectStyles() {
       background: transparent;
       color: #475569;
       font-weight: 800;
-      font-size: 12px;
-      padding: 6px 10px;
-      border-radius: 9px;
+      font-size: 11.5px;
+      padding: 5px 9px;
+      border-radius: 8px;
       cursor: pointer;
       transition: all 0.15s ease;
       font-family: inherit;
@@ -875,40 +985,40 @@ function injectStyles() {
     .cts-seg-btn.active {
       background: #ffffff;
       color: #db2777;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.10);
     }
 
     /* BPM スライダー */
     .cts-bpm-wrap {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       background: #f8fafc;
       border: 1.5px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 5px 11px;
-      font-size: 12px;
+      border-radius: 10px;
+      padding: 4px 9px;
+      font-size: 11.5px;
       font-weight: 800;
       color: #334155;
     }
 
     .cts-bpm-val {
-      min-width: 34px;
+      min-width: 30px;
       text-align: center;
       color: #ec4899;
-      font-size: 14px;
+      font-size: 13px;
       font-variant-numeric: tabular-nums;
     }
 
     .cts-bpm-slider {
-      width: 100px;
+      width: 88px;
       accent-color: #ec4899;
       cursor: pointer;
     }
 
     /* プリセットバー */
     .cts-preset-label {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 800;
       color: var(--cts-muted);
       margin-right: 2px;
@@ -918,8 +1028,8 @@ function injectStyles() {
       background: #fffbeb;
       color: #b45309;
       border: 1.5px solid #fde68a;
-      padding: 6px 11px;
-      font-size: 12px;
+      padding: 5px 10px;
+      font-size: 11.5px;
     }
     .cts-preset-btn:hover {
       background: #fef3c7;
@@ -934,9 +1044,9 @@ function injectStyles() {
     .cts-board-card {
       background: var(--cts-card);
       border: 2px solid #fbcfe8;
-      border-radius: 20px;
-      padding: 12px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      border-radius: 16px;
+      padding: 8px 10px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
@@ -945,7 +1055,7 @@ function injectStyles() {
       min-width: 650px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 3px;
     }
 
     .cts-section-head {
@@ -956,16 +1066,16 @@ function injectStyles() {
     }
 
     .cts-section-title {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 800;
       color: #475569;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
     }
 
     .cts-hint-inline {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #94a3b8;
     }
@@ -974,17 +1084,17 @@ function injectStyles() {
     .cts-grid-row {
       display: grid;
       grid-template-columns: 82px repeat(16, minmax(30px, 1fr));
-      gap: 4px;
+      gap: 3px;
       align-items: center;
     }
 
     .cts-step-num {
       text-align: center;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 800;
       color: #94a3b8;
-      padding: 3px 0;
-      border-radius: 7px;
+      padding: 2px 0;
+      border-radius: 6px;
       transition: background 0.08s ease, color 0.08s ease, transform 0.08s ease;
       font-variant-numeric: tabular-nums;
     }
@@ -998,16 +1108,16 @@ function injectStyles() {
       background: #ec4899;
       color: #ffffff;
       transform: scale(1.08);
-      box-shadow: 0 2px 8px rgba(236, 72, 153, 0.40);
+      box-shadow: 0 2px 6px rgba(236, 72, 153, 0.40);
     }
 
     /* 行ラベル（音階・ドラム名） */
     .cts-row-label {
       appearance: none;
       border: 1.5px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 5px 7px;
-      font-size: 12px;
+      border-radius: 8px;
+      padding: 3px 6px;
+      font-size: 11.5px;
       font-weight: 800;
       color: var(--cts-text);
       background: #f8fafc;
@@ -1015,8 +1125,8 @@ function injectStyles() {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 4px;
-      height: 36px;
+      gap: 3px;
+      height: 28px;
       font-family: inherit;
       transition: transform 0.08s ease, filter 0.1s ease;
     }
@@ -1026,15 +1136,15 @@ function injectStyles() {
     }
 
     .cts-row-sub {
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 700;
       opacity: 0.7;
     }
 
     /* シーケンサーセル */
     .cts-cell {
-      height: 36px;
-      border-radius: 9px;
+      height: 28px;
+      border-radius: 7px;
       border: 1.5px solid #e2e8f0;
       background: #f8fafc;
       cursor: pointer;
@@ -1089,34 +1199,34 @@ function injectStyles() {
       height: 2px;
       background: linear-gradient(90deg, #fbcfe8, #bae6fd, #a7f3d0);
       border-radius: 99px;
-      margin: 6px 0 4px;
+      margin: 4px 0 2px;
     }
 
     /* フッターシェアバー */
     .cts-footer {
       background: var(--cts-card);
       border: 2px solid #a7f3d0;
-      border-radius: 18px;
-      padding: 12px 14px;
+      border-radius: 14px;
+      padding: 8px 12px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      box-shadow: 0 5px 16px rgba(16, 185, 129, 0.08);
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.08);
     }
 
     .cts-code-preview {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex: 1;
-      min-width: 220px;
+      min-width: 200px;
       background: #f8fafc;
       border: 1.5px dashed #cbd5e1;
-      border-radius: 12px;
-      padding: 7px 11px;
-      font-size: 12px;
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 11.5px;
       color: #475569;
     }
 
@@ -1134,7 +1244,7 @@ function injectStyles() {
     .cts-footer-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
     }
 
     /* トースト通知 */
@@ -1162,7 +1272,7 @@ function injectStyles() {
       transform: translateX(-50%) translateY(0);
     }
 
-    /* 曲コード読み込みモーダル */
+    /* モーダル共通 */
     .cts-modal-backdrop {
       position: fixed;
       inset: 0;
@@ -1181,12 +1291,14 @@ function injectStyles() {
 
     .cts-modal {
       width: 100%;
-      max-width: 480px;
+      max-width: 500px;
+      max-height: 90vh;
+      overflow-y: auto;
       background: #ffffff;
-      border: 3px solid #fbcfe8;
-      border-radius: 22px;
-      padding: 20px;
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.20);
+      border: 3px solid #bae6fd;
+      border-radius: 20px;
+      padding: 18px 20px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -1194,7 +1306,7 @@ function injectStyles() {
 
     .cts-modal h2 {
       margin: 0;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 800;
       color: var(--cts-text);
       display: flex;
@@ -1204,14 +1316,108 @@ function injectStyles() {
 
     .cts-modal p {
       margin: 0;
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--cts-muted);
       line-height: 1.5;
     }
 
+    .cts-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .cts-field-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .cts-field-hint {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0284c7;
+    }
+
+    .cts-input {
+      width: 100%;
+      border: 2px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      color: #0f172a;
+      background: #f8fafc;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .cts-input:focus {
+      outline: none;
+      border-color: #0ea5e9;
+      background: #ffffff;
+    }
+
+    .cts-export-actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+
+    .cts-export-actions .cts-btn {
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+
+    .cts-export-status {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0369a1;
+      background: #f0f9ff;
+      border: 1.5px solid #bae6fd;
+      border-radius: 10px;
+      padding: 8px 11px;
+      line-height: 1.45;
+      display: none;
+    }
+
+    .cts-export-status.show {
+      display: block;
+    }
+
+    .cts-guide-box {
+      background: #f8fafc;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      color: #475569;
+      line-height: 1.55;
+    }
+
+    .cts-guide-box summary {
+      cursor: pointer;
+      font-weight: 800;
+      color: #1e293b;
+      font-size: 12px;
+    }
+
+    .cts-guide-box ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+
+    .cts-guide-box li + li {
+      margin-top: 4px;
+    }
+
     .cts-textarea {
       width: 100%;
-      min-height: 92px;
+      min-height: 86px;
       border: 2px solid #cbd5e1;
       border-radius: 12px;
       padding: 10px 12px;
@@ -1246,21 +1452,18 @@ function injectStyles() {
 
     @media (max-width: 680px) {
       .cts-root {
-        padding: 8px 8px 20px;
+        padding: 6px 6px 16px;
       }
       .cts-header {
-        padding: 10px 12px;
+        padding: 8px 10px;
       }
       .cts-eq-wrap {
         max-width: 100%;
         order: 3;
         width: 100%;
       }
-      .cts-title-wrap h1 {
-        font-size: 16px;
-      }
       .cts-cell, .cts-row-label {
-        height: 34px;
+        height: 28px;
       }
     }
   `;
@@ -1341,24 +1544,17 @@ export function mount(container, ctx = {}) {
 
   root.innerHTML = `
     <div class="cts-shell">
-      <!-- ヘッダー -->
+      <!-- コンパクト上部バー（イコライザー・スコア・着信音書き出し） -->
       <header class="cts-header">
-        <div class="cts-brand">
-          <div class="cts-logo">🎹</div>
-          <div class="cts-title-wrap">
-            <h1>ピコピコ作曲スタジオ</h1>
-            <p>マス目をポチポチ＆なぞるだけで16ステップ作曲！</p>
-          </div>
-        </div>
-
         <div class="cts-eq-wrap" aria-label="イコライザー">
           ${Array.from({ length: STEPS }, (_, i) => `<div class="cts-eq-bar" data-eq="${i}"></div>`).join('')}
         </div>
 
         <div class="cts-score-box">
           <span class="cts-pill" data-role="score-pill">✨ 創作 0 pt</span>
-          <span class="cts-pill sky" data-role="best-pill">🏆 今月ベスト ${state.bestScore} pt</span>
+          <span class="cts-pill sky" data-role="best-pill">🏆 ベスト ${state.bestScore} pt</span>
           <span class="cts-pill mint" data-role="rank-pill">${getCreatorRank(0)}</span>
+          <button type="button" class="cts-btn cts-btn-ringtone" data-action="open-export">📱 着信音として保存 / 送る</button>
         </div>
       </header>
 
@@ -1395,13 +1591,13 @@ export function mount(container, ctx = {}) {
       <section class="cts-board-card">
         <div class="cts-board-inner">
           <div class="cts-section-head">
-            <span class="cts-section-title">🎹 メロディトラック（8音階 × 16ステップ）</span>
-            <span class="cts-hint-inline">💡 タップ＆ドラッグで連続ON/OFF・Spaceキーで再生/停止</span>
+            <span class="cts-section-title">🎹 メロディ（8音階 × 16ステップ）</span>
+            <span class="cts-hint-inline">💡 ドラッグで連続ON/OFF・Spaceで再生/停止</span>
           </div>
 
           <!-- ステップ番号 -->
           <div class="cts-grid-row" data-role="step-header">
-            <div style="font-size:11px;font-weight:800;color:#94a3b8;text-align:center;">STEP</div>
+            <div style="font-size:10.5px;font-weight:800;color:#94a3b8;text-align:center;">STEP</div>
             ${Array.from({ length: STEPS }, (_, s) => `<div class="cts-step-num ${s % 4 === 0 ? 'beat-start' : ''}" data-step-num="${s}">${s + 1}</div>`).join('')}
           </div>
 
@@ -1411,8 +1607,8 @@ export function mount(container, ctx = {}) {
           <div class="cts-divider"></div>
 
           <div class="cts-section-head">
-            <span class="cts-section-title">🥁 ドラムトラック（3レーン × 16ステップ）</span>
-            <span class="cts-hint-inline">左のラベルを押すと試聴できるよ！</span>
+            <span class="cts-section-title">🥁 ドラム（3レーン × 16ステップ）</span>
+            <span class="cts-hint-inline">左のラベルで試聴</span>
           </div>
 
           <!-- ドラムグリッド -->
@@ -1427,14 +1623,63 @@ export function mount(container, ctx = {}) {
           <span class="cts-code-text" data-role="code-text"></span>
         </div>
         <div class="cts-footer-actions">
-          <button type="button" class="cts-btn cts-btn-share" data-action="share-discord">📋 曲コードをコピー（Discordでシェア）</button>
-          <button type="button" class="cts-btn cts-btn-load" data-action="open-load">📥 曲コードを読み込んで再生</button>
+          <button type="button" class="cts-btn cts-btn-ringtone" data-action="open-export">⬇️ WAV保存 / メール送信</button>
+          <button type="button" class="cts-btn cts-btn-share" data-action="share-discord">📋 曲コードコピー</button>
+          <button type="button" class="cts-btn cts-btn-load" data-action="open-load">📥 曲コード読込</button>
         </div>
       </footer>
     </div>
 
     <!-- トースト -->
     <div class="cts-toast" data-role="toast"></div>
+
+    <!-- スマホ着信音・WAV書き出しモーダル -->
+    <div class="cts-modal-backdrop" data-role="export-modal" aria-hidden="true">
+      <div class="cts-modal" role="dialog" aria-modal="true" aria-labelledby="cts-export-title">
+        <h2 id="cts-export-title">📱 スマホ着信音として保存・送信</h2>
+        <p>作った曲を <strong>WAV音声ファイル</strong> に書き出します。iPhoneの着信音上限（30秒）に収まる長さで出力されます。</p>
+
+        <div class="cts-field">
+          <label class="cts-field-label" for="cts-export-name">
+            <span>ファイル名</span>
+            <span class="cts-field-hint">.wav が自動で付きます</span>
+          </label>
+          <input id="cts-export-name" type="text" class="cts-input" data-role="export-name" value="my-ringtone" maxlength="40" placeholder="my-ringtone">
+        </div>
+
+        <div class="cts-field">
+          <div class="cts-field-label">
+            <span>長さ（ループ回数）</span>
+            <span class="cts-field-hint" data-role="export-duration">約 8.0 秒</span>
+          </div>
+          <div class="cts-seg-group" role="group" aria-label="書き出し長さ">
+            <button type="button" class="cts-seg-btn" data-export-loops="2">短め (2回)</button>
+            <button type="button" class="cts-seg-btn active" data-export-loops="4">着信音おすすめ (4回)</button>
+            <button type="button" class="cts-seg-btn" data-export-loops="8">長め (最大8回/30秒内)</button>
+          </div>
+        </div>
+
+        <div class="cts-export-actions">
+          <button type="button" class="cts-btn cts-btn-ringtone" data-action="download-wav">⬇️ WAVをダウンロード</button>
+          <button type="button" class="cts-btn cts-btn-mail" data-action="email-wav">✉️ メールでスマホへ送る</button>
+          <button type="button" class="cts-btn cts-btn-share" data-action="share-wav" style="display:none;">📤 スマホで共有する</button>
+        </div>
+
+        <div class="cts-export-status" data-role="export-status"></div>
+
+        <details class="cts-guide-box">
+          <summary>📖 スマホの着信音にする手順（Android / iPhone）</summary>
+          <ul>
+            <li><strong>Android</strong>：ダウンロードした <code>.wav</code>（またはメール添付から保存したファイル）を、スマホの「設定 → 音とバイブレーション → 着信音 → 追加」から選ぶだけで設定できます。</li>
+            <li><strong>iPhone</strong>：保存した <code>.wav</code> を無料アプリ「GarageBand」で読み込み、「共有 → 着信音」として書き出すと設定できます（30秒以内対応済み）。</li>
+          </ul>
+        </details>
+
+        <div class="cts-modal-actions">
+          <button type="button" class="cts-btn cts-btn-secondary" data-action="close-export">閉じる</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 曲コード読み込みモーダル -->
     <div class="cts-modal-backdrop" data-role="load-modal" aria-hidden="true">
@@ -1467,6 +1712,13 @@ export function mount(container, ctx = {}) {
   const loadModalEl = root.querySelector('[data-role="load-modal"]');
   const loadInputEl = root.querySelector('[data-role="load-input"]');
   const loadErrorEl = root.querySelector('[data-role="load-error"]');
+  const exportModalEl = root.querySelector('[data-role="export-modal"]');
+  const exportNameEl = root.querySelector('[data-role="export-name"]');
+  const exportDurationEl = root.querySelector('[data-role="export-duration"]');
+  const exportStatusEl = root.querySelector('[data-role="export-status"]');
+  const downloadWavBtn = root.querySelector('[data-action="download-wav"]');
+  const emailWavBtn = root.querySelector('[data-action="email-wav"]');
+  const shareWavBtn = root.querySelector('[data-action="share-wav"]');
   const eqBars = Array.from(root.querySelectorAll('.cts-eq-bar'));
   const stepNumEls = Array.from(root.querySelectorAll('[data-step-num]'));
 
@@ -1520,7 +1772,7 @@ export function mount(container, ctx = {}) {
         const res = ctx.score.submit(meta.id, total);
         if (res && typeof res.best === 'number') {
           state.bestScore = res.best;
-          bestPillEl.textContent = `🏆 今月ベスト ${state.bestScore} pt`;
+          bestPillEl.textContent = `🏆 ベスト ${state.bestScore} pt`;
         }
       } catch {
         // ignore
@@ -1543,7 +1795,7 @@ export function mount(container, ctx = {}) {
     for (let r = 0; r < MELODY_ROWS; r++) {
       const rowEl = document.createElement('div');
       rowEl.className = 'cts-grid-row';
-      rowEl.style.marginTop = r === 0 ? '0' : '4px';
+      rowEl.style.marginTop = r === 0 ? '0' : '3px';
 
       const color = ROW_COLORS[r];
       const labelBtn = document.createElement('button');
@@ -1582,7 +1834,7 @@ export function mount(container, ctx = {}) {
       const track = DRUM_TRACKS[r];
       const rowEl = document.createElement('div');
       rowEl.className = 'cts-grid-row';
-      rowEl.style.marginTop = r === 0 ? '0' : '4px';
+      rowEl.style.marginTop = r === 0 ? '0' : '3px';
 
       const labelBtn = document.createElement('button');
       labelBtn.type = 'button';
@@ -1853,6 +2105,186 @@ export function mount(container, ctx = {}) {
   }
 
   // ============================================================
+  // モーダル操作（スマホ着信音・WAV書き出し＆メール送信）
+  // ============================================================
+  let exportLoops = 4;
+  let isExporting = false;
+
+  function hasAnyNotes() {
+    for (let r = 0; r < MELODY_ROWS; r++) {
+      for (let s = 0; s < STEPS; s++) {
+        if (state.melody[r][s]) return true;
+      }
+    }
+    for (let r = 0; r < DRUM_ROWS; r++) {
+      for (let s = 0; s < STEPS; s++) {
+        if (state.drums[r][s]) return true;
+      }
+    }
+    return false;
+  }
+
+  function sanitizeFilename(raw) {
+    const cleaned = (raw || '')
+      .trim()
+      .replace(/\.wav$/i, '')
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .slice(0, 40);
+    return cleaned || 'my-ringtone';
+  }
+
+  function updateExportDurationLabel() {
+    const loops = getEffectiveLoops(state.bpm, exportLoops);
+    const sec = getRenderDurationSec(state.bpm, exportLoops);
+    exportDurationEl.textContent = `約 ${sec.toFixed(1)} 秒（${loops}ループ・30秒以内）`;
+  }
+
+  function supportsFileShare() {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') {
+      return false;
+    }
+    try {
+      const dummy = new File([new Uint8Array(4)], 'test.wav', { type: 'audio/wav' });
+      return navigator.canShare({ files: [dummy] });
+    } catch {
+      return false;
+    }
+  }
+
+  function setExportBusy(busy) {
+    isExporting = busy;
+    downloadWavBtn.disabled = busy;
+    emailWavBtn.disabled = busy;
+    shareWavBtn.disabled = busy;
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function openExportModal() {
+    if (!hasAnyNotes()) {
+      showToast('先にマス目をポチッと押して曲を作ってね！');
+      return;
+    }
+    exportStatusEl.textContent = '';
+    exportStatusEl.classList.remove('show');
+    shareWavBtn.style.display = supportsFileShare() ? 'inline-flex' : 'none';
+    updateExportDurationLabel();
+    exportModalEl.classList.add('open');
+    exportModalEl.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeExportModal() {
+    exportModalEl.classList.remove('open');
+    exportModalEl.setAttribute('aria-hidden', 'true');
+  }
+
+  async function handleDownloadWav() {
+    if (isExporting) return;
+    setExportBusy(true);
+    exportStatusEl.textContent = '🎵 WAV音声ファイルを作成中...';
+    exportStatusEl.classList.add('show');
+    try {
+      const baseName = sanitizeFilename(exportNameEl.value);
+      const filename = `${baseName}.wav`;
+      const { blob, durationSec } = await renderSongToWavBlob(state, exportLoops);
+      triggerBlobDownload(blob, filename);
+
+      state.shareBonus = Math.min(200, state.shareBonus + 80);
+      updateCreationScore(true);
+
+      exportStatusEl.textContent = `✅ 「${filename}」（${durationSec.toFixed(1)}秒）をダウンロードしました！スマホの着信音やアラームに設定できます。`;
+      showToast(`⬇️ ${filename} を保存しました！`);
+    } catch (err) {
+      exportStatusEl.textContent = `❌ 書き出しに失敗しました：${err && err.message ? err.message : 'エラーが発生しました'}`;
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  async function handleEmailWav() {
+    if (isExporting) return;
+    setExportBusy(true);
+    exportStatusEl.textContent = '🎵 WAVファイルを作成してメールを準備中...';
+    exportStatusEl.classList.add('show');
+    try {
+      const baseName = sanitizeFilename(exportNameEl.value);
+      const filename = `${baseName}.wav`;
+      const { blob, durationSec } = await renderSongToWavBlob(state, exportLoops);
+      // ブラウザからはメール添付を自動化できないため、先にWAVを保存してからメーラーを開く
+      triggerBlobDownload(blob, filename);
+
+      const code = encodeSongCode(state);
+      const tObj = TIMBRES.find((t) => t.id === state.timbre) || TIMBRES[0];
+      const subject = `【着信音】ピコピコ作曲スタジオ「${baseName}」`;
+      const body = [
+        `ピコピコ作曲スタジオで作った音楽（${durationSec.toFixed(1)}秒 / BPM ${state.bpm} / ${tObj.name}）です！`,
+        '',
+        `※ダウンロードされた「${filename}」をこのメールに添付して、自分のスマホ宛に送信してください。`,
+        '',
+        '【スマホ着信音の設定メモ】',
+        '・Android：添付のWAVを保存 → 設定 → 音とバイブレーション → 着信音 → 追加',
+        '・iPhone：添付のWAVを保存 → GarageBandで開く → 共有 → 着信音',
+        '',
+        `曲コード（ブラウザで再編集用）：${code}`,
+      ].join('\n');
+
+      const mailtoUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      window.location.href = mailtoUrl;
+
+      state.shareBonus = Math.min(200, state.shareBonus + 80);
+      updateCreationScore(true);
+
+      exportStatusEl.textContent = `✉️ 「${filename}」をダウンロードしてメール作成画面を開きました！ダウンロードフォルダの「${filename}」を添付してスマホ宛に送信してください。`;
+      showToast('✉️ WAVを保存してメールを開きました！');
+    } catch (err) {
+      exportStatusEl.textContent = `❌ 準備に失敗しました：${err && err.message ? err.message : 'エラーが発生しました'}`;
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  async function handleShareWav() {
+    if (isExporting) return;
+    setExportBusy(true);
+    exportStatusEl.textContent = '🎵 共有用のWAVファイルを作成中...';
+    exportStatusEl.classList.add('show');
+    try {
+      const baseName = sanitizeFilename(exportNameEl.value);
+      const filename = `${baseName}.wav`;
+      const { blob, durationSec } = await renderSongToWavBlob(state, exportLoops);
+      const file = new File([blob], filename, { type: 'audio/wav' });
+
+      await navigator.share({
+        title: `ピコピコ着信音：${baseName}`,
+        text: `ピコピコ作曲スタジオで作った着信音（${durationSec.toFixed(1)}秒）`,
+        files: [file],
+      });
+
+      state.shareBonus = Math.min(200, state.shareBonus + 80);
+      updateCreationScore(true);
+      exportStatusEl.textContent = `✅ 「${filename}」を共有しました！`;
+      showToast('📤 WAVファイルを共有しました！');
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        exportStatusEl.textContent = '共有をキャンセルしました。';
+      } else {
+        exportStatusEl.textContent = '❌ 共有できませんでした。「WAVをダウンロード」をお試しください。';
+      }
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  // ============================================================
   // モーダル操作（曲コード読み込み）
   // ============================================================
   function openLoadModal() {
@@ -2008,6 +2440,27 @@ export function mount(container, ctx = {}) {
     }
   });
 
+  // スマホ着信音・WAV書き出しモーダル
+  root.querySelectorAll('[data-action="open-export"]').forEach((btn) => {
+    btn.addEventListener('click', openExportModal);
+  });
+  root.querySelector('[data-action="close-export"]').addEventListener('click', closeExportModal);
+  exportModalEl.addEventListener('click', (e) => {
+    if (e.target === exportModalEl) closeExportModal();
+  });
+  root.querySelectorAll('[data-export-loops]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      exportLoops = Number(btn.dataset.exportLoops) || 4;
+      root.querySelectorAll('[data-export-loops]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      updateExportDurationLabel();
+    });
+  });
+  downloadWavBtn.addEventListener('click', handleDownloadWav);
+  emailWavBtn.addEventListener('click', handleEmailWav);
+  shareWavBtn.addEventListener('click', handleShareWav);
+
   // 読み込みモーダル
   root.querySelector('[data-action="open-load"]').addEventListener('click', openLoadModal);
   root.querySelector('[data-action="close-load"]').addEventListener('click', closeLoadModal);
@@ -2018,6 +2471,10 @@ export function mount(container, ctx = {}) {
 
   // Space キーで再生/停止（入力欄・モーダル中は無効）
   function handleKeyDown(e) {
+    if (exportModalEl.classList.contains('open')) {
+      if (e.key === 'Escape') closeExportModal();
+      return;
+    }
     if (loadModalEl.classList.contains('open')) {
       if (e.key === 'Escape') closeLoadModal();
       return;
