@@ -32,7 +32,6 @@ import * as spaceInvaderZ from './space-invader-z/index.js';
 import * as slimeMerge from './slime-merge/index.js';
 import * as leverLab from './lever-lab/index.js';
 import * as typingGrandprix from './typing-grandprix/index.js';
-import * as oldSchoolEscape from './old-school-escape/index.js';
 import * as chiptuneStudio from './chiptune-studio/index.js';
 import * as flappySky from './flappy-sky/index.js';
 import * as blockDrop from './block-drop/index.js';
@@ -67,7 +66,6 @@ export const games = [
   vocabJhs3,
   leverLab,
   typingGrandprix,
-  oldSchoolEscape,
   chiptuneStudio,
   flappySky,
   blockDrop,
