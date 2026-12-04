@@ -25,16 +25,19 @@ export const meta = {
 const GAME_ID = 'breakout-burst';
 const LOGICAL_W = 540;
 const LOGICAL_H = 720;
-const MAX_BALLS = 60;
+const MAX_BALLS = 20;
 const MAX_LIVES = 3;
-const PADDLE_BASE_W = 104;
-const PADDLE_WIDE_W = 162;
+const PADDLE_BASE_W = 92;
+const PADDLE_WIDE_W = 132;
+const PADDLE_MINI_W = 62;
 const PADDLE_H = 16;
 const PADDLE_Y = LOGICAL_H - 54;
 const BALL_R = 7.5;
-const BASE_BALL_SPEED = 435;
-const MAX_BALL_SPEED = 620;
-const COMBO_WINDOW = 1.8;
+const BASE_BALL_SPEED = 450;
+const MAX_BALL_SPEED = 660;
+const COMBO_WINDOW = 1.6;
+const MAX_ACTIVE_CAPSULES = 2;
+const CAPSULE_COOLDOWN = 1.8;
 
 const BLOCK_PALETTE = [
   { fill: '#fb7185', shade: '#e11d48', light: '#ffe4e6' }, // ストロベリー
@@ -47,8 +50,8 @@ const BLOCK_PALETTE = [
 
 const CAPSULE_TYPES = {
   multi: {
-    label: '×3 MULTI',
-    short: '×3',
+    label: '+2 BALL',
+    short: '+2',
     bg: '#f97316',
     border: '#fff7ed',
     glow: 'rgba(249, 115, 22, 0.35)',
@@ -67,6 +70,13 @@ const CAPSULE_TYPES = {
     border: '#fef2f2',
     glow: 'rgba(239, 68, 68, 0.35)',
   },
+  mini: {
+    label: 'MINI×2',
+    short: '⚠MINI',
+    bg: '#7c3aed',
+    border: '#f5f3ff',
+    glow: 'rgba(124, 58, 237, 0.35)',
+  },
   life: {
     label: '+1 UP',
     short: '♥UP',
@@ -83,9 +93,9 @@ const STAGE_PATTERNS = [
     rows: [
       '1111L1111',
       '222222222',
-      '33B3L3B33',
-      '444444444',
-      '55L555L55',
+      '33B333B33',
+      '44H444H44',
+      '5555L5555',
       '666666666',
     ],
   },
@@ -93,12 +103,12 @@ const STAGE_PATTERNS = [
     name: 'スマイルポップ',
     rows: [
       '..33333..',
-      '.3333333.',
-      '33L333L33',
-      '333333333',
+      '.33H3H33.',
+      '33L333333',
+      '3333H3333',
       '3233B3323',
       '.3222223.',
-      '..33L33..',
+      '..33H33..',
     ],
   },
   {
@@ -108,19 +118,19 @@ const STAGE_PATTERNS = [
       '...2L2...',
       '..33H33..',
       '.44HBH44.',
-      '..55L55..',
+      '..55H55..',
       '...666...',
-      '....L....',
+      '....H....',
     ],
   },
   {
     name: 'ツインタワー',
     rows: [
       '111...111',
-      '2L2...2L2',
+      '2H2...2L2',
       '3H3.B.3H3',
       '444...444',
-      '5B5.L.5B5',
+      '5B5.H.5B5',
       '666...666',
       'HHH...HHH',
     ],
@@ -129,24 +139,24 @@ const STAGE_PATTERNS = [
     name: 'ハート＆スター',
     rows: [
       '.11...11.',
-      '11L1.1L11',
+      '11H1.1L11',
       '1222B2221',
-      '123333321',
-      '.124L421.',
+      '123H3H321',
+      '.1244421.',
       '..12521..',
-      '...1H1...',
+      '...1G1...',
     ],
   },
   {
     name: 'フルーツフェス',
     rows: [
-      'G.L.G.L.G',
+      'G.H.G.L.G',
       '.1234561.',
       '2.B.H.B.2',
-      '.345L543.',
+      '.345H543.',
       '4.H.B.H.4',
       '.5612345.',
-      'L.6.H.6.L',
+      'H.6.G.6.H',
     ],
   },
 ];
@@ -608,9 +618,11 @@ export function mount(container, ctx = {}) {
   let stageBannerText = '';
   let stageBannerTimer = 0;
 
-  // パワーアップ残り時間
+  // パワーアップ残り時間＆カプセルドロップクールダウン
   let wideTimer = 0;
   let fireTimer = 0;
+  let miniTimer = 0;
+  let capsuleCooldown = 0;
 
   // パドル
   const paddle = {
@@ -824,24 +836,38 @@ export function mount(container, ctx = {}) {
   }
 
   function spawnCapsule(x, y, forceLucky = false) {
+    // 画面上の同時落下カプセル数とクールダウンを制限し、希少価値と駆け引きを維持
+    const capLimit = forceLucky ? MAX_ACTIVE_CAPSULES + 1 : MAX_ACTIVE_CAPSULES;
+    if (capsules.length >= capLimit) return;
+    if (!forceLucky && capsuleCooldown > 0) return;
+
     let type = 'multi';
     const r = Math.random();
+    const allowMini = !forceLucky && stageNum >= 2;
+    const manyBalls = balls.length >= 10;
+
     if (forceLucky) {
-      if (r < 0.62) type = 'multi';
-      else if (r < 0.82) type = 'fire';
-      else type = 'wide';
+      if (!manyBalls && r < 0.48) type = 'multi';
+      else if (r < 0.76) type = 'wide';
+      else type = 'fire';
     } else {
-      if (lives < MAX_LIVES && r < 0.06) type = 'life';
-      else if (r < 0.52) type = 'multi';
-      else if (r < 0.77) type = 'wide';
+      if (lives < MAX_LIVES && r < 0.04) type = 'life';
+      else if (allowMini && r < 0.18) type = 'mini';
+      else if (!manyBalls && r < 0.50) type = 'multi';
+      else if (r < 0.78) type = 'wide';
       else type = 'fire';
     }
+
+    if (!forceLucky) {
+      capsuleCooldown = CAPSULE_COOLDOWN;
+    }
+
     capsules.push({
       x,
       y,
       w: 58,
       h: 22,
-      vy: 155,
+      vy: 185,
       type,
       wobble: rand(0, Math.PI * 2),
     });
@@ -850,23 +876,25 @@ export function mount(container, ctx = {}) {
   function multiplyBalls() {
     if (balls.length >= MAX_BALLS) {
       score += 500;
-      spawnFloatText(paddle.x, PADDLE_Y - 38, 'MAX 60! +500', '#f97316', 20);
+      spawnFloatText(paddle.x, PADDLE_Y - 38, `MAX ${MAX_BALLS}! +500`, '#f97316', 20);
       addShake(5, 0.16);
       return;
     }
 
+    // 指数暴走を防ぎ、1回の取得で最大+2〜+3球の気持ちいい増加に抑える
+    const addBudget = balls.length <= 2 ? 2 : 3;
     const current = balls.slice();
     const added = [];
-    for (let i = 0; i < current.length; i++) {
+    for (let i = 0; i < current.length && added.length < addBudget; i++) {
       const b = current[i];
       if (b.stuck) {
         b.stuck = false;
       }
       const speed = Math.hypot(b.vx, b.vy) || getStageSpeed();
       const baseAngle = Math.atan2(b.vy, b.vx);
-      const offsets = [-0.36, 0.36];
+      const offsets = balls.length === 1 ? [-0.34, 0.34] : [i % 2 === 0 ? -0.32 : 0.32];
       for (const off of offsets) {
-        if (balls.length + added.length >= MAX_BALLS) break;
+        if (balls.length + added.length >= MAX_BALLS || added.length >= addBudget) break;
         const ang = baseAngle + off + rand(-0.08, 0.08);
         let vx = Math.cos(ang) * speed;
         let vy = Math.sin(ang) * speed;
@@ -885,32 +913,42 @@ export function mount(container, ctx = {}) {
           trail: [],
         });
       }
-      if (balls.length + added.length >= MAX_BALLS) break;
     }
     balls.push(...added);
     maxBallsReached = Math.max(maxBallsReached, balls.length);
     popBallsPill();
-    spawnFloatText(paddle.x, PADDLE_Y - 36, `×3 MULTI!! (${balls.length}個)`, '#ea580c', 19);
-    spawnShockwave(paddle.x, PADDLE_Y - 12, '#f97316', 96);
-    addShake(4.5, 0.14);
+    spawnFloatText(paddle.x, PADDLE_Y - 36, `+${added.length} BALL! (${balls.length}個)`, '#ea580c', 18);
+    spawnShockwave(paddle.x, PADDLE_Y - 12, '#f97316', 84);
+    addShake(4, 0.13);
   }
 
   function applyCapsule(cap) {
-    sound.play('powerup');
     const info = CAPSULE_TYPES[cap.type];
     spawnParticles(cap.x, cap.y, info.bg, 14, 240);
 
     if (cap.type === 'multi') {
+      sound.play('powerup');
       multiplyBalls();
     } else if (cap.type === 'wide') {
-      wideTimer = Math.min(18, wideTimer + 11);
+      sound.play('powerup');
+      miniTimer = 0;
+      wideTimer = Math.min(10, wideTimer + 6.5);
       paddle.targetW = PADDLE_WIDE_W;
       spawnFloatText(paddle.x, PADDLE_Y - 34, 'WIDE PADDLE!', '#059669', 18);
     } else if (cap.type === 'fire') {
-      fireTimer = Math.min(14, fireTimer + 8);
+      sound.play('powerup');
+      fireTimer = Math.min(7, fireTimer + 4.5);
       spawnFloatText(paddle.x, PADDLE_Y - 34, 'FIRE BALL!!', '#dc2626', 19);
-      spawnShockwave(paddle.x, PADDLE_Y - 10, '#ef4444', 86);
+      spawnShockwave(paddle.x, PADDLE_Y - 10, '#ef4444', 80);
+    } else if (cap.type === 'mini') {
+      sound.play('wrong');
+      wideTimer = 0;
+      miniTimer = Math.min(9, miniTimer + 6.0);
+      paddle.targetW = PADDLE_MINI_W;
+      spawnFloatText(paddle.x, PADDLE_Y - 34, 'MINI PADDLE! SCORE ×2', '#7c3aed', 17);
+      addShake(4, 0.14);
     } else if (cap.type === 'life') {
+      sound.play('powerup');
       if (lives < MAX_LIVES) {
         lives += 1;
         spawnFloatText(paddle.x, PADDLE_Y - 34, '+1 LIFE ♥', '#ec4899', 18);
@@ -933,8 +971,9 @@ export function mount(container, ctx = {}) {
     if (combo > maxCombo) maxCombo = combo;
 
     const mult = Math.min(5, 1 + Math.floor(combo / 6) * 0.5);
+    const riskMult = miniTimer > 0 ? 2 : 1;
     const basePts = block.kind === 'hard' ? 180 : block.kind === 'lucky' ? 200 : block.kind === 'bomb' ? 160 : 100;
-    const gained = Math.round(basePts * mult);
+    const gained = Math.round(basePts * mult * riskMult);
     score += gained;
     if (score > bestScore) bestScore = score;
 
@@ -948,12 +987,12 @@ export function mount(container, ctx = {}) {
       spawnFloatText(cx, cy - 4, `+${gained}`, block.palette.shade, 14);
     }
 
-    // カプセルドロップ判定（脳汁の要！高確率で落下）
+    // カプセルドロップ判定（希少価値と狙う楽しさを両立）
     if (block.kind === 'lucky') {
       spawnCapsule(cx, cy, true);
     } else if (block.kind === 'hard') {
-      if (Math.random() < 0.45) spawnCapsule(cx, cy, false);
-    } else if (Math.random() < 0.28) {
+      if (Math.random() < (fromBomb ? 0.08 : 0.16)) spawnCapsule(cx, cy, false);
+    } else if (Math.random() < (fromBomb ? 0.03 : 0.06)) {
       spawnCapsule(cx, cy, false);
     }
 
@@ -1019,6 +1058,8 @@ export function mount(container, ctx = {}) {
     totalBlocksBroken = 0;
     wideTimer = 0;
     fireTimer = 0;
+    miniTimer = 0;
+    capsuleCooldown = 0;
     paddle.x = LOGICAL_W * 0.5;
     paddle.w = PADDLE_BASE_W;
     paddle.targetW = PADDLE_BASE_W;
@@ -1055,8 +1096,11 @@ export function mount(container, ctx = {}) {
 
   function advanceNextStage() {
     stageNum += 1;
-    wideTimer = Math.max(wideTimer, 0);
-    fireTimer = Math.max(fireTimer, 0);
+    wideTimer = 0;
+    fireTimer = 0;
+    miniTimer = 0;
+    capsuleCooldown = 0;
+    paddle.targetW = PADDLE_BASE_W;
     buildStage(stageNum);
     balls = [createBallOnPaddle()];
     state = 'ready';
@@ -1092,12 +1136,12 @@ export function mount(container, ctx = {}) {
     const isTouch = inputMode === 'touch';
     $card.innerHTML = `
       <div class="bb-badge-row">
-        <span class="bb-chip multi">×3 ボール大増殖</span>
+        <span class="bb-chip multi">+2 ボール増殖</span>
         <span class="bb-chip wide">WIDE パドル拡大</span>
         <span class="bb-chip fire">FIRE 貫通炎</span>
       </div>
       <h1 class="bb-title">💥 ブレイク・バウンド∞</h1>
-      <p class="bb-sub">カプセルを取ってボールが最大60個に大増殖！<br>カラフルなブロックを一瞬で溶かす爽快アクション！</p>
+      <p class="bb-sub">カプセルを狙ってボールを最大20個まで増殖＆維持！<br>危険な「⚠MINI」は避けるか、あえて取ってスコア2倍を狙え！</p>
       <div class="bb-help-box">
         <div>📱 <b>スマホ / タブレット</b>：画面のどこでも左右スライドで移動・タップで発射</div>
         <div>💻 <b>PC</b>：マウス移動 または <b>←→ / A・D</b> で移動・<b>Space / クリック</b>で発射</div>
@@ -1382,10 +1426,20 @@ export function mount(container, ctx = {}) {
       clampPaddle();
     }
 
-    // パワーアップタイマー
+    // パワーアップタイマー＆カプセルクールダウン
+    if (capsuleCooldown > 0) {
+      capsuleCooldown = Math.max(0, capsuleCooldown - dt);
+    }
     if (wideTimer > 0) {
       wideTimer = Math.max(0, wideTimer - dt);
-      paddle.targetW = wideTimer > 0 ? PADDLE_WIDE_W : PADDLE_BASE_W;
+    }
+    if (miniTimer > 0) {
+      miniTimer = Math.max(0, miniTimer - dt);
+    }
+    if (wideTimer > 0) {
+      paddle.targetW = PADDLE_WIDE_W;
+    } else if (miniTimer > 0) {
+      paddle.targetW = PADDLE_MINI_W;
     } else {
       paddle.targetW = PADDLE_BASE_W;
     }
@@ -1553,6 +1607,8 @@ export function mount(container, ctx = {}) {
       comboTimer = 0;
       wideTimer = 0;
       fireTimer = 0;
+      miniTimer = 0;
+      capsuleCooldown = 0;
       paddle.targetW = PADDLE_BASE_W;
       addShake(9, 0.28);
       sound.play('drop');
@@ -1749,6 +1805,10 @@ export function mount(container, ctx = {}) {
       pGrad.addColorStop(0, '#10b981');
       pGrad.addColorStop(0.5, '#34d399');
       pGrad.addColorStop(1, '#10b981');
+    } else if (miniTimer > 0) {
+      pGrad.addColorStop(0, '#6d28d9');
+      pGrad.addColorStop(0.5, '#a855f7');
+      pGrad.addColorStop(1, '#6d28d9');
     } else if (fireTimer > 0) {
       pGrad.addColorStop(0, '#f97316');
       pGrad.addColorStop(0.5, '#ef4444');
@@ -1778,11 +1838,15 @@ export function mount(container, ctx = {}) {
     // パワーアップ残り時間バー（パドル下部に爽やか表示）
     let barOffsetY = PADDLE_Y + 20;
     if (wideTimer > 0) {
-      drawPowerBar(LOGICAL_W * 0.5 - 64, barOffsetY, 128, 6, clamp(wideTimer / 11, 0, 1), '#10b981', 'WIDE');
+      drawPowerBar(LOGICAL_W * 0.5 - 64, barOffsetY, 128, 6, clamp(wideTimer / 10, 0, 1), '#10b981', 'WIDE');
+      barOffsetY += 12;
+    }
+    if (miniTimer > 0) {
+      drawPowerBar(LOGICAL_W * 0.5 - 64, barOffsetY, 128, 6, clamp(miniTimer / 9, 0, 1), '#7c3aed', '×2');
       barOffsetY += 12;
     }
     if (fireTimer > 0) {
-      drawPowerBar(LOGICAL_W * 0.5 - 64, barOffsetY, 128, 6, clamp(fireTimer / 8, 0, 1), '#ef4444', 'FIRE');
+      drawPowerBar(LOGICAL_W * 0.5 - 64, barOffsetY, 128, 6, clamp(fireTimer / 7, 0, 1), '#ef4444', 'FIRE');
     }
 
     // ボール描画
