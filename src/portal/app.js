@@ -10,6 +10,13 @@ import { openFeedbackModal } from './feedback.js';
 
 const LIKES_STORAGE_KEY = 'hackergames:likes';
 
+const FEATURED_GAME_PICKS = [
+  { id: 'connect4-ai', badge: '🔥 思考バトル', pitch: '5つのAIとガチ対戦！頭脳フル回転の定番ボードゲーム' },
+  { id: 'lever-lab', badge: '🔬 中学理科', pitch: 'てこ・輪軸・滑車を画面で体感実験！学校の理科がわかる' },
+  { id: 'morse-learn', badge: '📡 体験ラボ', pitch: 'トン・ツーを鳴らして覚える！ワクワク通信トレーニング' },
+  { id: 'vocab-jhs1', badge: '📘 英語の基礎', pitch: 'ネイティブ音声つき！中1の基礎英単語をゲーム感覚で暗記' },
+];
+
 const CATEGORY_TABS = [
   { id: 'all', label: '✨ すべて' },
   { id: 'liked', label: '❤️ お気に入り' },
@@ -502,6 +509,56 @@ function renderGameCards() {
   });
 }
 
+function renderFeaturedCards() {
+  if (!els.featuredGrid) return;
+
+  const cardsHtml = FEATURED_GAME_PICKS.map((pick) => {
+    const game = getGameById(pick.id);
+    if (!game || !game.meta) return '';
+    const m = game.meta;
+    const accent = m.accent || '#0ea5e9';
+    const best = score.getBest(m.id);
+    return `
+      <article
+        class="featured-card"
+        role="button"
+        tabindex="0"
+        data-featured-id="${escapeHtml(m.id)}"
+        style="--card-accent: ${escapeHtml(accent)}"
+      >
+        <div class="featured-card-top">
+          <span class="featured-badge">${escapeHtml(pick.badge)}</span>
+          <span class="featured-emoji" aria-hidden="true">${escapeHtml(m.emoji || '🎮')}</span>
+        </div>
+        <h3 class="featured-title">${escapeHtml(m.title)}</h3>
+        <p class="featured-pitch">${escapeHtml(pick.pitch)}</p>
+        <div class="featured-card-foot">
+          <span class="featured-meta">${best > 0 ? `🏆 ${best.toLocaleString()}` : escapeHtml(formatGradeText(m.grade))}</span>
+          <span class="featured-play-cta">▶ いますぐ遊ぶ</span>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  els.featuredGrid.innerHTML = cardsHtml;
+
+  els.featuredGrid.querySelectorAll('.featured-card[data-featured-id]').forEach((card) => {
+    const launch = () => {
+      const id = card.dataset.featuredId;
+      if (!id) return;
+      sound.play('click');
+      openGame(id, { updateHash: true });
+    };
+    card.addEventListener('click', launch);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        launch();
+      }
+    });
+  });
+}
+
 function renderUpcomingCards() {
   if (!els.upcomingGrid) return;
 
@@ -614,6 +671,7 @@ function exitToPortal({ updateHash = true } = {}) {
 
   updateSeasonDisplay();
   updateCategoryTabsUI();
+  renderFeaturedCards();
   renderGameCards();
 }
 
@@ -766,12 +824,23 @@ function buildShell() {
       </header>
 
       <main class="portal-main">
+        <section class="featured-section" aria-label="人気のおすすめゲーム4選">
+          <div class="featured-head">
+            <div class="featured-head-copy">
+              <span class="featured-free-pill">✨ 登録不要・完全無料・0秒プレイ</span>
+              <h1 class="featured-heading">🌟 まずはコレ！人気のおすすめ4選</h1>
+            </div>
+            <p class="featured-subcopy">中学生がワクワクして、勉強にも役立つ厳選タイトル。押した瞬間にすぐ遊べます！</p>
+          </div>
+          <div id="featuredGrid" class="featured-grid"></div>
+        </section>
+
         <section class="hero-banner" aria-label="ポータル紹介">
           <div class="hero-copy">
-            <div class="hero-kicker">✨ インストール不要 ・ 0秒プレイ！</div>
-            <h1 class="hero-title">ポチッと押して、0秒でプレイ開始！</h1>
+            <div class="hero-kicker">🎮 スマホ・タブレット・PC ぜんぶ対応</div>
+            <h2 class="hero-title">全タイトルから探す・診断でみつける</h2>
             <p class="hero-desc">
-              スマホ・タブレット・PCぜんぶ対応。今月のハイスコアを更新してDiscordでシェアしよう！
+              今月のハイスコアを更新してDiscordでシェアしよう！
               <br />
               <strong id="heroStats" class="hero-stats"></strong>
             </p>
@@ -907,6 +976,7 @@ function buildShell() {
   els.sortSelect = document.getElementById('sortSelect');
   els.categoryTabs = document.getElementById('categoryTabs');
   els.gamesCount = document.getElementById('gamesCount');
+  els.featuredGrid = document.getElementById('featuredGrid');
   els.gamesGrid = document.getElementById('gamesGrid');
   els.upcomingGrid = document.getElementById('upcomingGrid');
 
@@ -1036,6 +1106,7 @@ function init() {
   updateInputModeUI();
   updateMuteUI();
   updateCategoryTabsUI();
+  renderFeaturedCards();
   renderGameCards();
   renderUpcomingCards();
 
