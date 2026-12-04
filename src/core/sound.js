@@ -754,6 +754,9 @@ const EXCLUDED_NOVELTY_VOICES = [
 
 let cachedVoices = [];
 let voicesHooked = false;
+let pendingSpeakTimer = null;
+let pendingSpeakListener = null;
+let speakSeq = 0;
 
 function refreshVoices() {
   if (typeof window === 'undefined' || !window.speechSynthesis) return [];
@@ -767,13 +770,34 @@ function refreshVoices() {
     voicesHooked = true;
     window.speechSynthesis.addEventListener('voiceschanged', () => {
       try {
-        cachedVoices = window.speechSynthesis.getVoices() || [];
+        const list = window.speechSynthesis.getVoices();
+        if (list && list.length > 0) cachedVoices = list;
       } catch {
         // ignore
       }
     });
   }
   return cachedVoices;
+}
+
+// ページ読み込み直後に音声リストを事前ロードしておく（初回再生で低品質デフォルト声になるのを防止）
+if (typeof window !== 'undefined' && window.speechSynthesis) {
+  refreshVoices();
+}
+
+function clearPendingSpeak() {
+  if (pendingSpeakTimer !== null) {
+    clearTimeout(pendingSpeakTimer);
+    pendingSpeakTimer = null;
+  }
+  if (pendingSpeakListener && typeof window !== 'undefined' && window.speechSynthesis && typeof window.speechSynthesis.removeEventListener === 'function') {
+    try {
+      window.speechSynthesis.removeEventListener('voiceschanged', pendingSpeakListener);
+    } catch {
+      // ignore
+    }
+    pendingSpeakListener = null;
+  }
 }
 
 function pickBestVoice(lang = 'en-US') {
@@ -805,19 +829,11 @@ function pickBestVoice(lang = 'en-US') {
   return candidates[0] || null;
 }
 
-/**
- * Web Speech API による発音読み上げ（高品質ネイティブ音声を自動選択）
- * @param {string} text
- * @param {string} [lang='en-US']
- * @param {number} [rate=0.95]
- */
-export function speak(text, lang = 'en-US', rate = 0.95) {
+function performSpeak(text, lang, rate) {
   if (muted) return;
-  if (!text || typeof text !== 'string') return;
   if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
     return;
   }
-
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
@@ -835,6 +851,45 @@ export function speak(text, lang = 'en-US', rate = 0.95) {
   } catch {
     // 非対応環境やブラウザ制限時は静かに無視
   }
+}
+
+/**
+ * Web Speech API による発音読み上げ（高品質ネイティブ音声を自動選択）
+ * 初回ロード直後で音声一覧がまだ空の場合は voiceschanged を最大350ms待ってから発声する
+ * @param {string} text
+ * @param {string} [lang='en-US']
+ * @param {number} [rate=0.95]
+ */
+export function speak(text, lang = 'en-US', rate = 0.95) {
+  if (muted) return;
+  if (!text || typeof text !== 'string') return;
+  if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+    return;
+  }
+
+  const seq = ++speakSeq;
+  clearPendingSpeak();
+
+  const voices = refreshVoices();
+  if (voices.length > 0) {
+    performSpeak(text, lang, rate);
+    return;
+  }
+
+  // 音声一覧がまだ非同期ロード中なら、揃った瞬間に高品質ボイスで発声（最大350ms待機）
+  const flush = () => {
+    if (seq !== speakSeq) return;
+    clearPendingSpeak();
+    performSpeak(text, lang, rate);
+  };
+
+  if (typeof window.speechSynthesis.addEventListener === 'function') {
+    pendingSpeakListener = () => {
+      if (refreshVoices().length > 0) flush();
+    };
+    window.speechSynthesis.addEventListener('voiceschanged', pendingSpeakListener);
+  }
+  pendingSpeakTimer = setTimeout(flush, 350);
 }
 
 /**
@@ -862,11 +917,15 @@ export function toggleMute() {
     }
   }
 
-  if (muted && typeof window !== 'undefined' && window.speechSynthesis) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {
-      // ignore
+  if (muted) {
+    speakSeq++;
+    clearPendingSpeak();
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
     }
   }
 
