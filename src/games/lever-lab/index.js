@@ -279,8 +279,8 @@ const PULLEY_STAGES = [
     pulleyType: 'fixed',
     badge: '滑車 1',
     title: '定滑車のしくみ',
-    mission: '定滑車は「力の向きを変える」だけ！40gとつり合う重さは？',
-    tip: '定滑車では必要な力は変わらないよ。左と同じ重さを右のフックに掛けよう！',
+    mission: '定滑車は「力の向きを変える」だけ！40gを安全に持ち上げる力は？',
+    tip: '定滑車では必要な力は変わらないよ。40gの荷物ならちょうど同じ力を設定して引っ張ろう！',
     loadWeight: 40,
     pulleyWeight: 0,
     requiredWeight: 40,
@@ -292,7 +292,7 @@ const PULLEY_STAGES = [
     pulleyType: 'movable',
     badge: '滑車 2',
     title: '動滑車で力は半分！',
-    mission: '動滑車は2本のひもで支えるよ。60gの荷物をつり合わせるには？',
+    mission: '動滑車は2本のひもで支えるよ。60gの荷物を安全に持ち上げる力は？',
     tip: '動滑車（重さ無視）は2本のひもで半分ずつ支えるので、必要な力は 60g ÷ 2！',
     loadWeight: 60,
     pulleyWeight: 0,
@@ -304,9 +304,9 @@ const PULLEY_STAGES = [
     type: 'pulley',
     pulleyType: 'movable',
     badge: '滑車 3',
-    title: 'おもりを重ねて100gを持ち上げる',
-    mission: '100gの荷物を動滑車で支えているよ。複数のおもりを重ねてつり合わせよう',
-    tip: '100g ÷ 2 = 50g！右のフックにはおもりを最大3個まで重ねて掛けられるよ。',
+    title: '重い100gを動滑車で持ち上げる',
+    mission: '100gの荷物を動滑車で支えているよ。ちょうどいい力を計算して引っ張ろう',
+    tip: '動滑車は2本のひもで支えるから、100g ÷ 2 の力で安全に持ち上がるよ！',
     loadWeight: 100,
     pulleyWeight: 0,
     requiredWeight: 50,
@@ -1100,6 +1100,71 @@ function injectStyles() {
     .lvlb-course-all .lvlb-course-cta {
       color: #0284c7;
     }
+    .lvlb-pulley-panel {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 4px 0;
+    }
+    .lvlb-force-step {
+      appearance: none;
+      border: 2px solid #cbd5e1;
+      background: #f8fafc;
+      color: #1e293b;
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      font-family: inherit;
+      transition: transform 0.1s, background 0.12s, border-color 0.12s;
+    }
+    .lvlb-force-step:hover:not(:disabled) {
+      background: #e0f2fe;
+      border-color: #38bdf8;
+    }
+    .lvlb-force-step:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+    .lvlb-force-readout {
+      min-width: 112px;
+      text-align: center;
+      background: #fffbeb;
+      border: 2.5px solid #f59e0b;
+      border-radius: 14px;
+      padding: 6px 14px;
+      font-size: 20px;
+      font-weight: 900;
+      color: #92400e;
+      font-variant-numeric: tabular-nums;
+    }
+    .lvlb-btn-pull {
+      appearance: none;
+      border: none;
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 10px 20px;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #1d4ed8, 0 6px 14px rgba(37, 99, 235, 0.28);
+      font-family: inherit;
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+    .lvlb-btn-pull:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .lvlb-btn-pull:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #1d4ed8;
+    }
+    .lvlb-btn-pull:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -1154,7 +1219,7 @@ export function mount(container, ctx) {
   let actionHistory = [];
 
   // 物理シミュレーション状態
-  let beamAngle = 0;       // てこ傾き / 輪軸回転 / 滑車オフセット兼用（正＝右が重い、負＝左が重い）
+  let beamAngle = 0;       // てこ傾き / 輪軸回転（正＝右が重い、負＝左が重い）
   let beamAngularVel = 0;
   let pulseTime = 0;
   let lastFrameTs = 0;
@@ -1162,6 +1227,14 @@ export function mount(container, ctx) {
   let energyBeams = [];
   let hookHitBoxes = []; // [{ slot, x, y, rx, ry }] 毎フレーム更新
   let hoveredSlot = null;
+
+  // 滑車コース専用の「引く力 → 持ち上げ実験」状態
+  let pulleyForce = 0;          // 設定中の引く力 (g)
+  let pulleyAnimState = 'idle'; // 'idle' | 'short' | 'over' | 'success'
+  let pulleyAnimTime = 0;
+  let pulleyLift = 0;           // 0=床の上, 1=目標高さ, 1.55=天井激突
+  let pulleyAttempts = 0;
+  let pulleyFeedback = '';
 
   // DOM生成
   container.innerHTML = '';
@@ -1255,7 +1328,7 @@ export function mount(container, ctx) {
     }
     if (stage.type === 'pulley') {
       const left = stage.requiredWeight;
-      const right = placedRight.reduce((acc, p) => acc + p.weight, 0);
+      const right = pulleyForce;
       return { left, right, diff: right - left };
     }
     let left = 0;
@@ -1296,14 +1369,11 @@ export function mount(container, ctx) {
       } else if (stage.pulleyType === 'double_movable') {
         leftEq = `${stage.loadWeight}g ÷ 2 ÷ 2 = ${stage.requiredWeight}g`;
       }
-      const rightSum = placedRight.reduce((a, p) => a + p.weight, 0);
-      const rightEq = placedRight.length
-        ? `${placedRight.map((p) => `${p.weight}g`).join(' + ')} = ${rightSum}g`
-        : '0g';
+      const rightEq = `${pulleyForce}g`;
       return {
-        leftLabel: '必要',
+        leftLabel: 'ちょうどいい力',
         leftEq,
-        rightLabel: '右',
+        rightLabel: '設定中の力',
         rightEq,
         unit: 'g',
       };
@@ -1454,6 +1524,14 @@ export function mount(container, ctx) {
     particles = [];
     energyBeams = [];
 
+    // 滑車ステージ専用の状態リセット（荷物は床の上からスタート）
+    pulleyForce = 0;
+    pulleyAnimState = 'idle';
+    pulleyAnimTime = 0;
+    pulleyLift = 0;
+    pulleyAttempts = 0;
+    pulleyFeedback = '';
+
     renderPlayScreen();
   }
 
@@ -1464,6 +1542,7 @@ export function mount(container, ctx) {
     renderHeader();
 
     const st = currentStage();
+    const isPulley = st.type === 'pulley';
     main.innerHTML = `
       <div class="lvlb-stage-bar">
         <div class="lvlb-stage-info">
@@ -1475,7 +1554,7 @@ export function mount(container, ctx) {
         </div>
         <div class="lvlb-stage-actions">
           <button type="button" class="lvlb-btn-mini lvlb-hint-btn" data-action="hint">💡 計算ヒント</button>
-          <button type="button" class="lvlb-btn-mini" data-action="undo">↩ 1つ戻す</button>
+          ${isPulley ? '' : '<button type="button" class="lvlb-btn-mini" data-action="undo">↩ 1つ戻す</button>'}
           <button type="button" class="lvlb-btn-mini" data-action="reset">🔄 やり直し</button>
           <button type="button" class="lvlb-btn-mini" data-action="finish">🏁 結果へ</button>
         </div>
@@ -1489,7 +1568,7 @@ export function mount(container, ctx) {
 
       <div class="lvlb-tray">
         <div class="lvlb-tray-head">
-          <div class="lvlb-tray-label">🏋️ 手持ちのおもり（タップで選択 → 右のフックをタップ！）</div>
+          <div class="lvlb-tray-label">${isPulley ? '💪 引く力を決めて引っ張ろう！（弱いと上がらない・強すぎると天井に激突して危険！）' : '🏋️ 手持ちのおもり（タップで選択 → 右のフックをタップ！）'}</div>
           <div class="lvlb-tray-guide" data-el="tray-guide"></div>
         </div>
         <div class="lvlb-weights-row" data-el="weights-row"></div>
@@ -1505,7 +1584,8 @@ export function mount(container, ctx) {
     hintBtnEl = main.querySelector('[data-action="hint"]');
 
     hintBtnEl.addEventListener('click', toggleHint);
-    main.querySelector('[data-action="undo"]').addEventListener('click', undoLastAction);
+    const undoBtn = main.querySelector('[data-action="undo"]');
+    if (undoBtn) undoBtn.addEventListener('click', undoLastAction);
     main.querySelector('[data-action="reset"]').addEventListener('click', resetStageWeights);
     main.querySelector('[data-action="finish"]').addEventListener('click', () => {
       ctx.sound.play('click');
@@ -1548,13 +1628,14 @@ export function mount(container, ctx) {
     const st = currentStage();
     const { diff } = calcMoments(st);
     const f = formatStageFormulas(st);
+    const hasInput = st.type === 'pulley' ? pulleyForce > 0 : placedRight.length > 0;
     let diffText = '';
-    if (diff === 0 && placedRight.length > 0) {
+    if (diff === 0 && hasInput) {
       diffText = '✨ ピタッと一致！';
     } else if (diff < 0) {
-      diffText = `右があと +${Math.abs(diff)}${f.unit} たりないよ`;
+      diffText = `あと +${Math.abs(diff)}${f.unit} たりないよ`;
     } else {
-      diffText = `右が ${diff}${f.unit} おもすぎるよ`;
+      diffText = `${diff}${f.unit} 強すぎるよ`;
     }
 
     hintPanelEl.innerHTML = `
@@ -1563,14 +1644,79 @@ export function mount(container, ctx) {
         <span>⚖️</span>
         <span class="lvlb-hint-badge">${f.rightLabel}：${f.rightEq}</span>
       </div>
-      <span class="lvlb-hint-diff ${diff === 0 && placedRight.length > 0 ? 'lvlb-ok' : ''}">${diffText}</span>
+      <span class="lvlb-hint-diff ${diff === 0 && hasInput ? 'lvlb-ok' : ''}">${diffText}</span>
     `;
+  }
+
+  function adjustPulleyForce(delta) {
+    if (stageClearedLock) return;
+    pulleyForce = Math.max(0, Math.min(150, pulleyForce + delta));
+    if (pulleyAnimState !== 'idle') {
+      pulleyAnimState = 'idle';
+      pulleyAnimTime = 0;
+    }
+    ctx.sound.play('click');
+    updateTrayUI();
+    updateHintUI();
+  }
+
+  function executePulleyPull() {
+    if (stageClearedLock) return;
+    const st = currentStage();
+    if (st.type !== 'pulley') return;
+
+    if (pulleyForce <= 0) {
+      pulleyFeedback = 'まず「+10g / +50g」で引く力を設定してから引っ張ろう！';
+      ctx.sound.play('wrong');
+      updateTrayUI();
+      return;
+    }
+
+    pulleyAttempts += 1;
+    pulleyAnimTime = 0;
+
+    if (pulleyForce < st.requiredWeight) {
+      pulleyAnimState = 'short';
+      pulleyFeedback = `😓 ${pulleyForce}g では力が足りず持ち上がらない！もう少し強く引こう`;
+      ctx.sound.play('wrong');
+    } else if (pulleyForce > st.requiredWeight) {
+      pulleyAnimState = 'over';
+      pulleyFeedback = `⚠️ ${pulleyForce}g は強すぎる！勢いよく天井にぶつかって危険だよ！`;
+      ctx.sound.play('wrong');
+    } else {
+      pulleyAnimState = 'success';
+      pulleyFeedback = `✅ ${pulleyForce}g で安全に持ち上がった！ちょうどいい力だ！`;
+      ctx.sound.play('powerup');
+    }
+    updateTrayUI();
+    updateHintUI();
   }
 
   function updateTrayUI() {
     if (!trayWeightsEl || !trayGuideEl) return;
     const st = currentStage();
     trayWeightsEl.innerHTML = '';
+
+    if (st.type === 'pulley') {
+      const panel = document.createElement('div');
+      panel.className = 'lvlb-pulley-panel';
+      panel.innerHTML = `
+        <button type="button" class="lvlb-force-step" data-delta="-50" ${stageClearedLock || pulleyForce <= 0 ? 'disabled' : ''}>−50g</button>
+        <button type="button" class="lvlb-force-step" data-delta="-10" ${stageClearedLock || pulleyForce <= 0 ? 'disabled' : ''}>−10g</button>
+        <div class="lvlb-force-readout">${pulleyForce} g</div>
+        <button type="button" class="lvlb-force-step" data-delta="10" ${stageClearedLock || pulleyForce >= 150 ? 'disabled' : ''}>+10g</button>
+        <button type="button" class="lvlb-force-step" data-delta="50" ${stageClearedLock || pulleyForce >= 150 ? 'disabled' : ''}>+50g</button>
+        <button type="button" class="lvlb-btn-pull" data-action="pull-now" ${stageClearedLock ? 'disabled' : ''}>💪 この力で引っ張る！</button>
+      `;
+      panel.querySelectorAll('[data-delta]').forEach((b) => {
+        b.addEventListener('click', () => adjustPulleyForce(Number(b.dataset.delta)));
+      });
+      panel.querySelector('[data-action="pull-now"]').addEventListener('click', executePulleyPull);
+      trayWeightsEl.appendChild(panel);
+
+      trayGuideEl.textContent = pulleyFeedback || `試行回数：${pulleyAttempts}回 ／ ←→で±10g・Enterで引っ張る`;
+      return;
+    }
 
     st.hand.forEach((weight, idx) => {
       const used = isHandUsed(idx);
@@ -1608,6 +1754,7 @@ export function mount(container, ctx) {
   function placeOrRemoveAtSlot(slot) {
     if (stageClearedLock) return;
     const st = currentStage();
+    if (st.type === 'pulley') return;
     const rightSlots = getRightSlots(st);
     if (!rightSlots.includes(slot)) return; // 右側の有効フックのみ操作可能
 
@@ -1665,7 +1812,20 @@ export function mount(container, ctx) {
   }
 
   function resetStageWeights() {
-    if (stageClearedLock || placedRight.length === 0) return;
+    if (stageClearedLock) return;
+    const st = currentStage();
+    if (st.type === 'pulley') {
+      pulleyForce = 0;
+      pulleyAnimState = 'idle';
+      pulleyAnimTime = 0;
+      pulleyLift = 0;
+      pulleyFeedback = '';
+      ctx.sound.play('move');
+      updateTrayUI();
+      updateHintUI();
+      return;
+    }
+    if (placedRight.length === 0) return;
     placedRight = [];
     actionHistory = [];
     selectedHandIdx = 0;
@@ -1868,39 +2028,68 @@ export function mount(container, ctx) {
 
     if (screen === 'play') {
       const st = currentStage();
-      const { diff } = calcMoments(st);
-      const isBalanced = diff === 0 && placedRight.length > 0;
-
-      // 単元ごとに自然な目標傾き・回転・上下オフセットを計算
-      let targetAngle = 0;
-      if (!isBalanced) {
-        if (st.type === 'wheel') {
-          targetAngle = Math.max(-0.30, Math.min(0.30, diff / 180));
-        } else if (st.type === 'pulley') {
-          targetAngle = Math.max(-0.24, Math.min(0.24, diff / 75));
-        } else {
-          targetAngle = Math.max(-0.20, Math.min(0.20, diff / 340));
-        }
-      }
-      const stiffness = 28;
-      const damping = 5.6;
-      const acc = (targetAngle - beamAngle) * stiffness - beamAngularVel * damping;
-      beamAngularVel += acc * dt;
-      beamAngle += beamAngularVel * dt;
-
-      if (isBalanced && !stageClearedLock) {
-        if (Math.abs(beamAngle) < 0.045) {
-          if (!chargeSoundPlayed) {
-            chargeSoundPlayed = true;
-            ctx.sound.play('powerup');
+      if (st.type === 'pulley') {
+        pulleyAnimTime += dt;
+        if (pulleyAnimState === 'idle') {
+          pulleyLift += (0 - pulleyLift) * Math.min(1, dt * 8);
+          beamAngle += (0 - beamAngle) * Math.min(1, dt * 8);
+          balanceHoldTime = 0;
+        } else if (pulleyAnimState === 'short') {
+          // 力が足りず床の上でブルブル震えるだけ
+          const shake = pulleyAnimTime < 0.7 ? Math.abs(Math.sin(pulleyAnimTime * 34)) * 0.05 : 0;
+          pulleyLift = shake;
+          beamAngle = shake * 0.3;
+          balanceHoldTime = 0;
+        } else if (pulleyAnimState === 'over') {
+          // 力が強すぎて勢いよく天井に衝突！
+          const target = pulleyAnimTime < 0.85 ? 1.48 : 0;
+          const speed = pulleyAnimTime < 0.85 ? 18 : 6;
+          pulleyLift += (target - pulleyLift) * Math.min(1, dt * speed);
+          beamAngle = pulleyLift * 0.45;
+          balanceHoldTime = 0;
+        } else if (pulleyAnimState === 'success') {
+          // ちょうどいい力で床から安全に持ち上がってピタッと静止！
+          pulleyLift += (1.0 - pulleyLift) * Math.min(1, dt * 5.2);
+          beamAngle = pulleyLift * 0.35;
+          if (!stageClearedLock && pulleyLift > 0.92) {
+            balanceHoldTime += dt;
+            if (balanceHoldTime >= 0.42) {
+              triggerStageClear();
+            }
           }
-          balanceHoldTime += dt;
-          if (balanceHoldTime >= 0.42) {
-            triggerStageClear();
+        }
+      } else {
+        const { diff } = calcMoments(st);
+        const isBalanced = diff === 0 && placedRight.length > 0;
+
+        let targetAngle = 0;
+        if (!isBalanced) {
+          if (st.type === 'wheel') {
+            targetAngle = Math.max(-0.30, Math.min(0.30, diff / 180));
+          } else {
+            targetAngle = Math.max(-0.20, Math.min(0.20, diff / 340));
           }
         }
-      } else if (!stageClearedLock) {
-        balanceHoldTime = Math.max(0, balanceHoldTime - dt * 2);
+        const stiffness = 28;
+        const damping = 5.6;
+        const acc = (targetAngle - beamAngle) * stiffness - beamAngularVel * damping;
+        beamAngularVel += acc * dt;
+        beamAngle += beamAngularVel * dt;
+
+        if (isBalanced && !stageClearedLock) {
+          if (Math.abs(beamAngle) < 0.045) {
+            if (!chargeSoundPlayed) {
+              chargeSoundPlayed = true;
+              ctx.sound.play('powerup');
+            }
+            balanceHoldTime += dt;
+            if (balanceHoldTime >= 0.42) {
+              triggerStageClear();
+            }
+          }
+        } else if (!stageClearedLock) {
+          balanceHoldTime = Math.max(0, balanceHoldTime - dt * 2);
+        }
       }
     }
 
@@ -2313,12 +2502,21 @@ export function mount(container, ctx) {
     }
   }
 
-  // ===== 滑車用：ひもを引く人（シンプルピクトグラム） =====
-  function drawPullerFigure(g, px, tableY, handX, handY, isBalanced) {
+  // ===== 滑車用：ひもを引く人（シンプルピクトグラム・結果リアクション付き） =====
+  function drawPullerFigure(g, px, tableY, handX, handY, animState) {
     g.save();
-    const color = isBalanced ? '#059669' : '#0284c7';
-    const fill = isBalanced ? '#d1fae5' : '#e0f2fe';
+    const isSuccess = animState === 'success';
+    const isDanger = animState === 'over';
+    const color = isSuccess ? '#059669' : isDanger ? '#dc2626' : '#0284c7';
+    const fill = isSuccess ? '#d1fae5' : isDanger ? '#fee2e2' : '#e0f2fe';
     const footY = tableY - 2;
+
+    // 力が強すぎる時は後ろに尻もち・傾く演出
+    const lean = isDanger ? 0.28 : animState === 'short' ? -0.08 : isSuccess ? 0.06 : 0;
+    g.translate(px, footY);
+    g.rotate(lean);
+    g.translate(-px, -footY);
+
     const bodyBottomY = footY - 18;
     const bodyTopY = bodyBottomY - 26;
     const headY = bodyTopY - 12;
@@ -2334,7 +2532,7 @@ export function mount(container, ctx) {
     g.lineTo(px + 10, footY);
     g.stroke();
 
-    // 胴体（角丸ボックス）
+    // 胴体
     drawRoundedRect(g, px - 13, bodyTopY, 26, 26, 7);
     g.fillStyle = fill;
     g.fill();
@@ -2342,7 +2540,7 @@ export function mount(container, ctx) {
     g.strokeStyle = color;
     g.stroke();
 
-    // 頭（丸）
+    // 頭
     g.beginPath();
     g.arc(px, headY, 10, 0, Math.PI * 2);
     g.fillStyle = fill;
@@ -2359,93 +2557,96 @@ export function mount(container, ctx) {
     g.lineTo(handX, handY);
     g.stroke();
 
-    // 手の丸
+    // 手
     g.beginPath();
     g.arc(handX, handY, 4.2, 0, Math.PI * 2);
     g.fillStyle = color;
     g.fill();
 
-    // 足元のラベル
-    g.fillStyle = isBalanced ? '#047857' : '#0369a1';
+    g.restore();
+
+    // 足元ラベル（回転せず水平に表示）
+    g.save();
+    g.fillStyle = isSuccess ? '#047857' : isDanger ? '#dc2626' : '#0369a1';
     g.font = '800 10.5px sans-serif';
     g.textAlign = 'center';
-    g.fillText(isBalanced ? 'つり合いOK!' : '引く人', px, footY + 13);
+    const figLabel = isSuccess ? '安全に持ち上げた！' : isDanger ? '⚠ 勢い余って危険！' : animState === 'short' ? 'うぅ…重い！' : '引く人';
+    g.fillText(figLabel, px, tableY + 13);
     g.restore();
   }
 
-  // ===== 滑車用：荷物の目標つり合いライン =====
-  function drawPulleyTargetLine(g, leftX, targetY, isBalanced) {
+  // ===== 滑車用：荷物の目標高さライン =====
+  function drawPulleyTargetLine(g, leftX, targetY, isSuccess) {
     g.save();
-    const lineLeft = Math.max(18, leftX - 68);
-    const lineRight = leftX + 68;
+    const lineLeft = Math.max(18, leftX - 74);
+    const lineRight = leftX + 74;
     g.setLineDash([6, 5]);
-    g.strokeStyle = isBalanced ? '#10b981' : 'rgba(2, 132, 199, 0.55)';
-    g.lineWidth = isBalanced ? 2.6 : 1.6;
+    g.strokeStyle = isSuccess ? '#10b981' : 'rgba(2, 132, 199, 0.55)';
+    g.lineWidth = isSuccess ? 2.6 : 1.6;
     g.beginPath();
     g.moveTo(lineLeft, targetY);
     g.lineTo(lineRight, targetY);
     g.stroke();
     g.setLineDash([]);
 
-    g.fillStyle = isBalanced ? '#047857' : '#0369a1';
+    g.fillStyle = isSuccess ? '#047857' : '#0369a1';
     g.font = '800 10.5px sans-serif';
     g.textAlign = 'left';
-    g.fillText(isBalanced ? '✅ つり合いライン' : '🎯 つり合いライン', lineLeft, targetY - 6);
+    g.fillText(isSuccess ? '✅ 安全に持ち上がった！' : '🎯 ここまで持ち上げよう', lineLeft, targetY - 6);
     g.restore();
   }
 
-  function renderPulleyApparatus(g, st, w, h, tableY, isBalanced, hasSelectedHand, isKbMode) {
+  function renderPulleyApparatus(g, st, w, h, tableY) {
     const ceilY = 18;
     // 左上ステータスバッジ・右上進捗メーターと絶対に被らない中央の天井ビーム
-    const beamLeft = Math.min(w * 0.24, Math.max(16, w * 0.14));
-    const beamRight = Math.max(w * 0.76, Math.min(w - 16, w * 0.86));
-    const safeLeft = Math.max(beamLeft, 244);
-    const safeRight = Math.min(beamRight, w - 154);
-    const bL = safeRight - safeLeft > 140 ? safeLeft : w * 0.25;
-    const bR = safeRight - safeLeft > 140 ? safeRight : w * 0.75;
+    const bL = Math.max(274, w * 0.31);
+    const bR = Math.min(w - 156, w * 0.72);
+    const beamLeft = bR - bL > 120 ? bL : w * 0.28;
+    const beamRight = bR - bL > 120 ? bR : w * 0.72;
 
     g.save();
     g.fillStyle = '#e2e8f0';
-    g.fillRect(bL, 0, bR - bL, ceilY);
+    g.fillRect(beamLeft, 0, beamRight - beamLeft, ceilY);
     g.strokeStyle = '#94a3b8';
     g.lineWidth = 1.4;
-    for (let hx = bL + 4; hx < bR - 8; hx += 14) {
+    for (let hx = beamLeft + 4; hx < beamRight - 8; hx += 14) {
       g.beginPath();
       g.moveTo(hx, ceilY);
       g.lineTo(hx + 8, 2);
       g.stroke();
     }
     g.fillStyle = '#64748b';
-    g.fillRect(bL, ceilY - 3, bR - bL, 3.5);
+    g.fillRect(beamLeft, ceilY - 3, beamRight - beamLeft, 3.5);
     g.restore();
 
-    const cx = w * 0.44;
-    // beamAngle 正＝右重い（右下がる・左上がる）、負＝左重い（左下がる・右上がる）
-    const shiftY = beamAngle * 110;
-    const ropeColor = isBalanced ? '#059669' : '#475569';
-    const r = 23;
+    const isSuccess = pulleyAnimState === 'success';
+    const isDanger = pulleyAnimState === 'over';
+    const cx = (beamLeft + beamRight) * 0.5;
+    const ropeColor = isSuccess ? '#059669' : isDanger ? '#dc2626' : '#475569';
+    const r = 22;
+    const loadH = 34;
 
-    // 右下に斜めにひもを引く人＆引く力フックの共通座標
-    const pullerX = Math.min(w - 58, Math.max(cx + 170, w * 0.79));
-    const pullerHandX = pullerX - 18;
-    const pullerHandY = tableY - 46;
+    // 荷物は最初、床（tableY）の上に置かれている！
+    const floorLoadTopY = tableY - loadH;
+    // 目標の持ち上げ高さ（床から約62px上）
+    const liftDist = Math.min(68, Math.max(46, (tableY - ceilY) * 0.24));
+    const targetLoadTopY = floorLoadTopY - liftDist;
+    const currentLoadTopY = Math.max(ceilY + 54, floorLoadTopY - pulleyLift * liftDist);
 
-    // 斜めロープ上の「引く力（おもりフック）」を描画する共通ヘルパー
-    const drawSlantedPullSide = (fixX, fixY, fixR) => {
-      // 定滑車右側から引く人の手へ斜めロープ
+    // 右下に斜めにひもを引く人
+    const pullerX = Math.min(w - 58, Math.max(cx + 165, w * 0.79));
+    const pullerHandX = pullerX - 18 + (isDanger ? 10 : isSuccess ? 6 : 0);
+    const pullerHandY = tableY - 46 + (isDanger ? 8 : 0);
+
+    // 斜めロープ＋引く力の矢印＆数値バッジ（空中に重りは浮かべない！）
+    const drawSlantedPullRope = (fixX, fixY, fixR) => {
       const dx = pullerHandX - fixX;
       const dy = pullerHandY - fixY;
       const dist = Math.hypot(dx, dy) || 1;
       const dirAngle = Math.atan2(dy, dx);
-      // 接点（円の上右側の接線ポイント）
       const tangentAngle = dirAngle - Math.acos(Math.min(0.99, fixR / dist));
       const tx = fixX + Math.cos(tangentAngle) * fixR;
       const ty = fixY + Math.sin(tangentAngle) * fixR;
-
-      // ロープ途中の操作フック位置（引く力のおもりを掛ける場所）
-      const frac = 0.50;
-      const hookAnchorX = tx + (pullerHandX - tx) * frac;
-      const hookAnchorY = ty + (pullerHandY - ty) * frac;
 
       g.save();
       g.strokeStyle = ropeColor;
@@ -2455,35 +2656,101 @@ export function mount(container, ctx) {
       g.lineTo(pullerHandX, pullerHandY);
       g.stroke();
 
-      // ロープ上の結び目（フック取付リング）
+      // ロープに沿って「引く力」方向を示す矢印＆力ラベル
+      const midX = (tx + pullerHandX) * 0.5;
+      const midY = (ty + pullerHandY) * 0.5;
+      const ux = (pullerHandX - tx) / dist;
+      const uy = (pullerHandY - ty) / dist;
+      const nx = -uy;
+      const ny = ux;
+      const arrowStartX = midX - ux * 26 + nx * 16;
+      const arrowStartY = midY - uy * 26 + ny * 16;
+      const arrowEndX = midX + ux * 26 + nx * 16;
+      const arrowEndY = midY + uy * 26 + ny * 16;
+
+      const arrowColor = isSuccess ? '#059669' : isDanger ? '#dc2626' : '#ef4444';
+      g.strokeStyle = arrowColor;
+      g.fillStyle = arrowColor;
+      g.lineWidth = 3;
       g.beginPath();
-      g.arc(hookAnchorX, hookAnchorY, 5, 0, Math.PI * 2);
-      g.fillStyle = isBalanced ? '#10b981' : '#0284c7';
+      g.moveTo(arrowStartX, arrowStartY);
+      g.lineTo(arrowEndX, arrowEndY);
+      g.stroke();
+
+      // 矢じり
+      const headLen = 9;
+      g.beginPath();
+      g.moveTo(arrowEndX, arrowEndY);
+      g.lineTo(arrowEndX - ux * headLen + nx * 5, arrowEndY - uy * headLen + ny * 5);
+      g.lineTo(arrowEndX - ux * headLen - nx * 5, arrowEndY - uy * headLen - ny * 5);
+      g.closePath();
+      g.fill();
+
+      // 引く力ラベルバッジ
+      const badgeX = midX + nx * 32;
+      const badgeY = midY + ny * 32;
+      const forceTxt = `引く力 ${pulleyForce}g`;
+      g.font = '900 12px sans-serif';
+      const tw = g.measureText(forceTxt).width + 16;
+      drawRoundedRect(g, badgeX - tw / 2, badgeY - 12, tw, 24, 9);
+      g.fillStyle = isSuccess ? '#d1fae5' : isDanger ? '#fee2e2' : '#ffffff';
       g.fill();
       g.lineWidth = 2;
-      g.strokeStyle = '#ffffff';
+      g.strokeStyle = arrowColor;
       g.stroke();
+      g.fillStyle = isSuccess ? '#047857' : isDanger ? '#b91c1c' : '#dc2626';
+      g.textAlign = 'center';
+      g.fillText(forceTxt, badgeX, badgeY + 4);
       g.restore();
 
-      drawPullerFigure(g, pullerX, tableY, pullerHandX, pullerHandY, isBalanced);
-      drawInteractiveRightHook(g, hookAnchorX, hookAnchorY + 4, 1, '引く力', hasSelectedHand, isKbMode);
-
+      drawPullerFigure(g, pullerX, tableY, pullerHandX, pullerHandY, pulleyAnimState);
       return { tangentAngle };
     };
 
+    // 荷物が持ち上がるときの「危険！激突」または「持ち上げ方向」インジケーター
+    const drawLoadFeedback = (lx, loadTopY) => {
+      if (isDanger && pulleyAnimTime < 0.9) {
+        g.save();
+        g.font = '900 13px sans-serif';
+        const txt = '💥 強すぎて危険！';
+        const tw = g.measureText(txt).width + 16;
+        drawRoundedRect(g, lx - tw / 2, Math.max(ceilY + 8, loadTopY - 30), tw, 24, 8);
+        g.fillStyle = '#fee2e2';
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = '#dc2626';
+        g.stroke();
+        g.fillStyle = '#b91c1c';
+        g.textAlign = 'center';
+        g.fillText(txt, lx, Math.max(ceilY + 8, loadTopY - 30) + 16);
+        g.restore();
+      } else if (pulleyAnimState === 'short' && pulleyAnimTime < 0.85) {
+        g.save();
+        g.font = '900 12px sans-serif';
+        const txt = '😓 持ち上がらない！';
+        const tw = g.measureText(txt).width + 14;
+        drawRoundedRect(g, lx - tw / 2, loadTopY - 28, tw, 22, 8);
+        g.fillStyle = '#fef3c7';
+        g.fill();
+        g.lineWidth = 1.8;
+        g.strokeStyle = '#d97706';
+        g.stroke();
+        g.fillStyle = '#92400e';
+        g.textAlign = 'center';
+        g.fillText(txt, lx, loadTopY - 13);
+        g.restore();
+      }
+    };
+
     if (st.pulleyType === 'fixed') {
-      const py = ceilY + 56;
+      const py = ceilY + 52;
       const leftX = cx - r;
-      const targetLoadY = Math.round((py + tableY) * 0.5) - 16;
-      const leftY = Math.min(tableY - 40, Math.max(py + 34, targetLoadY - shiftY));
+      const loadY = Math.max(py + r + 10, currentLoadTopY);
 
-      // 目標つり合いライン（荷物の中心に揃えばOK！）
-      drawPulleyTargetLine(g, leftX, targetLoadY + 17, isBalanced);
-
-      const { tangentAngle } = drawSlantedPullSide(cx, py, r);
+      drawPulleyTargetLine(g, leftX, targetLoadTopY, isSuccess);
+      const { tangentAngle } = drawSlantedPullRope(cx, py, r);
 
       g.save();
-      // 天井取付金具
       g.strokeStyle = '#64748b';
       g.lineWidth = 4;
       g.beginPath();
@@ -2491,27 +2758,27 @@ export function mount(container, ctx) {
       g.lineTo(cx, py);
       g.stroke();
 
-      // 左ロープ＋滑車上の弧
       g.strokeStyle = ropeColor;
       g.lineWidth = 3;
       g.beginPath();
-      g.moveTo(leftX, leftY);
+      g.moveTo(leftX, loadY);
       g.lineTo(leftX, py);
       g.arc(cx, py, r, Math.PI, tangentAngle, false);
       g.stroke();
       g.restore();
 
-      drawPulleyWheel(g, cx, py, r, beamAngle * 3.2, isBalanced, '定滑車');
-      drawWeightBlock(g, leftX, leftY, st.loadWeight, 54, 34);
+      drawPulleyWheel(g, cx, py, r, beamAngle * 3.5, isSuccess, '定滑車');
+      drawWeightBlock(g, leftX, loadY, st.loadWeight, 56, loadH);
+      drawLoadFeedback(leftX, loadY);
     } else if (st.pulleyType === 'movable') {
-      const movX = cx - 42;
+      const movX = cx - 28;
       const fixX = movX + r * 2;
-      const fixY = ceilY + 52;
-      const targetMovY = Math.round(ceilY + (tableY - ceilY) * 0.48);
-      const movY = Math.min(tableY - 82, Math.max(ceilY + 72, targetMovY - shiftY * 0.6));
+      const fixY = ceilY + 48;
+      const loadY = Math.max(ceilY + r * 2 + 28, currentLoadTopY);
+      const movY = loadY - r - 12;
 
-      drawPulleyTargetLine(g, movX, targetMovY + r + 30, isBalanced);
-      const { tangentAngle } = drawSlantedPullSide(fixX, fixY, r);
+      drawPulleyTargetLine(g, movX, targetLoadTopY, isSuccess);
+      const { tangentAngle } = drawSlantedPullRope(fixX, fixY, r);
 
       g.save();
       g.strokeStyle = '#64748b';
@@ -2521,7 +2788,6 @@ export function mount(container, ctx) {
       g.lineTo(fixX, fixY);
       g.stroke();
 
-      // ロープ（天井左固定 → 動滑車下回り → 定滑車上回り → 斜め引き）
       g.strokeStyle = ropeColor;
       g.lineWidth = 3;
       g.beginPath();
@@ -2532,15 +2798,13 @@ export function mount(container, ctx) {
       g.arc(fixX, fixY, r, Math.PI, tangentAngle, false);
       g.stroke();
 
-      // 動滑車から荷物への連結
       g.strokeStyle = '#64748b';
       g.lineWidth = 3;
       g.beginPath();
       g.moveTo(movX, movY);
-      g.lineTo(movX, movY + r + 13);
+      g.lineTo(movX, loadY);
       g.stroke();
 
-      // 支えるひも2本ガイド（① ②）
       g.fillStyle = '#0284c7';
       g.font = '800 11px sans-serif';
       g.textAlign = 'center';
@@ -2549,19 +2813,19 @@ export function mount(container, ctx) {
       g.restore();
 
       const movLabel = st.pulleyWeight > 0 ? `動滑車 ${st.pulleyWeight}g` : '動滑車 (軽)';
-      drawPulleyWheel(g, movX, movY, r, -beamAngle * 2.5, isBalanced, movLabel);
-      drawPulleyWheel(g, fixX, fixY, r, beamAngle * 3, isBalanced, '定滑車');
-      drawWeightBlock(g, movX, movY + r + 13, st.loadWeight, 56, 34);
+      drawPulleyWheel(g, movX, movY, r, -beamAngle * 3, isSuccess, movLabel);
+      drawPulleyWheel(g, fixX, fixY, r, beamAngle * 3.5, isSuccess, '定滑車');
+      drawWeightBlock(g, movX, loadY, st.loadWeight, 56, loadH);
+      drawLoadFeedback(movX, loadY);
     } else if (st.pulleyType === 'block3') {
-      // 3本がけ組み合わせ滑車（動滑車を3本のひもで支える → 1/3）
-      const movX = cx - 44;
+      const movX = cx - 34;
       const fixX = cx + 38;
-      const fixY = ceilY + 52;
-      const targetMovY = Math.round(ceilY + (tableY - ceilY) * 0.48);
-      const movY = Math.min(tableY - 82, Math.max(ceilY + 76, targetMovY - shiftY * 0.55));
+      const fixY = ceilY + 48;
+      const loadY = Math.max(ceilY + r * 2 + 28, currentLoadTopY);
+      const movY = loadY - r - 12;
 
-      drawPulleyTargetLine(g, movX, targetMovY + r + 30, isBalanced);
-      const { tangentAngle } = drawSlantedPullSide(fixX, fixY, r);
+      drawPulleyTargetLine(g, movX, targetLoadTopY, isSuccess);
+      const { tangentAngle } = drawSlantedPullRope(fixX, fixY, r);
 
       g.save();
       g.strokeStyle = '#64748b';
@@ -2573,17 +2837,14 @@ export function mount(container, ctx) {
 
       g.strokeStyle = ropeColor;
       g.lineWidth = 2.8;
-      // 1本目
       g.beginPath();
       g.moveTo(movX - r, ceilY);
       g.lineTo(movX - r, movY);
       g.stroke();
-      // 2本目
       g.beginPath();
       g.moveTo(movX, ceilY);
       g.lineTo(movX, movY - r);
       g.stroke();
-      // 3本目 → 定滑車 → 斜め引き
       g.beginPath();
       g.moveTo(movX - r, movY);
       g.arc(movX, movY, r, Math.PI, 0, true);
@@ -2595,7 +2856,7 @@ export function mount(container, ctx) {
       g.lineWidth = 3;
       g.beginPath();
       g.moveTo(movX, movY);
-      g.lineTo(movX, movY + r + 13);
+      g.lineTo(movX, loadY);
       g.stroke();
 
       g.fillStyle = '#0284c7';
@@ -2606,23 +2867,23 @@ export function mount(container, ctx) {
       g.fillText('③', movX + r + 14, ceilY + 66);
       g.restore();
 
-      drawPulleyWheel(g, movX, movY, r, -beamAngle * 2.2, isBalanced, '3本がけ動滑車');
-      drawPulleyWheel(g, fixX, fixY, r, beamAngle * 3, isBalanced, '定滑車');
-      drawWeightBlock(g, movX, movY + r + 13, st.loadWeight, 56, 34);
+      drawPulleyWheel(g, movX, movY, r, -beamAngle * 2.5, isSuccess, '3本がけ動滑車');
+      drawPulleyWheel(g, fixX, fixY, r, beamAngle * 3.5, isSuccess, '定滑車');
+      drawWeightBlock(g, movX, loadY, st.loadWeight, 56, loadH);
+      drawLoadFeedback(movX, loadY);
     } else {
       // double_movable: 2連の動滑車＋定滑車（1/2 × 1/2 = 1/4）
-      const rSm = 20;
-      const m1X = cx - 72;
+      const rSm = 19;
+      const m1X = cx - 46;
       const m2X = m1X + rSm * 2;
       const fixX = m2X + rSm * 2;
-      const fixY = ceilY + 50;
-      const targetM2Y = Math.round(ceilY + (tableY - ceilY) * 0.36);
-      const targetM1Y = targetM2Y + 48;
-      const m2Y = Math.min(tableY - 122, Math.max(ceilY + 64, targetM2Y - shiftY * 0.45));
-      const m1Y = Math.min(tableY - 78, Math.max(m2Y + 34, targetM1Y - shiftY * 0.25));
+      const fixY = ceilY + 46;
+      const loadY = Math.max(ceilY + rSm * 4 + 34, currentLoadTopY);
+      const m1Y = loadY - rSm - 10;
+      const m2Y = Math.max(ceilY + rSm + 26, m1Y - 40);
 
-      drawPulleyTargetLine(g, m1X, targetM1Y + rSm + 28, isBalanced);
-      const { tangentAngle } = drawSlantedPullSide(fixX, fixY, rSm);
+      drawPulleyTargetLine(g, m1X, targetLoadTopY, isSuccess);
+      const { tangentAngle } = drawSlantedPullRope(fixX, fixY, rSm);
 
       g.save();
       g.strokeStyle = '#64748b';
@@ -2634,7 +2895,6 @@ export function mount(container, ctx) {
 
       g.strokeStyle = ropeColor;
       g.lineWidth = 2.8;
-      // 1段目ロープ
       g.beginPath();
       g.moveTo(m1X - rSm, ceilY);
       g.lineTo(m1X - rSm, m1Y);
@@ -2642,7 +2902,6 @@ export function mount(container, ctx) {
       g.lineTo(m2X, m2Y);
       g.stroke();
 
-      // 2段目ロープ → 定滑車 → 斜め引き
       g.beginPath();
       g.moveTo(m2X - rSm, ceilY);
       g.lineTo(m2X - rSm, m2Y);
@@ -2651,25 +2910,25 @@ export function mount(container, ctx) {
       g.arc(fixX, fixY, rSm, Math.PI, tangentAngle, false);
       g.stroke();
 
-      // 荷物連結
       g.strokeStyle = '#64748b';
       g.lineWidth = 3;
       g.beginPath();
       g.moveTo(m1X, m1Y);
-      g.lineTo(m1X, m1Y + rSm + 12);
+      g.lineTo(m1X, loadY);
       g.stroke();
 
       g.fillStyle = '#0284c7';
       g.font = '800 10.5px sans-serif';
       g.textAlign = 'center';
-      g.fillText('1/2', m1X + rSm + 13, m1Y - 10);
-      g.fillText('1/4', m2X + rSm + 13, m2Y - 10);
+      g.fillText('1/2', m1X + rSm + 12, m1Y - 8);
+      g.fillText('1/4', m2X + rSm + 12, m2Y - 8);
       g.restore();
 
-      drawPulleyWheel(g, m1X, m1Y, rSm, -beamAngle * 1.8, isBalanced, '動滑車1');
-      drawPulleyWheel(g, m2X, m2Y, rSm, -beamAngle * 2.5, isBalanced, '動滑車2');
-      drawPulleyWheel(g, fixX, fixY, rSm, beamAngle * 3.2, isBalanced, '定滑車');
-      drawWeightBlock(g, m1X, m1Y + rSm + 12, st.loadWeight, 56, 34);
+      drawPulleyWheel(g, m1X, m1Y, rSm, -beamAngle * 2, isSuccess, '動滑車1');
+      drawPulleyWheel(g, m2X, m2Y, rSm, -beamAngle * 2.8, isSuccess, '動滑車2');
+      drawPulleyWheel(g, fixX, fixY, rSm, beamAngle * 3.5, isSuccess, '定滑車');
+      drawWeightBlock(g, m1X, loadY, st.loadWeight, 56, loadH);
+      drawLoadFeedback(m1X, loadY);
     }
   }
 
@@ -2719,26 +2978,37 @@ export function mount(container, ctx) {
 
     const st = currentStage();
     const { diff } = calcMoments(st);
-    const isBalanced = diff === 0 && placedRight.length > 0;
+    const isBalanced = st.type === 'pulley'
+      ? pulleyAnimState === 'success'
+      : (diff === 0 && placedRight.length > 0);
     const chargingRatio = stageClearedLock ? 1 : Math.min(1, balanceHoldTime / 0.42);
 
     // 左上ステータスバッジ（つり合いインジケーター）
     g.save();
     g.font = '800 13px sans-serif';
     g.textAlign = 'left';
-    const statusTxt = isBalanced
-      ? '✨ つり合い成功！ CLEAR!'
-      : diff < 0
-        ? (st.type === 'pulley' ? '⬇ 荷物が重い（引く力を増やそう）' : '↙ 左が重い（右を増やそう）')
-        : (st.type === 'pulley' ? '⬆ 引きすぎ！（引く力を軽くしよう）' : '↘ 右が重い（軽くしよう）');
+    let statusTxt = '';
+    if (st.type === 'pulley') {
+      if (pulleyAnimState === 'success') statusTxt = '✅ 安全に持ち上がった！ CLEAR!';
+      else if (pulleyAnimState === 'over') statusTxt = '⚠️ 強すぎて危険！（力を下げよう）';
+      else if (pulleyAnimState === 'short') statusTxt = '😓 力が足りない！（力を上げよう）';
+      else statusTxt = '💪 引く力を決めて引っ張ろう';
+    } else {
+      statusTxt = isBalanced
+        ? '✨ つり合い成功！ CLEAR!'
+        : diff < 0
+          ? '↙ 左が重い（右を増やそう）'
+          : '↘ 右が重い（軽くしよう）';
+    }
+    const isPulleyDanger = st.type === 'pulley' && pulleyAnimState === 'over';
     const badgeW = Math.max(164, Math.ceil(g.measureText(statusTxt).width) + 22);
     drawRoundedRect(g, 12, 12, badgeW, 34, 12);
-    g.fillStyle = isBalanced ? '#d1fae5' : 'rgba(255, 255, 255, 0.92)';
+    g.fillStyle = isBalanced ? '#d1fae5' : isPulleyDanger ? '#fee2e2' : 'rgba(255, 255, 255, 0.92)';
     g.fill();
     g.lineWidth = 2;
-    g.strokeStyle = isBalanced ? '#10b981' : '#cbd5e1';
+    g.strokeStyle = isBalanced ? '#10b981' : isPulleyDanger ? '#ef4444' : '#cbd5e1';
     g.stroke();
-    g.fillStyle = isBalanced ? '#047857' : '#334155';
+    g.fillStyle = isBalanced ? '#047857' : isPulleyDanger ? '#b91c1c' : '#334155';
     g.fillText(statusTxt, 22, 34);
     g.restore();
 
@@ -2752,7 +3022,7 @@ export function mount(container, ctx) {
     if (st.type === 'wheel') {
       renderWheelApparatus(g, st, w, h, tableY, isBalanced, hasSelectedHand, isKbMode);
     } else if (st.type === 'pulley') {
-      renderPulleyApparatus(g, st, w, h, tableY, isBalanced, hasSelectedHand, isKbMode);
+      renderPulleyApparatus(g, st, w, h, tableY);
     } else {
     // 天秤ジオメトリ計算
     const marginX = Math.max(38, w * 0.08);
@@ -3116,6 +3386,34 @@ export function mount(container, ctx) {
     }
 
     const st = currentStage();
+
+    // 滑車ステージのキーボード操作（←→で±10g、↑↓で±50g、Enter/Spaceで引っ張る！）
+    if (st.type === 'pulley') {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        adjustPulleyForce(-10);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        adjustPulleyForce(10);
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        adjustPulleyForce(50);
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        adjustPulleyForce(-50);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        executePulleyPull();
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        resetStageWeights();
+      } else if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        toggleHint();
+      }
+      return;
+    }
+
     const rightSlots = getRightSlots(st);
 
     // 数字キー 1..5 でおもり選択
