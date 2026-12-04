@@ -202,6 +202,9 @@ function ensureStyles() {
   font-weight: 900;
   color: var(--vte-text);
 }
+.vte-hud-val.low {
+  color: #dc2626;
+}
 .vte-hud-box.fever {
   background: linear-gradient(135deg, #fff7ed, #fef3c7);
   border-color: #f59e0b;
@@ -543,15 +546,51 @@ export function createThemedVocabMount(config) {
         timeLeft = Math.max(0, DURATION - elapsed);
         const $t = root.querySelector('[data-el="time"]');
         const $bar = root.querySelector('[data-el="tbar"]');
-        if ($t) $t.textContent = `${Math.ceil(timeLeft)}s`;
+        if ($t) {
+          $t.textContent = `${Math.ceil(timeLeft)}s`;
+          $t.classList.toggle('low', timeLeft <= 10);
+        }
         if ($bar) {
           $bar.style.width = `${(timeLeft / DURATION) * 100}%`;
           $bar.classList.toggle('low', timeLeft <= 10);
         }
         if (timeLeft <= 0) {
-          finishGame();
+          triggerTimeUp();
         }
       }, 100);
+    }
+
+    function triggerTimeUp() {
+      if (destroyed || phase !== 'playing') return;
+      clearTimers();
+      locked = true;
+      try {
+        if (typeof window !== 'undefined' && window.speechSynthesis) {
+          window.speechSynthesis.cancel();
+        }
+      } catch (_) {}
+
+      const $t = root.querySelector('[data-el="time"]');
+      const $bar = root.querySelector('[data-el="tbar"]');
+      const $fb = root.querySelector('[data-el="fb"]');
+      const btns = root.querySelectorAll('.vte-choice');
+      if ($t) {
+        $t.textContent = '0s';
+        $t.classList.add('low');
+      }
+      if ($bar) {
+        $bar.style.width = '0%';
+        $bar.classList.add('low');
+      }
+      btns.forEach((b) => { b.disabled = true; });
+      if ($fb) {
+        $fb.style.color = '#dc2626';
+        $fb.textContent = '⏱️ TIME UP!（60秒終了・結果を集計中…）';
+      }
+      sound.play('drop');
+      nextTimeout = setTimeout(() => {
+        if (!destroyed && phase === 'playing') finishGame();
+      }, 900);
     }
 
     function nextQuestion() {
@@ -689,7 +728,7 @@ export function createThemedVocabMount(config) {
             <div class="vte-hud">
               <div class="vte-hud-box">
                 <div class="vte-hud-lbl">残り時間</div>
-                <div class="vte-hud-val" data-el="time">${Math.ceil(timeLeft)}s</div>
+                <div class="vte-hud-val ${timeLeft <= 10 ? 'low' : ''}" data-el="time">${Math.ceil(timeLeft)}s</div>
               </div>
               <div class="vte-hud-box">
                 <div class="vte-hud-lbl">スコア</div>
@@ -743,6 +782,7 @@ export function createThemedVocabMount(config) {
           <div class="vte-wrap">
             <div class="vte-card">
               <div class="vte-result-head">
+                <div style="font-size:12px;font-weight:800;color:#64748b;">⏱️ 60秒タイムアタック終了</div>
                 ${isNew ? '<div class="vte-best-box">🎉 今月の NEW RECORD!!</div>' : ''}
                 <div class="vte-rank" style="color:${rank.color};background:${rank.bg};">${rank.grade}</div>
                 <div style="font-weight:900;color:${rank.color};font-size:14px;">${rank.label}</div>
