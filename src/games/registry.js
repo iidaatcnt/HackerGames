@@ -34,7 +34,6 @@ import * as leverLab from './lever-lab/index.js';
 import * as typingGrandprix from './typing-grandprix/index.js';
 import * as oldSchoolEscape from './old-school-escape/index.js';
 import * as chiptuneStudio from './chiptune-studio/index.js';
-import * as twoPlayerParty from './two-player-party/index.js';
 import * as flappySky from './flappy-sky/index.js';
 import * as blockDrop from './block-drop/index.js';
 
@@ -70,7 +69,6 @@ export const games = [
   typingGrandprix,
   oldSchoolEscape,
   chiptuneStudio,
-  twoPlayerParty,
   flappySky,
   blockDrop,
 ];
