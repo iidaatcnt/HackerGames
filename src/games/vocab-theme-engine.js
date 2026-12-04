@@ -267,6 +267,18 @@ function ensureStyles() {
   font-weight: 700;
   color: var(--vte-muted);
 }
+.vte-q-hint {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #f0f9ff;
+  border: 1.5px solid #bae6fd;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  max-width: 520px;
+}
 .vte-speak-btn {
   margin-top: 4px;
   border: 2px solid var(--vte-accent);
@@ -452,8 +464,16 @@ function getRank(score) {
  * @param {object} config - { meta, accentDark, accentSoft, themeLabel, words: Array<{word, jp, kana, emoji, tip}> }
  */
 export function createThemedVocabMount(config) {
-  const { meta, accentDark = '#0284c7', accentSoft = '#e0f2fe', themeLabel = '', words = [] } = config;
+  const {
+    meta,
+    accentDark = '#0284c7',
+    accentSoft = '#e0f2fe',
+    themeLabel = '',
+    words = [],
+    defaultShowHint = false,
+  } = config;
   const DURATION = 60;
+  const hasHints = words.some((w) => Boolean(w && w.hint));
 
   return function mount(container, ctx = {}) {
     ensureStyles();
@@ -473,6 +493,7 @@ export function createThemedVocabMount(config) {
     let phase = 'title'; // 'title' | 'playing' | 'result'
     let mode = 'flash'; // 'flash' | 'listen'
     let autoSpeak = true;
+    let showHint = Boolean(defaultShowHint);
     let timeLeft = DURATION;
     let score = 0;
     let combo = 0;
@@ -719,6 +740,13 @@ export function createThemedVocabMount(config) {
             <div class="vte-topbar">
               <div class="vte-brand">${meta.emoji} ${meta.title}</div>
               <div class="vte-controls">
+                ${
+                  hasHints
+                    ? `<button type="button" class="vte-pill-btn ${showHint ? 'active' : ''}" data-act="toggle-hint">
+                         💡 説明: ${showHint ? 'ON' : 'OFF'}
+                       </button>`
+                    : ''
+                }
                 <button type="button" class="vte-pill-btn ${autoSpeak ? 'active' : ''}" data-act="toggle-speak">
                   🔊 自動: ${autoSpeak ? 'ON' : 'OFF'}
                 </button>
@@ -753,6 +781,11 @@ export function createThemedVocabMount(config) {
                      <div class="vte-q-kana">音声を聴いて意味を選ぼう</div>`
                   : `<div class="vte-q-word">${currentQ.target.word}</div>
                      <div class="vte-q-kana">${currentQ.target.kana || ''}</div>`
+              }
+              ${
+                showHint && currentQ.target.hint
+                  ? `<div class="vte-q-hint">💡 ${currentQ.target.hint}</div>`
+                  : ''
               }
               <button type="button" class="vte-speak-btn" data-act="replay">🔊 発音を聴く（R）</button>
               <div class="vte-feedback" data-el="fb"></div>
@@ -841,6 +874,10 @@ export function createThemedVocabMount(config) {
       const act = actBtn.getAttribute('data-act');
       if (act === 'toggle-speak') {
         autoSpeak = !autoSpeak;
+        sound.play('click');
+        render();
+      } else if (act === 'toggle-hint') {
+        showHint = !showHint;
         sound.play('click');
         render();
       } else if (act === 'start-flash') {
