@@ -824,11 +824,11 @@ function buildShell() {
       </header>
 
       <main class="portal-main">
-        <section class="featured-section" aria-label="人気のおすすめゲーム4選">
+        <section class="featured-section" aria-label="クリエイターのおすすめゲーム4選">
           <div class="featured-head">
             <div class="featured-head-copy">
               <span class="featured-free-pill">✨ 登録不要・完全無料・0秒プレイ</span>
-              <h1 class="featured-heading">🌟 まずはコレ！人気のおすすめ4選</h1>
+              <h1 class="featured-heading">🌟 まずはコレ！クリエイターのおすすめ4選</h1>
             </div>
             <p class="featured-subcopy">中学生がワクワクして、勉強にも役立つ厳選タイトル。押した瞬間にすぐ遊べます！</p>
           </div>
@@ -893,7 +893,7 @@ function buildShell() {
               </select>
 
               <select id="sortSelect" class="filter-select" aria-label="並び替え">
-                <option value="recommended" selected>⭐ おすすめ順</option>
+                <option value="recommended" selected>⭐ クリエイターおすすめ順</option>
                 <option value="newest">🆕 新着順</option>
                 <option value="likes">❤️ ハート（高評価）順</option>
                 <option value="highscore">🏆 ハイスコア高い順</option>
