@@ -1,25 +1,24 @@
 /**
  * HackerGames 学習ゲーム（24本目）
- * 『てこ＆モーメント大実験室』
+ * 『てこ・輪軸・滑車 大実験室』
  *
- * てこの原理とモーメントを体感でマスターする物理パズル
+ * てこの原理・輪軸・滑車とモーメントを体感でマスターする中学理科物理パズル
  * - 明るく爽やかな理科実験室デザイン（Canvas 2D + ライト＆ポップUI、CSSプレフィックス lvlb-）
  * - 外部ライブラリ・外部画像ゼロ（100% Vanilla JS + Canvas 2D + Scoped CSS）
- * - バネ・ダンパー物理による滑らかな天秤の傾き＆重力方向に垂れるおもりアニメーション
- * - 水準器（気泡レベル）＆重さ別の色分けおもり＆進捗インジケーター
- * - 全10ステージ（入門 → 複数おもり → 支点がズレる応用 → 最終問題「3連おもりの完全つり合い」）
+ * - 3単元・全22ステージ（てこ 10問 / 輪軸 6問 / 滑車 6問 ＋ 総合マスターコース）
+ * - バネ・ダンパー物理による滑らかなアニメーション＆重さ別の色分けおもり
  * - スマホ/タブレット（タップ＆配置）＆ PC（キーボード完全操作）両対応
  * - 計算ヒント機能・ノーヒントボーナス・スピードボーナス・月間ハイスコア・Discord結果コピー
  */
 
 export const meta = {
   id: 'lever-lab',
-  title: 'てこ＆モーメント大実験室',
-  subtitle: 'てこの原理とモーメントを体感でマスターする物理パズル',
+  title: 'てこ・輪軸・滑車 大実験室',
+  subtitle: 'てこ・輪軸・滑車のつり合いを体感でマスターする中学理科パズル（全22問）',
   category: 'study',
   grade: ['jhs1', 'jhs2', 'jhs3'],
   playTime: 'medium',
-  tags: ['理科', 'てこの原理', '物理パズル', '実験'],
+  tags: ['理科', 'てこ', '輪軸', '滑車', '物理パズル'],
   controls: 'タップ＆配置 / キーボード対応',
   accent: '#f59e0b',
   emoji: '⚖️',
@@ -43,6 +42,9 @@ const WEIGHT_COLORS = {
   40: { bg: '#8b5cf6', dark: '#6d28d9', light: '#ede9fe', text: '#ffffff' },
   50: { bg: '#ef4444', dark: '#b91c1c', light: '#fee2e2', text: '#ffffff' },
   60: { bg: '#4f46e5', dark: '#3730a3', light: '#e0e7ff', text: '#ffffff' },
+  90: { bg: '#db2777', dark: '#9d174d', light: '#fce7f3', text: '#ffffff' },
+  100: { bg: '#0f766e', dark: '#115e59', light: '#ccfbf1', text: '#ffffff' },
+  120: { bg: '#7c2d12', dark: '#431407', light: '#ffedd5', text: '#ffffff' },
 };
 
 function getWeightStyle(g) {
@@ -50,63 +52,57 @@ function getWeightStyle(g) {
 }
 
 /**
- * 全10ステージ定義（全ステージ数学的に解の存在を検算済み）
- * - fulcrum: 支点のスロット位置（通常0、応用ステージで -1 や +1 にズレる）
- * - leftItems: [{ slot, weight }]
- * - hand: プレイヤーに配られるおもりの配列（g）
+ * 単元A：てこ（全10ステージ）
  */
-const STAGES = [
+const LEVER_STAGES = [
   {
-    id: 1,
-    badge: '入門 1',
+    id: 'L1',
+    type: 'lever',
+    badge: 'てこ 1',
     title: 'はじめてのつり合い',
     mission: '左のおもりと同じ「重さ×距離」をつくろう！',
     tip: '支点から同じ距離に同じ重さを掛けるとピタッと水平になるよ。',
     fulcrum: 0,
-    leftItems: [
-      { slot: -3, weight: 20 },
-    ],
+    leftItems: [{ slot: -3, weight: 20 }],
     hand: [20, 10],
   },
   {
-    id: 2,
-    badge: '入門 2',
+    id: 'L2',
+    type: 'lever',
+    badge: 'てこ 2',
     title: '距離が2倍なら重さは半分！',
     mission: '40gのおもりがない！遠くのフックを活用しよう',
     tip: '距離を2倍にすると、半分の重さでも同じはたらき（モーメント）になるよ！',
     fulcrum: 0,
-    leftItems: [
-      { slot: -2, weight: 40 },
-    ],
+    leftItems: [{ slot: -2, weight: 40 }],
     hand: [20, 10, 10],
   },
   {
-    id: 3,
-    badge: '入門 3',
+    id: 'L3',
+    type: 'lever',
+    badge: 'てこ 3',
     title: '重いおもりは支点の近くに',
     mission: '左のモーメントは 30×4 = 120！60gをどこに掛ける？',
     tip: '重いおもりを支点の近くに置くと、小さくコンパクトにつり合うよ。',
     fulcrum: 0,
-    leftItems: [
-      { slot: -4, weight: 30 },
-    ],
+    leftItems: [{ slot: -4, weight: 30 }],
     hand: [60, 20],
   },
   {
-    id: 4,
-    badge: '基礎 4',
+    id: 'L4',
+    type: 'lever',
+    badge: 'てこ 4',
     title: '2つのおもりで力を合わせる',
     mission: '1個だけではつり合わない！2つのおもりの合計で140をつくろう',
     tip: '右側のモーメントは「それぞれのおもりの 重さ×距離 の足し算」だよ！',
     fulcrum: 0,
-    leftItems: [
-      { slot: -4, weight: 35 },
-    ],
+    leftItems: [{ slot: -4, weight: 35 }],
     hand: [30, 20, 10],
   },
   {
-    id: 5,
-    badge: '基礎 5',
+    id: 'L5',
+    type: 'lever',
+    badge: 'てこ 5',
     title: '左にも2つ！合計モーメントを見抜く',
     mission: '左にある2つのおもりの合計モーメントを計算しよう',
     tip: '左側も「重さ×距離」を全部足し算するだけ！20×4 + 30×2 = ?',
@@ -118,8 +114,9 @@ const STAGES = [
     hand: [50, 20, 10],
   },
   {
-    id: 6,
-    badge: '中級 6',
+    id: 'L6',
+    type: 'lever',
+    badge: 'てこ 6',
     title: '3つのおもりで精密バランス',
     mission: '3つのおもりを自由に組み合わせて合計230をつくろう',
     tip: '大きいおもりを先に遠くへ置いて、残りを小さいおもりで微調整すると簡単！',
@@ -131,20 +128,20 @@ const STAGES = [
     hand: [50, 30, 20],
   },
   {
-    id: 7,
-    badge: '応用 7',
+    id: 'L7',
+    type: 'lever',
+    badge: 'てこ 7',
     title: '支点が左にズレた！',
     mission: '支点の位置が変わった。「支点からの距離」を数えてつり合わせよう',
     tip: '目盛り上の数字が「支点からの距離」だよ。右は距離6まで使える！',
     fulcrum: -1,
-    leftItems: [
-      { slot: -4, weight: 40 },
-    ],
+    leftItems: [{ slot: -4, weight: 40 }],
     hand: [30, 20],
   },
   {
-    id: 8,
-    badge: '応用 8',
+    id: 'L8',
+    type: 'lever',
+    badge: 'てこ 8',
     title: '短い腕の逆転バランス',
     mission: '支点が右にズレて右の腕が短い！重いおもりや重ね掛けで対抗しよう',
     tip: '同じフックに複数のおもりを重ねて掛けることもできるよ（最大3個）！',
@@ -156,8 +153,9 @@ const STAGES = [
     hand: [50, 30, 10],
   },
   {
-    id: 9,
-    badge: '上級 9',
+    id: 'L9',
+    type: 'lever',
+    badge: 'てこ 9',
     title: '複数おもり×ズレた支点',
     mission: '支点が左にズレた状態で、2つのおもりの合計モーメントをつり合わせよう',
     tip: '左は距離4と距離2。合計モーメントを出してから50gを軸に組み立てよう！',
@@ -169,8 +167,9 @@ const STAGES = [
     hand: [50, 30, 20, 10],
   },
   {
-    id: 10,
-    badge: '最終問題',
+    id: 'L10',
+    type: 'lever',
+    badge: 'てこ 最終',
     title: '3連おもりの完全つり合い',
     mission: '左の3つのおもりの合計モーメントをすべてつり合わせよう！',
     tip: '左のモーメント合計は 60×5 + 40×3 + 30×1 = 450！複数の正解があるよ！',
@@ -184,6 +183,215 @@ const STAGES = [
     hand: [50, 50, 40, 30, 20],
   },
 ];
+
+/**
+ * 単元B：輪軸（全6ステージ）
+ * - rings: 使用する同心円の半径配列（例: [1, 2] または [1, 2, 3]）
+ * - leftItems: [{ slot: radius, weight }]（slot に半径を入れる）
+ */
+const WHEEL_STAGES = [
+  {
+    id: 'W1',
+    type: 'wheel',
+    badge: '輪軸 1',
+    title: '大きな輪は小さな力で動く！',
+    mission: '半径1の輪に40g。半径2の輪なら何gでつり合う？',
+    tip: '輪軸も「重さ × 半径」のつり合い！半径が2倍の輪なら、半分の重さでつり合うよ。',
+    rings: [1, 2],
+    leftItems: [{ slot: 1, weight: 40 }],
+    hand: [20, 10, 30],
+  },
+  {
+    id: 'W2',
+    type: 'wheel',
+    badge: '輪軸 2',
+    title: '半径3倍の力くらべ',
+    mission: '左は半径3の輪に20g。右の半径1の輪でつり合わせよう',
+    tip: '左は 20g × 半径3 = 60。右の半径1の輪には何gを掛ければいい？',
+    rings: [1, 3],
+    leftItems: [{ slot: 3, weight: 20 }],
+    hand: [60, 30, 10],
+  },
+  {
+    id: 'W3',
+    type: 'wheel',
+    badge: '輪軸 3',
+    title: '3段輪軸のバランス',
+    mission: '左は半径2の輪に60g（モーメント120）。どの輪に掛ける？',
+    tip: '半径1・2・3の3つの輪から選べるよ。120 ÷ 半径 で考えてみよう！',
+    rings: [1, 2, 3],
+    leftItems: [{ slot: 2, weight: 60 }],
+    hand: [40, 30, 20],
+  },
+  {
+    id: 'W4',
+    type: 'wheel',
+    badge: '輪軸 4',
+    title: '2つの輪に力を分散！',
+    mission: '左は半径3の輪に50g（合計150）。複数の輪を組み合わせてつり合わせよう',
+    tip: '右側の「重さ × 半径」の合計が150になればOK！同じ輪に重ね掛けもできるよ。',
+    rings: [1, 2, 3],
+    leftItems: [{ slot: 3, weight: 50 }],
+    hand: [40, 30, 20, 10],
+  },
+  {
+    id: 'W5',
+    type: 'wheel',
+    badge: '輪軸 5',
+    title: '左にも2つのおもり！',
+    mission: '半径3に30g、半径1に40g。左の合計モーメントを計算しよう',
+    tip: '左の合計は 30×3 + 40×1 = 130！右の輪を組み合わせて130をつくろう。',
+    rings: [1, 2, 3],
+    leftItems: [
+      { slot: 3, weight: 30 },
+      { slot: 1, weight: 40 },
+    ],
+    hand: [50, 30, 20, 10],
+  },
+  {
+    id: 'W6',
+    type: 'wheel',
+    badge: '輪軸 最終',
+    title: '大輪(半径4)のマスター試験',
+    mission: '半径4に30g、半径2に50g（合計220）。輪軸を完全マスターしよう！',
+    tip: '左は 30×4 + 50×2 = 220！半径4に50gを掛けると200、あと20をどこに掛ける？',
+    isFinal: true,
+    rings: [1, 2, 4],
+    leftItems: [
+      { slot: 4, weight: 30 },
+      { slot: 2, weight: 50 },
+    ],
+    hand: [50, 40, 20, 10],
+  },
+];
+
+/**
+ * 単元C：滑車（全6ステージ）
+ * - pulleyType: 'fixed' | 'movable' | 'block3' | 'double_movable'
+ * - loadWeight: 左に吊るされた荷物の重さ(g)
+ * - pulleyWeight: 動滑車自身の重さ(g)（0なら軽くて無視できる）
+ * - requiredWeight: 右側のフックに必要な合計重さ(g)
+ */
+const PULLEY_STAGES = [
+  {
+    id: 'P1',
+    type: 'pulley',
+    pulleyType: 'fixed',
+    badge: '滑車 1',
+    title: '定滑車のしくみ',
+    mission: '定滑車は「力の向きを変える」だけ！40gとつり合う重さは？',
+    tip: '定滑車では必要な力は変わらないよ。左と同じ重さを右のフックに掛けよう！',
+    loadWeight: 40,
+    pulleyWeight: 0,
+    requiredWeight: 40,
+    hand: [40, 20, 10],
+  },
+  {
+    id: 'P2',
+    type: 'pulley',
+    pulleyType: 'movable',
+    badge: '滑車 2',
+    title: '動滑車で力は半分！',
+    mission: '動滑車は2本のひもで支えるよ。60gの荷物をつり合わせるには？',
+    tip: '動滑車（重さ無視）は2本のひもで半分ずつ支えるので、必要な力は 60g ÷ 2！',
+    loadWeight: 60,
+    pulleyWeight: 0,
+    requiredWeight: 30,
+    hand: [60, 30, 20],
+  },
+  {
+    id: 'P3',
+    type: 'pulley',
+    pulleyType: 'movable',
+    badge: '滑車 3',
+    title: 'おもりを重ねて100gを持ち上げる',
+    mission: '100gの荷物を動滑車で支えているよ。複数のおもりを重ねてつり合わせよう',
+    tip: '100g ÷ 2 = 50g！右のフックにはおもりを最大3個まで重ねて掛けられるよ。',
+    loadWeight: 100,
+    pulleyWeight: 0,
+    requiredWeight: 50,
+    hand: [30, 20, 10, 40],
+  },
+  {
+    id: 'P4',
+    type: 'pulley',
+    pulleyType: 'movable',
+    badge: '滑車 4',
+    title: '動滑車の重さも考えよう！',
+    mission: '荷物60g＋動滑車20g！中学理科の超頻出パターンに挑戦',
+    tip: '動滑車もいっしょに持ち上げるので、(荷物60g + 動滑車20g) ÷ 2 で計算しよう！',
+    loadWeight: 60,
+    pulleyWeight: 20,
+    requiredWeight: 40,
+    hand: [40, 30, 20, 10],
+  },
+  {
+    id: 'P5',
+    type: 'pulley',
+    pulleyType: 'block3',
+    badge: '滑車 5',
+    title: '3本がけ滑車で力は 1/3！',
+    mission: '動滑車を3本のひもで支えているよ。90gをつり合わせる重さは？',
+    tip: '動滑車を上向きに支えるひもが3本あるから、必要な力は 90g ÷ 3 になるよ！',
+    loadWeight: 90,
+    pulleyWeight: 0,
+    requiredWeight: 30,
+    hand: [50, 30, 20, 10],
+  },
+  {
+    id: 'P6',
+    type: 'pulley',
+    pulleyType: 'double_movable',
+    badge: '滑車 最終',
+    title: '2連の動滑車で力は 1/4！',
+    mission: '動滑車を2段重ねた強力システム！120gをつり合わせよう',
+    tip: '1段目で半分（120÷2=60g）、2段目でさらに半分（60÷2=30g）になるよ！',
+    isFinal: true,
+    loadWeight: 120,
+    pulleyWeight: 0,
+    requiredWeight: 30,
+    hand: [60, 40, 20, 10],
+  },
+];
+
+const COURSES = {
+  lever: {
+    id: 'lever',
+    emoji: '⚖️',
+    name: 'てこコース',
+    shortName: 'てこ',
+    desc: '基本のつり合い〜ズレた支点・3連おもり',
+    formula: '左の「重さ × 距離」 ＝ 右の「重さ × 距離」',
+    stages: LEVER_STAGES,
+  },
+  wheel: {
+    id: 'wheel',
+    emoji: '🎡',
+    name: '輪軸コース',
+    shortName: '輪軸',
+    desc: '大小の輪で力くらべ・3段輪軸の応用',
+    formula: '左の「重さ × 半径」 ＝ 右の「重さ × 半径」',
+    stages: WHEEL_STAGES,
+  },
+  pulley: {
+    id: 'pulley',
+    emoji: '🪝',
+    name: '滑車コース',
+    shortName: '滑車',
+    desc: '定滑車・動滑車・滑車の重さ・2連滑車',
+    formula: '動滑車は支えるひもの本数で割る（滑車の重さも足す）',
+    stages: PULLEY_STAGES,
+  },
+  all: {
+    id: 'all',
+    emoji: '🎓',
+    name: '総合マスター',
+    shortName: '全22問',
+    desc: 'てこ(10) → 輪軸(6) → 滑車(6) を完全制覇！',
+    formula: 'てこ・輪軸・滑車の3大原理をまとめて制覇しよう！',
+    stages: [...LEVER_STAGES, ...WHEEL_STAGES, ...PULLEY_STAGES],
+  },
+};
 
 function injectStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -814,15 +1022,96 @@ function injectStyles() {
       color: #64748b;
       text-align: center;
     }
+    .lvlb-course-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px;
+      width: 100%;
+      margin-top: 6px;
+    }
+    .lvlb-course-card {
+      appearance: none;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 13px 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s, background 0.15s;
+      font-family: inherit;
+    }
+    .lvlb-course-card:hover {
+      transform: translateY(-2px);
+      border-color: #f59e0b;
+      box-shadow: 0 8px 18px rgba(245, 158, 11, 0.16);
+      background: #fffbeb;
+    }
+    .lvlb-course-card.lvlb-course-all {
+      border-color: #38bdf8;
+      background: linear-gradient(135deg, #f0f9ff 0%, #fffbeb 100%);
+    }
+    .lvlb-course-card.lvlb-course-all:hover {
+      border-color: #0284c7;
+      box-shadow: 0 8px 18px rgba(14, 165, 233, 0.18);
+    }
+    .lvlb-course-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .lvlb-course-name {
+      font-size: 15px;
+      font-weight: 900;
+      color: #0f172a;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .lvlb-course-count {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+    .lvlb-course-all .lvlb-course-count {
+      background: #e0f2fe;
+      color: #0369a1;
+      border-color: #7dd3fc;
+    }
+    .lvlb-course-desc {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .lvlb-course-cta {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 900;
+      color: #d97706;
+    }
+    .lvlb-course-all .lvlb-course-cta {
+      color: #0284c7;
+    }
   `;
   document.head.appendChild(style);
 }
 
-function getRank(score, clearedCount) {
-  if (clearedCount === STAGES.length && score >= 9000) return 'S+';
-  if (clearedCount === STAGES.length && score >= 7800) return 'S';
-  if (score >= 6000) return 'A';
-  if (score >= 3800) return 'B';
+function getRank(score, clearedCount, totalStages) {
+  if (totalStages <= 0) return 'C';
+  const maxPossible = totalStages * 1000;
+  const ratio = score / maxPossible;
+  if (clearedCount === totalStages && ratio >= 0.88) return 'S+';
+  if (clearedCount === totalStages && ratio >= 0.74) return 'S';
+  if (ratio >= 0.58) return 'A';
+  if (ratio >= 0.35) return 'B';
   return 'C';
 }
 
@@ -844,6 +1133,7 @@ export function mount(container, ctx) {
 
   // ゲーム状態
   let screen = 'title'; // 'title' | 'play' | 'result'
+  let currentCourseId = 'lever'; // 'lever' | 'wheel' | 'pulley' | 'all'
   let stageIndex = 0;
   let totalScore = 0;
   let clearedCount = 0;
@@ -854,7 +1144,7 @@ export function mount(container, ctx) {
   let selectedHandIdx = -1; // 手持ち配列のインデックス
   let kbCursorSlot = 1; // キーボード用右フックカーソル
   let stageClearedLock = false;
-  let balanceHoldTime = 0; // 水平キープ時間（秒）
+  let balanceHoldTime = 0; // つり合いキープ時間（秒）
   let chargeSoundPlayed = false;
 
   // 現在ステージの配置状態
@@ -864,13 +1154,13 @@ export function mount(container, ctx) {
   let actionHistory = [];
 
   // 物理シミュレーション状態
-  let beamAngle = 0;       // ラジアン（正＝右に傾く、負＝左に傾く）
+  let beamAngle = 0;       // てこ傾き / 輪軸回転 / 滑車オフセット兼用（正＝右が重い、負＝左が重い）
   let beamAngularVel = 0;
   let pulseTime = 0;
   let lastFrameTs = 0;
   let particles = [];
   let energyBeams = [];
-  let hookHitBoxes = []; // [{ slot, x, y, r }] 毎フレーム更新
+  let hookHitBoxes = []; // [{ slot, x, y, rx, ry }] 毎フレーム更新
   let hoveredSlot = null;
 
   // DOM生成
@@ -882,7 +1172,7 @@ export function mount(container, ctx) {
   const seasonInfo = ctx.score.getSeasonInfo();
   let monthlyBest = ctx.score.getBest(meta.id);
 
-  // ヘッダー描画
+  // コンパクト上部バー（play/result時にコース切替・進捗・スコアを表示）
   const header = document.createElement('header');
   header.className = 'lvlb-header';
   root.appendChild(header);
@@ -904,42 +1194,70 @@ export function mount(container, ctx) {
   let trayGuideEl = null;
   let hintBtnEl = null;
 
+  function activeCourse() {
+    return COURSES[currentCourseId] || COURSES.lever;
+  }
+
+  function activeStages() {
+    return activeCourse().stages;
+  }
+
   function renderHeader() {
-    const muted = ctx.sound.isMuted();
+    if (screen === 'title') {
+      header.style.display = 'none';
+      return;
+    }
+    header.style.display = 'flex';
+    const course = activeCourse();
+    const stages = activeStages();
     header.innerHTML = `
       <div class="lvlb-header-left">
-        <button type="button" class="lvlb-btn-exit" data-action="exit">← もどる</button>
+        <button type="button" class="lvlb-btn-exit" data-action="courses">📚 コース選択</button>
         <div class="lvlb-brand">
-          <span>⚖️</span>
-          <span>てこ＆モーメント大実験室</span>
+          <span>${course.emoji}</span>
+          <span>${course.name}</span>
         </div>
       </div>
       <div class="lvlb-header-stats">
-        ${screen === 'play' ? `<span class="lvlb-pill lvlb-pill-blue">Stage ${stageIndex + 1} / ${STAGES.length}</span>` : ''}
+        ${screen === 'play' ? `<span class="lvlb-pill lvlb-pill-blue">Stage ${stageIndex + 1} / ${stages.length}</span>` : ''}
         <span class="lvlb-pill">⚡ スコア ${totalScore.toLocaleString()}</span>
         <span class="lvlb-pill lvlb-pill-green">🏆 今月BEST ${monthlyBest.toLocaleString()}</span>
-        <button type="button" class="lvlb-btn-mute" data-action="mute" title="サウンド切替">${muted ? '🔇' : '🔊'}</button>
       </div>
     `;
-    header.querySelector('[data-action="exit"]').addEventListener('click', () => {
+    header.querySelector('[data-action="courses"]').addEventListener('click', () => {
       ctx.sound.play('click');
-      ctx.onExit();
-    });
-    header.querySelector('[data-action="mute"]').addEventListener('click', () => {
-      ctx.sound.toggleMute();
-      renderHeader();
+      renderTitle();
     });
   }
 
   function currentStage() {
-    return STAGES[stageIndex];
+    const stages = activeStages();
+    return stages[stageIndex] || stages[0];
   }
 
   function getRightSlots(stage) {
+    if (stage.type === 'wheel') return stage.rings;
+    if (stage.type === 'pulley') return [1];
     return SLOTS.filter((s) => s > stage.fulcrum);
   }
 
   function calcMoments(stage) {
+    if (stage.type === 'wheel') {
+      let left = 0;
+      for (const item of stage.leftItems) {
+        left += item.weight * item.slot; // slot = radius
+      }
+      let right = 0;
+      for (const p of placedRight) {
+        right += p.weight * p.slot;
+      }
+      return { left, right, diff: right - left };
+    }
+    if (stage.type === 'pulley') {
+      const left = stage.requiredWeight;
+      const right = placedRight.reduce((acc, p) => acc + p.weight, 0);
+      return { left, right, diff: right - left };
+    }
     let left = 0;
     for (const item of stage.leftItems) {
       const dist = Math.abs(item.slot - stage.fulcrum);
@@ -953,11 +1271,54 @@ export function mount(container, ctx) {
     return { left, right, diff: right - left };
   }
 
-  function formatSideFormula(items, fulcrum) {
-    if (!items.length) return '0';
-    const terms = items.map((it) => `${it.weight}g × ${Math.abs(it.slot - fulcrum)}`);
-    const sum = items.reduce((acc, it) => acc + it.weight * Math.abs(it.slot - fulcrum), 0);
-    return `${terms.join(' + ')} = ${sum}`;
+  function formatStageFormulas(stage) {
+    if (stage.type === 'wheel') {
+      const leftTerms = stage.leftItems.map((it) => `${it.weight}g × 半径${it.slot}`);
+      const leftSum = stage.leftItems.reduce((a, it) => a + it.weight * it.slot, 0);
+      const rightTerms = placedRight.map((p) => `${p.weight}g × 半径${p.slot}`);
+      const rightSum = placedRight.reduce((a, p) => a + p.weight * p.slot, 0);
+      return {
+        leftLabel: '左',
+        leftEq: `${leftTerms.join(' + ')} = ${leftSum}`,
+        rightLabel: '右',
+        rightEq: rightTerms.length ? `${rightTerms.join(' + ')} = ${rightSum}` : '0',
+        unit: '',
+      };
+    }
+    if (stage.type === 'pulley') {
+      let leftEq = `${stage.loadWeight}g`;
+      if (stage.pulleyType === 'movable') {
+        leftEq = stage.pulleyWeight > 0
+          ? `(${stage.loadWeight}g + 滑車${stage.pulleyWeight}g) ÷ 2 = ${stage.requiredWeight}g`
+          : `${stage.loadWeight}g ÷ 2 = ${stage.requiredWeight}g`;
+      } else if (stage.pulleyType === 'block3') {
+        leftEq = `${stage.loadWeight}g ÷ 3 = ${stage.requiredWeight}g`;
+      } else if (stage.pulleyType === 'double_movable') {
+        leftEq = `${stage.loadWeight}g ÷ 2 ÷ 2 = ${stage.requiredWeight}g`;
+      }
+      const rightSum = placedRight.reduce((a, p) => a + p.weight, 0);
+      const rightEq = placedRight.length
+        ? `${placedRight.map((p) => `${p.weight}g`).join(' + ')} = ${rightSum}g`
+        : '0g';
+      return {
+        leftLabel: '必要',
+        leftEq,
+        rightLabel: '右',
+        rightEq,
+        unit: 'g',
+      };
+    }
+    const leftTerms = stage.leftItems.map((it) => `${it.weight}g × ${Math.abs(it.slot - stage.fulcrum)}`);
+    const leftSum = stage.leftItems.reduce((acc, it) => acc + it.weight * Math.abs(it.slot - stage.fulcrum), 0);
+    const rightTerms = placedRight.map((it) => `${it.weight}g × ${Math.abs(it.slot - stage.fulcrum)}`);
+    const rightSum = placedRight.reduce((acc, it) => acc + it.weight * Math.abs(it.slot - stage.fulcrum), 0);
+    return {
+      leftLabel: '左',
+      leftEq: leftTerms.length ? `${leftTerms.join(' + ')} = ${leftSum}` : '0',
+      rightLabel: '右',
+      rightEq: rightTerms.length ? `${rightTerms.join(' + ')} = ${rightSum}` : '0',
+      unit: '',
+    };
   }
 
   function isHandUsed(handIdx) {
@@ -1013,45 +1374,41 @@ export function mount(container, ctx) {
     }
   }
 
-  // ===== タイトル画面 =====
+  // ===== タイトル画面（コース選択） =====
   function renderTitle() {
     screen = 'title';
     overlay.classList.remove('lvlb-open');
     renderHeader();
 
+    const courseList = [COURSES.lever, COURSES.wheel, COURSES.pulley, COURSES.all];
+
     main.innerHTML = `
       <section class="lvlb-card">
         <div class="lvlb-title-hero">
-          <span class="lvlb-title-badge">🔬 理科・中学物理 体感パズル ／ ${seasonInfo.label}</span>
-          <h1 class="lvlb-title-h1">⚖️ てこ＆モーメント大実験室</h1>
+          <span class="lvlb-title-badge">🔬 中学理科・物理 体感ラボ ／ 全22ステージ</span>
+          <h1 class="lvlb-title-h1">⚖️ てこ・輪軸・滑車 大実験室</h1>
           <p class="lvlb-title-sub">
-            左側のおもりとピタッと水平につり合わせて、てこの原理とモーメントを体感でマスターしよう！
+            おもりを掛けてピタッとつり合わせよう！てこ・輪軸・滑車の3大原理を体感でマスターできる実験パズル。
           </p>
-          <div class="lvlb-formula-banner">
-            <span>📐 てこの公式：</span>
-            <span>左の「重さ × 支点からの距離」 ＝ 右の「重さ × 支点からの距離」</span>
+
+          <div class="lvlb-course-grid">
+            ${courseList.map((c) => `
+              <button type="button" class="lvlb-course-card ${c.id === 'all' ? 'lvlb-course-all' : ''}" data-course="${c.id}">
+                <div class="lvlb-course-top">
+                  <span class="lvlb-course-name">${c.emoji} ${c.name}</span>
+                  <span class="lvlb-course-count">${c.stages.length}問</span>
+                </div>
+                <div class="lvlb-course-desc">${c.desc}</div>
+                <div class="lvlb-course-cta">▶ このコースを始める</div>
+              </button>
+            `).join('')}
           </div>
 
-          <div class="lvlb-howto-grid">
-            <div class="lvlb-howto-item">
-              <div class="lvlb-howto-title">1️⃣ おもりを選んでフックへ</div>
-              <p class="lvlb-howto-desc">下のおもりカードをタップして、天秤の右フックをタップするだけ！外すときはフックをもう一度タップ。</p>
-            </div>
-            <div class="lvlb-howto-item">
-              <div class="lvlb-howto-title">2️⃣ 段階的に学べる全10ステージ</div>
-              <p class="lvlb-howto-desc">入門から複数おもり、支点がズレる応用、3連おもりの最終問題まで段階的にチャレンジ！</p>
-            </div>
-            <div class="lvlb-howto-item">
-              <div class="lvlb-howto-title">3️⃣ ノーヒントで高得点！</div>
-              <p class="lvlb-howto-desc">迷ったら「💡 計算ヒント」も使えるよ。ノーヒント＆スピードクリアで月間ハイスコアを狙おう！</p>
-            </div>
+          <div class="lvlb-formula-banner" style="margin-top: 4px;">
+            <span>📐 基本ルール：</span>
+            <span>おもりを選んで右のフックへ配置 ／ 迷ったら「💡 計算ヒント」も使えるよ！</span>
           </div>
 
-          <div class="lvlb-btn-row" style="margin-top: 8px;">
-            <button type="button" class="lvlb-btn-primary" data-action="start">
-              ⚡ 実験をスタート！（全10ステージ）
-            </button>
-          </div>
           <div class="lvlb-kbd-help">
             PCキーボード対応：1〜5でおもり選択 ／ ←→でフック移動 ／ Space・Enterで配置 ／ Hでヒント
           </div>
@@ -1059,13 +1416,16 @@ export function mount(container, ctx) {
       </section>
     `;
 
-    main.querySelector('[data-action="start"]').addEventListener('click', () => {
-      ctx.sound.play('click');
-      startNewGame();
+    main.querySelectorAll('[data-course]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ctx.sound.play('click');
+        startNewGame(btn.dataset.course);
+      });
     });
   }
 
-  function startNewGame() {
+  function startNewGame(courseId = currentCourseId) {
+    currentCourseId = COURSES[courseId] ? courseId : 'lever';
     stageIndex = 0;
     totalScore = 0;
     clearedCount = 0;
@@ -1186,23 +1546,22 @@ export function mount(container, ctx) {
     if (!hintVisible) return;
 
     const st = currentStage();
-    const { left, right, diff } = calcMoments(st);
-    const leftEq = formatSideFormula(st.leftItems, st.fulcrum);
-    const rightEq = formatSideFormula(placedRight, st.fulcrum);
+    const { diff } = calcMoments(st);
+    const f = formatStageFormulas(st);
     let diffText = '';
     if (diff === 0 && placedRight.length > 0) {
       diffText = '✨ ピタッと一致！';
     } else if (diff < 0) {
-      diffText = `右があと +${Math.abs(diff)} たりないよ`;
+      diffText = `右があと +${Math.abs(diff)}${f.unit} たりないよ`;
     } else {
-      diffText = `右が ${diff} おもすぎるよ`;
+      diffText = `右が ${diff}${f.unit} おもすぎるよ`;
     }
 
     hintPanelEl.innerHTML = `
       <div class="lvlb-hint-eq">
-        <span class="lvlb-hint-badge">左：${leftEq}</span>
+        <span class="lvlb-hint-badge">${f.leftLabel}：${f.leftEq}</span>
         <span>⚖️</span>
-        <span class="lvlb-hint-badge">右：${rightEq}</span>
+        <span class="lvlb-hint-badge">${f.rightLabel}：${f.rightEq}</span>
       </div>
       <span class="lvlb-hint-diff ${diff === 0 && placedRight.length > 0 ? 'lvlb-ok' : ''}">${diffText}</span>
     `;
@@ -1237,7 +1596,8 @@ export function mount(container, ctx) {
     });
 
     if (selectedHandIdx >= 0 && !isHandUsed(selectedHandIdx)) {
-      trayGuideEl.textContent = `${st.hand[selectedHandIdx]}g を選択中 → 右側のフックをタップ！`;
+      const targetWord = st.type === 'wheel' ? '右側の輪のフック' : st.type === 'pulley' ? '右の引きひもフック' : '右側のフック';
+      trayGuideEl.textContent = `${st.hand[selectedHandIdx]}g を選択中 → ${targetWord}をタップ！`;
     } else if (placedRight.length > 0) {
       trayGuideEl.textContent = '外すときは掛けたフックをタップ！';
     } else {
@@ -1248,7 +1608,8 @@ export function mount(container, ctx) {
   function placeOrRemoveAtSlot(slot) {
     if (stageClearedLock) return;
     const st = currentStage();
-    if (slot <= st.fulcrum) return; // 右側のみ操作可能
+    const rightSlots = getRightSlots(st);
+    if (!rightSlots.includes(slot)) return; // 右側の有効フックのみ操作可能
 
     const existing = getPlacedAtSlot(slot);
 
@@ -1263,8 +1624,8 @@ export function mount(container, ctx) {
       actionHistory.push({ type: 'place', entry });
       ctx.sound.play('drop');
       // 少し下に衝撃を与える（物理感！）
-      const dist = Math.abs(slot - st.fulcrum);
-      beamAngularVel += Math.min(0.65, (weight * dist) / 260);
+      const factor = st.type === 'lever' ? Math.abs(slot - st.fulcrum) : st.type === 'wheel' ? slot : 2;
+      beamAngularVel += Math.min(0.65, (weight * factor) / 260);
       selectNextAvailableHand();
     } else if (existing.length > 0) {
       // 未選択なら一番下（最後）のおもりを外す
@@ -1381,22 +1742,24 @@ export function mount(container, ctx) {
       spawnEnergyBeams(w * 0.5, h * 0.52, w - 70, 42);
     }
 
-    const leftEq = formatSideFormula(st.leftItems, st.fulcrum);
-    const rightEq = formatSideFormula(placedRight, st.fulcrum);
-    const isLast = stageIndex === STAGES.length - 1;
+    const f = formatStageFormulas(st);
+    const stages = activeStages();
+    const course = activeCourse();
+    const isLast = stageIndex === stages.length - 1;
+    const clearIcon = st.type === 'wheel' ? '🎡' : st.type === 'pulley' ? '🪝' : '⚖️';
 
     safeTimeout(() => {
       overlay.innerHTML = `
         <div class="lvlb-modal">
-          <div style="font-size: 40px; line-height: 1;">${st.isFinal ? '⚖️🏆🎉' : '⚖️✨'}</div>
-          <h2 class="lvlb-modal-title">${st.isFinal ? '全10ステージ完全制覇！' : 'つり合い成功！'}</h2>
+          <div style="font-size: 40px; line-height: 1;">${isLast ? `${clearIcon}🏆🎉` : `${clearIcon}✨`}</div>
+          <h2 class="lvlb-modal-title">${isLast ? `${course.name} 完全制覇！` : 'つり合い成功！'}</h2>
           <p class="lvlb-modal-sub">
-            ${st.isFinal ? 'すべての実験をクリア！てことモーメントを完全マスター！' : `Stage ${st.id} クリア！（クリア ${clearedCount}/${STAGES.length}）`}
+            ${isLast ? `${course.name}（全${stages.length}問）を完全マスター！` : `${st.badge} クリア！（クリア ${clearedCount}/${stages.length}）`}
           </p>
           <div class="lvlb-eq-box">
-            <div>✅ ピタッと水平！つり合いの式：</div>
-            <div>左：${leftEq}</div>
-            <div>右：${rightEq}</div>
+            <div>✅ ピタッとつり合い！確認式：</div>
+            <div>${f.leftLabel}：${f.leftEq}</div>
+            <div>${f.rightLabel}：${f.rightEq}</div>
           </div>
           <div class="lvlb-score-breakdown">
             <span class="lvlb-bd-chip">基本 +${basePt}</span>
@@ -1429,10 +1792,12 @@ export function mount(container, ctx) {
     screen = 'result';
     overlay.classList.remove('lvlb-open');
 
+    const stages = activeStages();
+    const course = activeCourse();
     const res = ctx.score.submit(meta.id, totalScore);
     monthlyBest = res.best;
-    const rank = getRank(totalScore, clearedCount);
-    if (clearedCount === STAGES.length) {
+    const rank = getRank(totalScore, clearedCount, stages.length);
+    if (clearedCount === stages.length) {
       ctx.sound.play('win');
     }
     renderHeader();
@@ -1440,9 +1805,9 @@ export function mount(container, ctx) {
     main.innerHTML = `
       <section class="lvlb-card">
         <div class="lvlb-title-hero">
-          <span class="lvlb-title-badge">🔬 実験レポート ／ ${seasonInfo.label}</span>
+          <span class="lvlb-title-badge">🔬 ${course.name} 実験レポート ／ ${seasonInfo.label}</span>
           ${res.isNewRecord && totalScore > 0 ? '<span class="lvlb-new-record">🎉 NEW MONTHLY RECORD!</span>' : ''}
-          <h2 class="lvlb-title-h1">${clearedCount === STAGES.length ? '🏆 全10ステージ完全制覇おめでとう！' : '⚖️ 実験おつかれさま！'}</h2>
+          <h2 class="lvlb-title-h1">${clearedCount === stages.length ? `🏆 ${course.name} 全${stages.length}問制覇おめでとう！` : `${course.emoji} 実験おつかれさま！`}</h2>
           <div class="lvlb-result-rank">RANK ${rank}</div>
           <div class="lvlb-result-grid">
             <div class="lvlb-stat-box">
@@ -1451,7 +1816,7 @@ export function mount(container, ctx) {
             </div>
             <div class="lvlb-stat-box">
               <div class="lvlb-stat-label">クリアステージ</div>
-              <div class="lvlb-stat-val">${clearedCount} / ${STAGES.length}</div>
+              <div class="lvlb-stat-val">${clearedCount} / ${stages.length}</div>
             </div>
             <div class="lvlb-stat-box">
               <div class="lvlb-stat-label">ノーヒント達成</div>
@@ -1466,9 +1831,9 @@ export function mount(container, ctx) {
           <div class="lvlb-copy-toast" data-el="copy-toast"></div>
 
           <div class="lvlb-btn-row">
-            <button type="button" class="lvlb-btn-primary" data-action="retry">🔄 もういちど挑戦する</button>
+            <button type="button" class="lvlb-btn-primary" data-action="retry">🔄 このコースにもう一度</button>
+            <button type="button" class="lvlb-btn-secondary" data-action="title">📚 別のコースを選ぶ</button>
             <button type="button" class="lvlb-btn-secondary" data-action="share">📋 Discord用に結果をコピー</button>
-            <button type="button" class="lvlb-btn-secondary" data-action="title">🏠 タイトルへ</button>
           </div>
         </div>
       </section>
@@ -1476,7 +1841,7 @@ export function mount(container, ctx) {
 
     main.querySelector('[data-action="retry"]').addEventListener('click', () => {
       ctx.sound.play('click');
-      startNewGame();
+      startNewGame(currentCourseId);
     });
     main.querySelector('[data-action="title"]').addEventListener('click', () => {
       ctx.sound.play('click');
@@ -1488,7 +1853,7 @@ export function mount(container, ctx) {
         gameTitle: meta.title,
         scoreText: `${totalScore.toLocaleString()}点`,
         rank,
-        extra: `クリア ${clearedCount}/${STAGES.length}ステージ（ノーヒント ${noHintCount}回）`,
+        extra: `${course.name} クリア ${clearedCount}/${stages.length}問（ノーヒント ${noHintCount}回）`,
       });
       const toast = main.querySelector('[data-el="copy-toast"]');
       if (toast) {
@@ -1506,8 +1871,17 @@ export function mount(container, ctx) {
       const { diff } = calcMoments(st);
       const isBalanced = diff === 0 && placedRight.length > 0;
 
-      // 目標角度（最大約 ±17度 = ±0.30rad）
-      const targetAngle = isBalanced ? 0 : Math.max(-0.20, Math.min(0.20, diff / 340));
+      // 単元ごとに自然な目標傾き・回転・上下オフセットを計算
+      let targetAngle = 0;
+      if (!isBalanced) {
+        if (st.type === 'wheel') {
+          targetAngle = Math.max(-0.30, Math.min(0.30, diff / 180));
+        } else if (st.type === 'pulley') {
+          targetAngle = Math.max(-0.24, Math.min(0.24, diff / 75));
+        } else {
+          targetAngle = Math.max(-0.20, Math.min(0.20, diff / 340));
+        }
+      }
       const stiffness = 28;
       const damping = 5.6;
       const acc = (targetAngle - beamAngle) * stiffness - beamAngularVel * damping;
@@ -1566,7 +1940,8 @@ export function mount(container, ctx) {
   }
 
   function drawProgressGauge(g, w, cleared, chargingRatio) {
-    const dockW = 124;
+    const total = activeStages().length;
+    const dockW = 132;
     const dockH = 54;
     const x = w - dockW - 12;
     const y = 12;
@@ -1586,28 +1961,570 @@ export function mount(container, ctx) {
     g.fillText('進捗', x + 10, y + 19);
     g.fillStyle = '#0f172a';
     g.textAlign = 'right';
-    g.fillText(`${cleared} / ${STAGES.length}`, x + dockW - 10, y + 19);
+    g.fillText(`${cleared} / ${total}`, x + dockW - 10, y + 19);
 
-    // 10段階ステップランプ
-    const stepGap = 2.5;
     const innerW = dockW - 20;
-    const segW = (innerW - stepGap * (STAGES.length - 1)) / STAGES.length;
     const segY = y + 29;
     const segH = 12;
-    for (let i = 0; i < STAGES.length; i++) {
-      const sx = x + 10 + i * (segW + stepGap);
-      let color = '#e2e8f0';
-      if (i < cleared) {
-        color = '#10b981';
-      } else if (i === cleared && chargingRatio > 0.1) {
-        color = '#f59e0b';
+
+    if (total <= 10) {
+      const stepGap = 2.5;
+      const segW = (innerW - stepGap * (total - 1)) / total;
+      for (let i = 0; i < total; i++) {
+        const sx = x + 10 + i * (segW + stepGap);
+        let color = '#e2e8f0';
+        if (i < cleared) color = '#10b981';
+        else if (i === cleared && chargingRatio > 0.1) color = '#f59e0b';
+        g.fillStyle = color;
+        drawRoundedRect(g, sx, segY, segW, segH, 3);
+        g.fill();
       }
-      g.fillStyle = color;
-      drawRoundedRect(g, sx, segY, segW, segH, 3);
+    } else {
+      // 全22問コースは滑らかなプログレスバー表示
+      g.fillStyle = '#e2e8f0';
+      drawRoundedRect(g, x + 10, segY, innerW, segH, 6);
       g.fill();
+      const fillW = Math.max(0, Math.min(innerW, ((cleared + chargingRatio) / total) * innerW));
+      if (fillW > 2) {
+        g.fillStyle = chargingRatio > 0.1 ? '#f59e0b' : '#10b981';
+        drawRoundedRect(g, x + 10, segY, fillW, segH, 6);
+        g.fill();
+      }
     }
 
     g.restore();
+  }
+
+  // 共通：色分け分銅1個を描画
+  function drawWeightBlock(g, cx, topY, weight, bw = 46, bh = 30) {
+    const ws = getWeightStyle(weight);
+    // 上部リング
+    g.beginPath();
+    g.arc(cx, topY, 4, Math.PI, 0);
+    g.strokeStyle = ws.dark;
+    g.lineWidth = 2.2;
+    g.stroke();
+
+    drawRoundedRect(g, cx - bw / 2, topY, bw, bh, 8);
+    g.fillStyle = ws.bg;
+    g.fill();
+    g.lineWidth = 2.2;
+    g.strokeStyle = ws.dark;
+    g.stroke();
+
+    g.fillStyle = ws.text;
+    g.font = `900 ${weight >= 100 ? 11 : 12.5}px sans-serif`;
+    g.textAlign = 'center';
+    g.fillText(`${weight}g`, cx, topY + bh * 0.65);
+  }
+
+  // 共通：右側の操作フック＋配置ガイド＋重ね掛け分銅を描画
+  function drawInteractiveRightHook(g, hookX, hookY, slot, labelText, hasSelectedHand, isKbMode) {
+    hookHitBoxes.push({
+      slot,
+      x: hookX,
+      y: hookY + 26,
+      rx: 28,
+      ry: 112,
+    });
+
+    const isHover = hoveredSlot === slot || (isKbMode && kbCursorSlot === slot);
+    const placedHere = getPlacedAtSlot(slot);
+
+    g.save();
+    g.strokeStyle = isHover ? '#0284c7' : '#64748b';
+    g.lineWidth = isHover ? 3.2 : 2.4;
+    g.beginPath();
+    g.moveTo(hookX, hookY - 2);
+    g.lineTo(hookX, hookY + 11);
+    g.arc(hookX, hookY + 14.5, 4.8, -Math.PI * 0.5, Math.PI * 1.15);
+    g.stroke();
+
+    // フックの小さなラベル（輪軸の半径表示など）
+    if (labelText) {
+      g.fillStyle = isHover ? '#0369a1' : '#475569';
+      g.font = '800 11px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(labelText, hookX, hookY - 6);
+    }
+
+    // 配置可能ガイド
+    if (!stageClearedLock && (hasSelectedHand || isHover) && placedHere.length < MAX_STACK_PER_HOOK) {
+      const guideY = hookY + 25 + placedHere.length * 32;
+      const pulse = 0.55 + 0.35 * Math.sin(pulseTime * 6);
+      g.beginPath();
+      g.arc(hookX, guideY, isHover ? 16 : 12, 0, Math.PI * 2);
+      g.fillStyle = isHover
+        ? 'rgba(14, 165, 233, 0.24)'
+        : `rgba(14, 165, 233, ${0.09 + pulse * 0.1})`;
+      g.fill();
+      g.setLineDash([4, 3]);
+      g.strokeStyle = isHover ? '#0284c7' : 'rgba(2, 132, 199, 0.55)';
+      g.lineWidth = isHover ? 2.5 : 1.5;
+      g.stroke();
+      g.setLineDash([]);
+      if (isHover && hasSelectedHand) {
+        g.fillStyle = '#0369a1';
+        g.font = '900 12px sans-serif';
+        g.textAlign = 'center';
+        g.fillText('＋', hookX, guideY + 4);
+      }
+    }
+
+    // 配置済みおもり（最大3段）
+    placedHere.forEach((p, idx) => {
+      const wy = hookY + 18 + idx * 32;
+      if (idx > 0) {
+        g.strokeStyle = '#64748b';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(hookX, wy - 6);
+        g.lineTo(hookX, wy);
+        g.stroke();
+      }
+      drawWeightBlock(g, hookX, wy, p.weight, 44, 27);
+    });
+
+    g.restore();
+  }
+
+  // ===== 輪軸（Wheel & Axle）描画 =====
+  function renderWheelApparatus(g, st, w, h, tableY, isBalanced, hasSelectedHand, isKbMode) {
+    const cx = w * 0.5;
+    const cy = Math.max(108, Math.min(tableY - 140, Math.round(h * 0.40)));
+    const maxRingVal = Math.max(...st.rings);
+    const maxRadiusPx = Math.min(108, (w * 0.34), cy - 32);
+    const unitR = maxRadiusPx / maxRingVal;
+
+    // 輪の色（半径別に見やすく色分け）
+    const RING_PALETTE = {
+      1: { fill: '#e0f2fe', stroke: '#0284c7', text: '#0369a1' },
+      2: { fill: '#fef3c7', stroke: '#d97706', text: '#92400e' },
+      3: { fill: '#d1fae5', stroke: '#059669', text: '#065f46' },
+      4: { fill: '#ede9fe', stroke: '#7c3aed', text: '#5b21b6' },
+    };
+
+    // 支柱（天井から中心軸へ）
+    g.save();
+    g.fillStyle = '#cbd5e1';
+    g.fillRect(0, 0, w, 10);
+    g.fillStyle = '#94a3b8';
+    g.fillRect(0, 10, w, 3);
+    g.strokeStyle = '#64748b';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(cx, 12);
+    g.lineTo(cx, cy);
+    g.stroke();
+    g.restore();
+
+    // 同心円（大きい輪から順に描画）
+    const sortedRings = [...st.rings].sort((a, b) => b - a);
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(beamAngle);
+
+    for (const rVal of sortedRings) {
+      const rPx = rVal * unitR;
+      const pal = RING_PALETTE[rVal] || RING_PALETTE[1];
+      g.beginPath();
+      g.arc(0, 0, rPx, 0, Math.PI * 2);
+      g.fillStyle = isBalanced ? '#d1fae5' : pal.fill;
+      g.fill();
+      g.lineWidth = 3;
+      g.strokeStyle = isBalanced ? '#059669' : pal.stroke;
+      g.stroke();
+
+      // スポーク（回転が目で見てわかるように）
+      g.strokeStyle = isBalanced ? 'rgba(5, 150, 105, 0.35)' : 'rgba(100, 116, 139, 0.28)';
+      g.lineWidth = 1.6;
+      for (let k = 0; k < 4; k++) {
+        const ang = (Math.PI / 2) * k;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(Math.cos(ang) * rPx, Math.sin(ang) * rPx);
+        g.stroke();
+      }
+    }
+
+    // 水平基準マーカー（回転軸上の赤い針 → つり合うと緑で水平！）
+    g.strokeStyle = isBalanced ? '#059669' : '#ef4444';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(-maxRadiusPx * 0.92, 0);
+    g.lineTo(maxRadiusPx * 0.92, 0);
+    g.stroke();
+
+    // 中心軸ピン
+    g.beginPath();
+    g.arc(0, 0, 8, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = '#334155';
+    g.stroke();
+    g.restore();
+
+    // 各輪の上部に「半径◯」ラベルを表示（回転せず見やすく固定）
+    for (const rVal of sortedRings) {
+      const rPx = rVal * unitR;
+      const pal = RING_PALETTE[rVal] || RING_PALETTE[1];
+      g.save();
+      const lx = cx;
+      const ly = cy - rPx + 12;
+      drawRoundedRect(g, lx - 22, ly - 9, 44, 17, 6);
+      g.fillStyle = 'rgba(255,255,255,0.92)';
+      g.fill();
+      g.lineWidth = 1.4;
+      g.strokeStyle = pal.stroke;
+      g.stroke();
+      g.fillStyle = pal.text;
+      g.font = '900 10.5px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(`半径${rVal}`, lx, ly + 3.5);
+      g.restore();
+    }
+
+    // 左側の固定おもり（接点 cx - rPx から真下に垂れる）
+    const baseRopeY = cy + maxRadiusPx + 16;
+    for (const item of st.leftItems) {
+      const rPx = item.slot * unitR;
+      const ropeX = cx - rPx;
+      // 回転角に応じて左のひもが上下（beamAngle負＝左重い＝左が下がる）
+      const dy = -beamAngle * rPx * 0.65;
+      const weightTopY = Math.min(tableY - 40, Math.max(cy + 20, baseRopeY + dy));
+
+      g.save();
+      g.strokeStyle = '#475569';
+      g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(ropeX, cy);
+      g.lineTo(ropeX, weightTopY);
+      g.stroke();
+
+      // 接点ドット
+      g.beginPath();
+      g.arc(ropeX, cy, 4, 0, Math.PI * 2);
+      g.fillStyle = '#475569';
+      g.fill();
+
+      drawWeightBlock(g, ropeX, weightTopY, item.weight, 48, 32);
+      g.restore();
+    }
+
+    // 右側の操作フック（各輪の右接点 cx + rPx から真下に垂れる）
+    for (const rVal of st.rings) {
+      const rPx = rVal * unitR;
+      const ropeX = cx + rPx;
+      const dy = beamAngle * rPx * 0.65;
+      const hookY = Math.min(tableY - 96, Math.max(cy + 16, baseRopeY - 12 + dy));
+
+      g.save();
+      g.strokeStyle = '#0284c7';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(ropeX, cy);
+      g.lineTo(ropeX, hookY);
+      g.stroke();
+
+      g.beginPath();
+      g.arc(ropeX, cy, 4, 0, Math.PI * 2);
+      g.fillStyle = '#0284c7';
+      g.fill();
+      g.restore();
+
+      drawInteractiveRightHook(g, ropeX, hookY, rVal, `r=${rVal}`, hasSelectedHand, isKbMode);
+    }
+  }
+
+  // ===== 滑車（Pulley）描画ヘルパー =====
+  function drawPulleyWheel(g, px, py, radius, rotAngle, isBalanced, labelText) {
+    g.save();
+    g.translate(px, py);
+    g.rotate(rotAngle);
+
+    // 外輪
+    g.beginPath();
+    g.arc(0, 0, radius, 0, Math.PI * 2);
+    g.fillStyle = isBalanced ? '#d1fae5' : '#fef3c7';
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = isBalanced ? '#059669' : '#d97706';
+    g.stroke();
+
+    // 溝の内輪
+    g.beginPath();
+    g.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
+    g.lineWidth = 1.6;
+    g.strokeStyle = isBalanced ? '#10b981' : '#f59e0b';
+    g.stroke();
+
+    // スポーク
+    g.strokeStyle = '#92400e';
+    g.lineWidth = 1.8;
+    for (let k = 0; k < 3; k++) {
+      const a = (Math.PI * 2 * k) / 3;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(Math.cos(a) * radius * 0.72, Math.sin(a) * radius * 0.72);
+      g.stroke();
+    }
+
+    // 軸
+    g.beginPath();
+    g.arc(0, 0, 5, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.lineWidth = 2.2;
+    g.strokeStyle = '#334155';
+    g.stroke();
+    g.restore();
+
+    if (labelText) {
+      g.save();
+      g.font = '800 10.5px sans-serif';
+      const tw = g.measureText(labelText).width + 12;
+      drawRoundedRect(g, px - tw / 2, py - radius - 22, tw, 17, 6);
+      g.fillStyle = 'rgba(255,255,255,0.92)';
+      g.fill();
+      g.lineWidth = 1.4;
+      g.strokeStyle = '#f59e0b';
+      g.stroke();
+      g.fillStyle = '#92400e';
+      g.textAlign = 'center';
+      g.fillText(labelText, px, py - radius - 10);
+      g.restore();
+    }
+  }
+
+  function renderPulleyApparatus(g, st, w, h, tableY, isBalanced, hasSelectedHand, isKbMode) {
+    const ceilY = 26;
+    // 天井ビーム
+    g.save();
+    g.fillStyle = '#e2e8f0';
+    g.fillRect(w * 0.14, 0, w * 0.72, ceilY);
+    g.strokeStyle = '#94a3b8';
+    g.lineWidth = 1.5;
+    for (let hx = w * 0.15; hx < w * 0.85; hx += 16) {
+      g.beginPath();
+      g.moveTo(hx, ceilY);
+      g.lineTo(hx + 10, 4);
+      g.stroke();
+    }
+    g.fillStyle = '#64748b';
+    g.fillRect(w * 0.14, ceilY - 3, w * 0.72, 4);
+    g.restore();
+
+    const cx = w * 0.5;
+    // beamAngle 正＝右重い（右下がる・左上がる）、負＝左重い（左下がる・右上がる）
+    const shiftY = beamAngle * 75;
+    const ropeColor = isBalanced ? '#059669' : '#475569';
+    const r = 24;
+
+    if (st.pulleyType === 'fixed') {
+      const py = ceilY + 42;
+      // 天井取付金具
+      g.save();
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(cx, ceilY);
+      g.lineTo(cx, py);
+      g.stroke();
+
+      const leftX = cx - r;
+      const rightX = cx + r;
+      const leftY = Math.min(tableY - 44, Math.max(py + 36, py + 90 - shiftY));
+      const rightHookY = Math.min(tableY - 96, Math.max(py + 28, py + 78 + shiftY));
+
+      // ロープ
+      g.strokeStyle = ropeColor;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(leftX, leftY);
+      g.lineTo(leftX, py);
+      g.arc(cx, py, r, Math.PI, 0, false);
+      g.lineTo(rightX, rightHookY);
+      g.stroke();
+      g.restore();
+
+      drawPulleyWheel(g, cx, py, r, beamAngle * 3, isBalanced, '定滑車');
+      drawWeightBlock(g, leftX, leftY, st.loadWeight, 52, 34);
+      drawInteractiveRightHook(g, rightX, rightHookY, 1, 'ひきひも', hasSelectedHand, isKbMode);
+    } else if (st.pulleyType === 'movable') {
+      const movX = cx - 56;
+      const fixX = movX + r * 2;
+      const fixY = ceilY + 38;
+      const movY = Math.min(tableY - 88, Math.max(ceilY + 78, ceilY + 112 - shiftY * 0.65));
+      const rightX = fixX + r;
+      const rightHookY = Math.min(tableY - 98, Math.max(fixY + 26, fixY + 72 + shiftY));
+
+      g.save();
+      // 定滑車の天井金具
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(fixX, ceilY);
+      g.lineTo(fixX, fixY);
+      g.stroke();
+
+      // ロープ（天井左固定 → 動滑車下回り → 定滑車上回り → 右フック）
+      g.strokeStyle = ropeColor;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(movX - r, ceilY);
+      g.lineTo(movX - r, movY);
+      g.arc(movX, movY, r, Math.PI, 0, true);
+      g.lineTo(fixX - r, fixY);
+      g.arc(fixX, fixY, r, Math.PI, 0, false);
+      g.lineTo(rightX, rightHookY);
+      g.stroke();
+
+      // 動滑車から荷物への連結
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(movX, movY);
+      g.lineTo(movX, movY + r + 14);
+      g.stroke();
+
+      // 支えるひも2本ガイド（① ②）
+      g.fillStyle = '#0284c7';
+      g.font = '800 11px sans-serif';
+      g.textAlign = 'center';
+      g.fillText('①', movX - r - 12, (ceilY + movY) * 0.5);
+      g.fillText('②', movX + r + 12, (fixY + movY) * 0.5 + 8);
+      g.restore();
+
+      const movLabel = st.pulleyWeight > 0 ? `動滑車 ${st.pulleyWeight}g` : '動滑車 (軽)';
+      drawPulleyWheel(g, movX, movY, r, -beamAngle * 2.5, isBalanced, movLabel);
+      drawPulleyWheel(g, fixX, fixY, r, beamAngle * 3, isBalanced, '定滑車');
+      drawWeightBlock(g, movX, movY + r + 14, st.loadWeight, 56, 34);
+      drawInteractiveRightHook(g, rightX, rightHookY, 1, 'ひきひも', hasSelectedHand, isKbMode);
+    } else if (st.pulleyType === 'block3') {
+      // 3本がけ組み合わせ滑車（動滑車を3本のひもで支える → 1/3）
+      const movX = cx - 48;
+      const fixX = cx + 48;
+      const fixY = ceilY + 38;
+      const movY = Math.min(tableY - 88, Math.max(ceilY + 86, ceilY + 114 - shiftY * 0.55));
+      const rightX = fixX + r;
+      const rightHookY = Math.min(tableY - 98, Math.max(fixY + 26, fixY + 72 + shiftY));
+
+      g.save();
+      // 定滑車の天井金具
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(fixX, ceilY);
+      g.lineTo(fixX, fixY);
+      g.stroke();
+
+      // 3本の支えひも（左・中・右）＋定滑車経由で引きひもへ
+      g.strokeStyle = ropeColor;
+      g.lineWidth = 2.8;
+      // 1本目（天井 → 動滑車左）
+      g.beginPath();
+      g.moveTo(movX - r, ceilY);
+      g.lineTo(movX - r, movY);
+      g.stroke();
+      // 2本目（動滑車中央軸 → 天井）
+      g.beginPath();
+      g.moveTo(movX, ceilY);
+      g.lineTo(movX, movY - r);
+      g.stroke();
+      // 3本目（動滑車右 → 定滑車左 → 上回り → 右フック）
+      g.beginPath();
+      g.moveTo(movX - r, movY);
+      g.arc(movX, movY, r, Math.PI, 0, true);
+      g.lineTo(fixX - r, fixY);
+      g.arc(fixX, fixY, r, Math.PI, 0, false);
+      g.lineTo(rightX, rightHookY);
+      g.stroke();
+
+      // 荷物連結
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(movX, movY);
+      g.lineTo(movX, movY + r + 14);
+      g.stroke();
+
+      // 3本ガイド表示
+      g.fillStyle = '#0284c7';
+      g.font = '800 11px sans-serif';
+      g.textAlign = 'center';
+      g.fillText('①', movX - r - 11, ceilY + 46);
+      g.fillText('②', movX + 10, ceilY + 46);
+      g.fillText('③', movX + r + 14, ceilY + 62);
+      g.restore();
+
+      drawPulleyWheel(g, movX, movY, r, -beamAngle * 2.2, isBalanced, '3本がけ動滑車');
+      drawPulleyWheel(g, fixX, fixY, r, beamAngle * 3, isBalanced, '定滑車');
+      drawWeightBlock(g, movX, movY + r + 14, st.loadWeight, 56, 34);
+      drawInteractiveRightHook(g, rightX, rightHookY, 1, 'ひきひも', hasSelectedHand, isKbMode);
+    } else {
+      // double_movable: 2連の動滑車＋定滑車（1/2 × 1/2 = 1/4）
+      const rSm = 20;
+      const m1X = cx - 92;
+      const m2X = m1X + rSm * 2;
+      const fixX = m2X + rSm * 2;
+      const fixY = ceilY + 36;
+      const m2Y = Math.min(tableY - 125, Math.max(ceilY + 66, ceilY + 86 - shiftY * 0.55));
+      const m1Y = Math.min(tableY - 82, Math.max(m2Y + 34, m2Y + 50 - shiftY * 0.25));
+      const rightX = fixX + rSm;
+      const rightHookY = Math.min(tableY - 96, Math.max(fixY + 24, fixY + 72 + shiftY));
+
+      g.save();
+      // 定滑車金具
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(fixX, ceilY);
+      g.lineTo(fixX, fixY);
+      g.stroke();
+
+      // 1段目ロープ（天井 → 動滑車1下回り → 動滑車2の軸へ）
+      g.strokeStyle = ropeColor;
+      g.lineWidth = 2.8;
+      g.beginPath();
+      g.moveTo(m1X - rSm, ceilY);
+      g.lineTo(m1X - rSm, m1Y);
+      g.arc(m1X, m1Y, rSm, Math.PI, 0, true);
+      g.lineTo(m2X, m2Y);
+      g.stroke();
+
+      // 2段目ロープ（天井 → 動滑車2下回り → 定滑車上回り → 右フック）
+      g.beginPath();
+      g.moveTo(m2X - rSm, ceilY);
+      g.lineTo(m2X - rSm, m2Y);
+      g.arc(m2X, m2Y, rSm, Math.PI, 0, true);
+      g.lineTo(fixX - rSm, fixY);
+      g.arc(fixX, fixY, rSm, Math.PI, 0, false);
+      g.lineTo(rightX, rightHookY);
+      g.stroke();
+
+      // 荷物連結
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(m1X, m1Y);
+      g.lineTo(m1X, m1Y + rSm + 12);
+      g.stroke();
+
+      // 1/2・1/4 ラベル
+      g.fillStyle = '#0284c7';
+      g.font = '800 10.5px sans-serif';
+      g.textAlign = 'center';
+      g.fillText('1/2', m1X + rSm + 13, m1Y - 12);
+      g.fillText('1/4', m2X + rSm + 13, m2Y - 12);
+      g.restore();
+
+      drawPulleyWheel(g, m1X, m1Y, rSm, -beamAngle * 1.8, isBalanced, '動滑車1');
+      drawPulleyWheel(g, m2X, m2Y, rSm, -beamAngle * 2.5, isBalanced, '動滑車2');
+      drawPulleyWheel(g, fixX, fixY, rSm, beamAngle * 3.2, isBalanced, '定滑車');
+      drawWeightBlock(g, m1X, m1Y + rSm + 12, st.loadWeight, 56, 34);
+      drawInteractiveRightHook(g, rightX, rightHookY, 1, 'ひきひも', hasSelectedHand, isKbMode);
+    }
   }
 
   function renderCanvas() {
@@ -1659,15 +2576,15 @@ export function mount(container, ctx) {
     const isBalanced = diff === 0 && placedRight.length > 0;
     const chargingRatio = stageClearedLock ? 1 : Math.min(1, balanceHoldTime / 0.42);
 
-    // 左上ステータスバッジ（傾きインジケーター）
+    // 左上ステータスバッジ（つり合いインジケーター）
     g.save();
     g.font = '800 13px sans-serif';
     g.textAlign = 'left';
     const statusTxt = isBalanced
-      ? '✨ 水平ピッタリ！つり合いOK'
+      ? '✨ ピタッとつり合いOK！'
       : diff < 0
-        ? '↙ 左が重い（右を増やそう）'
-        : '↘ 右が重い（軽くしよう）';
+        ? (st.type === 'pulley' ? '⬇ 左の荷物が重い（右を増やそう）' : '↙ 左が重い（右を増やそう）')
+        : (st.type === 'pulley' ? '⬇ 右が重い（軽くしよう）' : '↘ 右が重い（軽くしよう）');
     const badgeW = Math.max(164, Math.ceil(g.measureText(statusTxt).width) + 22);
     drawRoundedRect(g, 12, 12, badgeW, 34, 12);
     g.fillStyle = isBalanced ? '#d1fae5' : 'rgba(255, 255, 255, 0.92)';
@@ -1682,6 +2599,15 @@ export function mount(container, ctx) {
     // 右上：進捗メーター
     drawProgressGauge(g, w, clearedCount, chargingRatio);
 
+    hookHitBoxes = [];
+    const hasSelectedHand = selectedHandIdx >= 0 && !isHandUsed(selectedHandIdx);
+    const isKbMode = ctx.input.getMode() === 'keyboard';
+
+    if (st.type === 'wheel') {
+      renderWheelApparatus(g, st, w, h, tableY, isBalanced, hasSelectedHand, isKbMode);
+    } else if (st.type === 'pulley') {
+      renderPulleyApparatus(g, st, w, h, tableY, isBalanced, hasSelectedHand, isKbMode);
+    } else {
     // 天秤ジオメトリ計算
     const marginX = Math.max(38, w * 0.08);
     const beamSpan = Math.min(w - marginX * 2, 700);
@@ -1804,11 +2730,8 @@ export function mount(container, ctx) {
     g.restore();
 
     // 各フックのワールド座標を計算し、重力方向（真下）におもりを描画＆ヒットボックス記録
-    hookHitBoxes = [];
     const cosA = Math.cos(beamAngle);
     const sinA = Math.sin(beamAngle);
-    const hasSelectedHand = selectedHandIdx >= 0 && !isHandUsed(selectedHandIdx);
-    const isKbMode = ctx.input.getMode() === 'keyboard';
 
     for (const slot of SLOTS) {
       const dist = Math.abs(slot - st.fulcrum);
@@ -1947,6 +2870,7 @@ export function mount(container, ctx) {
         }
       }
     }
+    } // end else (lever)
 
     // エネルギービーム描画
     for (const b of energyBeams) {
