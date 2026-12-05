@@ -37,6 +37,7 @@ import * as flappySky from './flappy-sky/index.js';
 import * as blockDrop from './block-drop/index.js';
 import * as marketingKpiLab from './marketing-kpi-lab/index.js';
 import * as mercariProfitLab from './mercari-profit-lab/index.js';
+import * as wageTrapLab from './wage-trap-lab/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -73,6 +74,7 @@ export const games = [
   blockDrop,
   marketingKpiLab,
   mercariProfitLab,
+  wageTrapLab,
 ];
 
 /**
