@@ -77,7 +77,11 @@ function shuffle(arr) {
 }
 
 function fmtYen(n) {
-  return `${Math.round(n).toLocaleString()}円`;
+  const v = Math.round(n);
+  if (v >= 10000 && v % 10000 === 0) {
+    return `${(v / 10000).toLocaleString()}万円`;
+  }
+  return `${v.toLocaleString()}円`;
 }
 
 function fmtPct(n) {
@@ -629,6 +633,47 @@ function injectStyles() {
     .mkpi-pill.blue { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
     .mkpi-pill.green { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
     .mkpi-pill.amber { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .mkpi-pill.red { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+    .mkpi-timer-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    .mkpi-timer-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, #10b981);
+      transition: width 0.1s linear;
+    }
+    .mkpi-timer-bar.low {
+      background: linear-gradient(90deg, #ef4444, #f97316);
+    }
+    .mkpi-mode-toggle {
+      display: inline-flex;
+      background: #f1f5f9;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .mkpi-mode-opt {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mkpi-mode-opt.active {
+      background: #ffffff;
+      color: #0369a1;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
+    }
 
     .mkpi-mini-btn {
       appearance: none;
@@ -874,18 +919,26 @@ export function mount(container, ctx = {}) {
   };
   const shareApi = ctx.share || { copyResult: async () => false };
 
+  const DURATION_SEC = 60;
+
   let screen = 'title'; // 'title' | 'play' | 'result'
   let courseId = 'mix';
+  let timedMode = true; // true: 60秒タイムアタック / false: じっくり8問練習
   let questions = [];
   let qIndex = 0;
   let score = 0;
   let combo = 0;
   let correctCount = 0;
+  let answeredCount = 0;
   let answered = false;
   let selectedIdx = -1;
   let hintOpen = false;
   let hintUsedCount = 0;
   let wrongLog = [];
+  let timeLeft = DURATION_SEC;
+  let isTimeUp = false;
+  let timerId = null;
+  let autoNextId = null;
   let destroyed = false;
 
   const root = document.createElement('div');
@@ -893,29 +946,88 @@ export function mount(container, ctx = {}) {
   container.innerHTML = '';
   container.appendChild(root);
 
+  function clearTimers() {
+    if (timerId !== null) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    if (autoNextId !== null) {
+      clearTimeout(autoNextId);
+      autoNextId = null;
+    }
+  }
+
+  function nextRandomQuestion() {
+    if (courseId === 'basic') return genBasicQuestion();
+    if (courseId === 'reverse') return genReverseQuestion();
+    if (courseId === 'improve') return genImproveQuestion();
+    const r = qIndex % 3;
+    return r === 0 ? genBasicQuestion() : r === 1 ? genReverseQuestion() : genImproveQuestion();
+  }
+
   function startCourse(id) {
+    clearTimers();
     courseId = id;
     questions = generateQuestionSet(id);
     qIndex = 0;
     score = 0;
     combo = 0;
     correctCount = 0;
+    answeredCount = 0;
     answered = false;
     selectedIdx = -1;
     hintOpen = false;
     hintUsedCount = 0;
     wrongLog = [];
+    timeLeft = DURATION_SEC;
+    isTimeUp = false;
     screen = 'play';
     sound.play('click');
     render();
+
+    if (timedMode) {
+      const startedAt = performance.now();
+      timerId = setInterval(() => {
+        if (destroyed || screen !== 'play') return;
+        const elapsed = (performance.now() - startedAt) / 1000;
+        timeLeft = Math.max(0, DURATION_SEC - elapsed);
+        const $t = root.querySelector('[data-el="time"]');
+        const $bar = root.querySelector('[data-el="tbar"]');
+        if ($t) {
+          $t.textContent = `⏱️ ${Math.ceil(timeLeft)}s`;
+          $t.classList.toggle('red', timeLeft <= 10);
+          $t.classList.toggle('blue', timeLeft > 10);
+        }
+        if ($bar) {
+          $bar.style.width = `${(timeLeft / DURATION_SEC) * 100}%`;
+          $bar.classList.toggle('low', timeLeft <= 10);
+        }
+        if (timeLeft <= 0) {
+          triggerTimeUp();
+        }
+      }, 100);
+    }
+  }
+
+  function triggerTimeUp() {
+    if (destroyed || screen !== 'play' || isTimeUp) return;
+    clearTimers();
+    isTimeUp = true;
+    answered = true;
+    sound.play('drop');
+    render();
+    autoNextId = setTimeout(() => {
+      if (!destroyed && screen === 'play') finishRun();
+    }, 900);
   }
 
   function handleAnswer(idx) {
-    if (screen !== 'play' || answered) return;
+    if (screen !== 'play' || answered || isTimeUp) return;
     const q = questions[qIndex];
     if (!q || !q.choices[idx]) return;
 
     answered = true;
+    answeredCount += 1;
     selectedIdx = idx;
     const isOk = Boolean(q.choices[idx].isCorrect);
 
@@ -938,26 +1050,44 @@ export function mount(container, ctx = {}) {
       });
     }
     render();
+
+    // 60秒タイマー時はテンポよく自動で次の問題へ（Enterやボタンで即送りもOK）
+    if (timedMode && !isTimeUp) {
+      autoNextId = setTimeout(() => {
+        if (!destroyed && screen === 'play' && !isTimeUp) {
+          nextQuestion(true);
+        }
+      }, isOk ? 650 : 1400);
+    }
   }
 
-  function nextQuestion() {
-    if (screen !== 'play') return;
-    if (qIndex + 1 >= questions.length) {
+  function nextQuestion(silent = false) {
+    if (screen !== 'play' || isTimeUp) return;
+    if (autoNextId !== null) {
+      clearTimeout(autoNextId);
+      autoNextId = null;
+    }
+    if (!timedMode && qIndex + 1 >= questions.length) {
       finishRun();
       return;
     }
     qIndex += 1;
+    if (qIndex >= questions.length) {
+      questions.push(nextRandomQuestion());
+    }
     answered = false;
     selectedIdx = -1;
     hintOpen = false;
-    sound.play('click');
+    if (!silent) sound.play('click');
     render();
   }
 
   function finishRun() {
+    clearTimers();
     screen = 'result';
+    const totalForRank = timedMode ? Math.max(1, answeredCount) : questions.length;
     const res = scoreApi.submit(meta.id, score);
-    const rank = getRank(correctCount, questions.length, score);
+    const rank = getRank(correctCount, totalForRank, score);
     sound.play(res.isNewRecord || rank.grade === 'S' || rank.grade === 'A' ? 'fanfare' : 'win');
     render(res);
   }
@@ -971,17 +1101,22 @@ export function mount(container, ctx = {}) {
       root.innerHTML = `
         <div class="mkpi-shell">
           <section class="mkpi-card mkpi-hero">
-            <span class="mkpi-badge">📊 実務マーケティング筋トレ ／ 全${QUESTIONS_PER_RUN}問ランダム生成</span>
+            <span class="mkpi-badge">📊 暗算でパッと答える Webマーケ基礎筋トレ</span>
             <h1 class="mkpi-title">Webマーケ数字トレーニング</h1>
             <p class="mkpi-sub">
-              「広告費と獲得数からCPAは？」「目標CPAにするにはCVR何%？」「まずどこを改善する？」<br>
-              基本だけど反復しないと身につかないWebマーケの計算＆判断を、何度でも練習しよう！
+              電卓なしで暗算できるキリのいい数字だけ！<br>
+              CPA・CPC・CVR・ROASの感覚を、反復クイズでパッと身につけよう。
             </p>
             <div class="mkpi-formula-strip">
               <span class="mkpi-formula-chip">CPA = 広告費 ÷ CV</span>
               <span class="mkpi-formula-chip">CPA = CPC ÷ CVR</span>
               <span class="mkpi-formula-chip">CTR = クリック ÷ 表示</span>
               <span class="mkpi-formula-chip">ROAS = 売上 ÷ 広告費</span>
+            </div>
+
+            <div class="mkpi-mode-toggle" role="group" aria-label="タイマー設定">
+              <button type="button" class="mkpi-mode-opt ${timedMode ? 'active' : ''}" data-timed="1">⏱️ 60秒タイムアタック</button>
+              <button type="button" class="mkpi-mode-opt ${!timedMode ? 'active' : ''}" data-timed="0">📖 じっくり8問（タイマーなし）</button>
             </div>
 
             <div class="mkpi-course-grid">
@@ -1003,6 +1138,13 @@ export function mount(container, ctx = {}) {
         </div>
       `;
 
+      root.querySelectorAll('[data-timed]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          timedMode = btn.dataset.timed === '1';
+          sound.play('click');
+          render();
+        });
+      });
       root.querySelectorAll('[data-course]').forEach((btn) => {
         btn.addEventListener('click', () => startCourse(btn.dataset.course));
       });
@@ -1012,14 +1154,17 @@ export function mount(container, ctx = {}) {
     if (screen === 'play') {
       const q = questions[qIndex];
       const course = COURSES.find((c) => c.id === courseId) || COURSES[3];
-      const isOk = answered && selectedIdx >= 0 && q.choices[selectedIdx]?.isCorrect;
+      const isOk = answered && !isTimeUp && selectedIdx >= 0 && q.choices[selectedIdx]?.isCorrect;
 
       root.innerHTML = `
         <div class="mkpi-shell">
           <div class="mkpi-topbar">
             <div class="mkpi-pills">
               <span class="mkpi-pill blue">${course.emoji} ${course.name}</span>
-              <span class="mkpi-pill">Q.${qIndex + 1} / ${questions.length}</span>
+              ${timedMode
+                ? `<span class="mkpi-pill ${timeLeft <= 10 ? 'red' : 'blue'}" data-el="time">⏱️ ${Math.ceil(timeLeft)}s</span>`
+                : `<span class="mkpi-pill">Q.${qIndex + 1} / ${questions.length}</span>`
+              }
               <span class="mkpi-pill amber">⚡ ${score.toLocaleString()} pts</span>
               ${combo >= 2 ? `<span class="mkpi-pill green">🔥 ${combo}連続</span>` : ''}
             </div>
@@ -1031,10 +1176,16 @@ export function mount(container, ctx = {}) {
             </div>
           </div>
 
+          ${timedMode ? `
+            <div class="mkpi-timer-track">
+              <div class="mkpi-timer-bar ${timeLeft <= 10 ? 'low' : ''}" data-el="tbar" style="width:${(timeLeft / DURATION_SEC) * 100}%"></div>
+            </div>
+          ` : ''}
+
           <section class="mkpi-card mkpi-q-card">
             <div class="mkpi-q-meta">
               <span class="mkpi-q-tag">${q.tag}</span>
-              <span class="mkpi-q-num">正解数 ${correctCount} / ${qIndex + (answered ? 1 : 0)}</span>
+              <span class="mkpi-q-num">Q.${qIndex + 1}（正解 ${correctCount} / ${answeredCount}）</span>
             </div>
 
             <div class="mkpi-kpi-strip">
@@ -1053,7 +1204,7 @@ export function mount(container, ctx = {}) {
             <div class="mkpi-choices">
               ${q.choices.map((c, idx) => {
                 let cls = 'mkpi-choice';
-                if (answered) {
+                if (answered && !isTimeUp) {
                   if (c.isCorrect) cls += ' is-correct';
                   else if (idx === selectedIdx) cls += ' is-wrong';
                 }
@@ -1066,13 +1217,17 @@ export function mount(container, ctx = {}) {
               }).join('')}
             </div>
 
-            ${answered ? `
+            ${isTimeUp ? `
+              <div class="mkpi-feedback ng">
+                <div>⏱️ TIME UP!（60秒終了・結果を集計中…）</div>
+              </div>
+            ` : answered ? `
               <div class="mkpi-feedback ${isOk ? 'ok' : 'ng'}">
                 <div>
                   <div>${isOk ? '⭕ 正解！' : '❌ ざんねん！'} ${q.explain}</div>
                 </div>
                 <button type="button" class="mkpi-btn-primary" data-action="next">
-                  ${qIndex + 1 >= questions.length ? '🏆 結果を見る (Enter)' : '▶ 次の問題へ (Enter)'}
+                  ${!timedMode && qIndex + 1 >= questions.length ? '🏆 結果を見る (Enter)' : '▶ 次の問題へ (Enter)'}
                 </button>
               </div>
             ` : ''}
@@ -1081,6 +1236,7 @@ export function mount(container, ctx = {}) {
       `;
 
       root.querySelector('[data-action="hint"]').addEventListener('click', () => {
+        if (isTimeUp) return;
         if (!hintOpen) {
           hintOpen = true;
           hintUsedCount += 1;
@@ -1091,6 +1247,7 @@ export function mount(container, ctx = {}) {
         render();
       });
       root.querySelector('[data-action="quit"]').addEventListener('click', () => {
+        clearTimers();
         screen = 'title';
         sound.play('click');
         render();
@@ -1099,20 +1256,21 @@ export function mount(container, ctx = {}) {
         btn.addEventListener('click', () => handleAnswer(Number(btn.dataset.idx)));
       });
       const nextBtn = root.querySelector('[data-action="next"]');
-      if (nextBtn) nextBtn.addEventListener('click', nextQuestion);
+      if (nextBtn) nextBtn.addEventListener('click', () => nextQuestion(false));
       return;
     }
 
     if (screen === 'result') {
-      const rank = getRank(correctCount, questions.length, score);
-      const acc = Math.round((correctCount / questions.length) * 100);
+      const totalSolved = timedMode ? answeredCount : questions.length;
+      const rank = getRank(correctCount, Math.max(1, totalSolved), score);
+      const acc = totalSolved > 0 ? Math.round((correctCount / totalSolved) * 100) : 0;
       const course = COURSES.find((c) => c.id === courseId) || COURSES[3];
       const isNew = Boolean(resultMeta && resultMeta.isNewRecord && score > 0);
 
       root.innerHTML = `
         <div class="mkpi-shell">
           <section class="mkpi-card mkpi-hero">
-            <span class="mkpi-badge">${course.emoji} ${course.name} 完了！</span>
+            <span class="mkpi-badge">${course.emoji} ${course.name}（${timedMode ? '⏱️ 60秒アタック' : '📖 8問練習'}）完了！</span>
             ${isNew ? '<span class="mkpi-pill amber">🎉 今月の NEW RECORD!</span>' : ''}
             <div class="mkpi-rank-badge" style="color:${rank.color};background:${rank.bg};">${rank.grade}</div>
             <div style="font-size:14px;font-weight:900;color:${rank.color};">${rank.label}</div>
@@ -1125,7 +1283,7 @@ export function mount(container, ctx = {}) {
               </div>
               <div class="mkpi-kpi-box">
                 <div class="mkpi-kpi-k">正解数</div>
-                <div class="mkpi-kpi-v">${correctCount} / ${questions.length}</div>
+                <div class="mkpi-kpi-v">${correctCount} / ${totalSolved}</div>
               </div>
               <div class="mkpi-kpi-box">
                 <div class="mkpi-kpi-k">今月ベスト</div>
@@ -1135,7 +1293,7 @@ export function mount(container, ctx = {}) {
 
             <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px;">
               <button type="button" class="mkpi-btn-primary" data-action="retry">🔄 もう1セット練習（新問題）</button>
-              <button type="button" class="mkpi-btn-secondary" data-action="courses">📚 別のコースを選ぶ</button>
+              <button type="button" class="mkpi-btn-secondary" data-action="courses">📚 コース・タイマー変更</button>
               <button type="button" class="mkpi-btn-secondary" data-action="share">📋 結果をコピー</button>
             </div>
             <div data-el="toast" style="font-size:12px;font-weight:800;color:#059669;min-height:16px;"></div>
@@ -1170,7 +1328,7 @@ export function mount(container, ctx = {}) {
           gameTitle: meta.title,
           scoreText: `${score.toLocaleString()} pts`,
           rank: rank.grade,
-          extra: `${course.name} 正解 ${correctCount}/${questions.length}問（正答率${acc}%）`,
+          extra: `${course.name} 正解 ${correctCount}/${totalSolved}問（正答率${acc}%）`,
         });
         const t = root.querySelector('[data-el="toast"]');
         if (t) t.textContent = ok ? '✅ 結果をコピーしました！' : '⚠️ コピーできませんでした';
@@ -1179,13 +1337,13 @@ export function mount(container, ctx = {}) {
   }
 
   function handleKeyDown(e) {
-    if (destroyed || screen !== 'play') return;
+    if (destroyed || screen !== 'play' || isTimeUp) return;
     if (!answered && e.key >= '1' && e.key <= '4') {
       e.preventDefault();
       handleAnswer(Number(e.key) - 1);
     } else if (answered && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      nextQuestion();
+      nextQuestion(false);
     } else if (!answered && (e.key === 'h' || e.key === 'H')) {
       e.preventDefault();
       if (!hintOpen) {
@@ -1205,6 +1363,7 @@ export function mount(container, ctx = {}) {
   return {
     destroy() {
       destroyed = true;
+      clearTimers();
       window.removeEventListener('keydown', handleKeyDown);
       const styleEl = document.getElementById(STYLE_ID);
       if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
