@@ -35,6 +35,7 @@ import * as typingGrandprix from './typing-grandprix/index.js';
 import * as chiptuneStudio from './chiptune-studio/index.js';
 import * as flappySky from './flappy-sky/index.js';
 import * as blockDrop from './block-drop/index.js';
+import * as marketingKpiLab from './marketing-kpi-lab/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -69,6 +70,7 @@ export const games = [
   chiptuneStudio,
   flappySky,
   blockDrop,
+  marketingKpiLab,
 ];
 
 /**
