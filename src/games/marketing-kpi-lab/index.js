@@ -118,8 +118,8 @@ function genBasicQuestion() {
   const generators = [
     // 1. CPA = 広告費 ÷ 獲得件数
     () => {
-      const cpa = pick([2000, 3000, 4000, 5000, 8000, 10000, 15000]);
-      const cv = pick([5, 10, 20, 25, 40, 50]);
+      const cpa = pick([1000, 2000, 3000, 5000, 10000]);
+      const cv = pick([5, 10, 20, 50]);
       const cost = cpa * cv;
       return {
         tag: 'CPA（顧客獲得単価）',
@@ -131,13 +131,13 @@ function genBasicQuestion() {
         ],
         hint: '公式：CPA ＝ 広告費 ÷ 獲得件数',
         explain: `CPA ＝ ${fmtYen(cost)} ÷ ${cv}件 ＝ ${fmtYen(cpa)}`,
-        choices: buildNumericChoices(cpa, [cpa * 2, cpa * 0.5, cpa * 10, cpa / 10], fmtYen),
+        choices: buildNumericChoices(cpa, [cpa * 2, cpa * 0.5, cpa + 1000, cpa * 5], fmtYen),
       };
     },
     // 2. CPC = 広告費 ÷ クリック数
     () => {
-      const cpc = pick([40, 50, 80, 100, 120, 150, 200, 250]);
-      const clicks = pick([200, 400, 500, 1000, 2000]);
+      const cpc = pick([50, 100, 200]);
+      const clicks = pick([100, 200, 500, 1000]);
       const cost = cpc * clicks;
       return {
         tag: 'CPC（クリック単価）',
@@ -149,13 +149,13 @@ function genBasicQuestion() {
         ],
         hint: '公式：CPC ＝ 広告費 ÷ クリック数',
         explain: `CPC ＝ ${fmtYen(cost)} ÷ ${clicks.toLocaleString()}回 ＝ ${fmtYen(cpc)}`,
-        choices: buildNumericChoices(cpc, [cpc * 2, cpc * 0.5, cpc * 10, cpc / 10], fmtYen),
+        choices: buildNumericChoices(cpc, [cpc * 2, cpc * 0.5, cpc + 50, cpc * 5], fmtYen),
       };
     },
     // 3. CTR = クリック数 ÷ 表示回数 × 100
     () => {
-      const ctr = pick([0.5, 1, 2, 2.5, 4, 5]);
-      const imp = pick([10000, 20000, 40000, 50000, 100000]);
+      const ctr = pick([1, 2, 5, 10]);
+      const imp = pick([1000, 5000, 10000, 20000]);
       const clicks = Math.round((imp * ctr) / 100);
       return {
         tag: 'CTR（クリック率）',
@@ -167,17 +167,17 @@ function genBasicQuestion() {
         ],
         hint: '公式：CTR(%) ＝ クリック数 ÷ 表示回数 × 100',
         explain: `CTR ＝ ${clicks.toLocaleString()} ÷ ${imp.toLocaleString()} × 100 ＝ ${fmtPct(ctr)}`,
-        choices: buildNumericChoices(ctr, [ctr * 2, ctr * 0.5, ctr * 10, ctr / 10], fmtPct),
+        choices: buildNumericChoices(ctr, [ctr * 2, ctr + 3, ctr * 5, ctr === 1 ? 4 : 1], fmtPct),
       };
     },
     // 4. CVR = 獲得件数 ÷ クリック数 × 100
     () => {
-      const cvr = pick([0.5, 1, 2, 2.5, 4, 5, 10]);
-      const clicks = pick([200, 400, 500, 1000, 2000]);
+      const cvr = pick([1, 2, 5, 10]);
+      const clicks = pick([100, 200, 500, 1000]);
       const cv = Math.round((clicks * cvr) / 100);
       return {
         tag: 'CVR（成約率）',
-        prompt: `LPに ${clicks.toLocaleString()}人 が訪れ、${cv}件 の申し込みがありました。\nCVR（成約率）は何%？`,
+        prompt: `ページに ${clicks.toLocaleString()}人 が訪れ、${cv}件 の申し込みがありました。\nCVR（成約率）は何%？`,
         kpiRow: [
           { k: 'クリック数', v: `${clicks.toLocaleString()}人` },
           { k: '獲得件数 (CV)', v: `${cv}件` },
@@ -185,13 +185,13 @@ function genBasicQuestion() {
         ],
         hint: '公式：CVR(%) ＝ 獲得件数 ÷ クリック数 × 100',
         explain: `CVR ＝ ${cv} ÷ ${clicks.toLocaleString()} × 100 ＝ ${fmtPct(cvr)}`,
-        choices: buildNumericChoices(cvr, [cvr * 2, cvr * 0.5, cvr * 10, cvr / 10], fmtPct),
+        choices: buildNumericChoices(cvr, [cvr * 2, cvr + 3, cvr * 5, cvr === 1 ? 4 : 1], fmtPct),
       };
     },
     // 5. ROAS = 売上 ÷ 広告費 × 100
     () => {
-      const roas = pick([150, 200, 250, 300, 400, 500, 800]);
-      const cost = pick([50000, 100000, 200000, 500000]);
+      const roas = pick([200, 300, 400, 500]);
+      const cost = pick([50000, 100000, 200000]);
       const sales = Math.round((cost * roas) / 100);
       return {
         tag: 'ROAS（広告費用対効果）',
@@ -201,27 +201,27 @@ function genBasicQuestion() {
           { k: '売上', v: fmtYen(sales) },
           { k: 'ROAS', v: '？' },
         ],
-        hint: '公式：ROAS(%) ＝ 売上 ÷ 広告費 × 100（100%でトントン）',
+        hint: '公式：ROAS(%) ＝ 売上 ÷ 広告費 × 100（売上が広告費の2倍なら200%）',
         explain: `ROAS ＝ ${fmtYen(sales)} ÷ ${fmtYen(cost)} × 100 ＝ ${fmtPct(roas)}`,
-        choices: buildNumericChoices(roas, [roas * 2, roas * 0.5, roas / 10, roas + 100], fmtPct),
+        choices: buildNumericChoices(roas, [roas + 100, roas - 100, roas * 2, 100], fmtPct),
       };
     },
     // 6. CPC と CVR から CPA を計算（CPA = CPC ÷ CVR）
     () => {
-      const cpc = pick([50, 80, 100, 150, 200, 300]);
-      const cvr = pick([1, 2, 2.5, 4, 5]);
+      const cpc = pick([50, 100, 200]);
+      const cvr = pick([1, 2, 5, 10]);
       const cpa = Math.round(cpc / (cvr / 100));
       return {
-        tag: '超重要公式：CPA = CPC ÷ CVR',
+        tag: '重要公式：CPA = CPC ÷ CVR',
         prompt: `CPC（1クリック単価）が ${fmtYen(cpc)}、CVR（成約率）が ${fmtPct(cvr)} のとき、\nCPA はいくらになる？`,
         kpiRow: [
           { k: 'CPC', v: fmtYen(cpc) },
           { k: 'CVR', v: fmtPct(cvr) },
           { k: 'CPA', v: '？' },
         ],
-        hint: '公式：CPA ＝ CPC ÷ CVR（例：CVR 2% なら 0.02 で割る ＝ 50倍！）',
-        explain: `CPA ＝ ${fmtYen(cpc)} ÷ ${cvr / 100} ＝ ${fmtYen(cpa)}`,
-        choices: buildNumericChoices(cpa, [cpa * 2, cpa * 0.5, cpc * cvr, cpa / 10], fmtYen),
+        hint: '公式：CPA ＝ CPC ÷ CVR（例：CVR 2% なら 100÷2＝50回クリックで1件獲得！）',
+        explain: `CVR ${fmtPct(cvr)} は ${Math.round(100 / cvr)}クリックで1件獲得。${fmtYen(cpc)} × ${Math.round(100 / cvr)}回 ＝ ${fmtYen(cpa)}`,
+        choices: buildNumericChoices(cpa, [cpa * 2, cpa * 0.5, cpa + 1000, cpa * 5], fmtYen),
       };
     },
   ];
@@ -232,12 +232,12 @@ function genReverseQuestion() {
   const generators = [
     // 1. 目標CPA & CPC固定 → 必要なCVRは？
     () => {
-      const targetCvr = pick([1, 2, 2.5, 4, 5, 10]);
-      const cpc = pick([50, 100, 150, 200]);
+      const targetCvr = pick([1, 2, 5, 10]);
+      const cpc = pick([50, 100, 200]);
       const targetCpa = Math.round(cpc / (targetCvr / 100));
       return {
         tag: '逆算：必要な CVR',
-        prompt: `CPC が ${fmtYen(cpc)} の広告で、CPA を ${fmtYen(targetCpa)} 以下にしたい。\n必要な CVR（成約率）は何%以上？`,
+        prompt: `CPC が ${fmtYen(cpc)} の広告で、CPA を ${fmtYen(targetCpa)} にしたい。\n必要な CVR（成約率）は何%？`,
         kpiRow: [
           { k: 'CPC', v: fmtYen(cpc) },
           { k: '目標 CPA', v: fmtYen(targetCpa) },
@@ -245,17 +245,17 @@ function genReverseQuestion() {
         ],
         hint: '公式：必要CVR(%) ＝ CPC ÷ 目標CPA × 100',
         explain: `必要CVR ＝ ${fmtYen(cpc)} ÷ ${fmtYen(targetCpa)} × 100 ＝ ${fmtPct(targetCvr)}`,
-        choices: buildNumericChoices(targetCvr, [targetCvr * 2, targetCvr * 0.5, targetCvr * 4, targetCvr / 10], fmtPct),
+        choices: buildNumericChoices(targetCvr, [targetCvr * 2, targetCvr + 3, targetCvr * 5, targetCvr === 1 ? 4 : 1], fmtPct),
       };
     },
     // 2. 目標CPA & CVR固定 → 許容できる上限CPCは？
     () => {
-      const cvr = pick([1, 2, 2.5, 4, 5]);
-      const maxCpc = pick([40, 50, 80, 100, 120, 150, 200]);
+      const cvr = pick([1, 2, 5, 10]);
+      const maxCpc = pick([50, 100, 200]);
       const targetCpa = Math.round(maxCpc / (cvr / 100));
       return {
         tag: '逆算：許容できる CPC',
-        prompt: `LPの CVR が ${fmtPct(cvr)} のとき、CPA を ${fmtYen(targetCpa)} 以内におさめたい。\n1クリックあたり（CPC）いくらまで出してOK？`,
+        prompt: `LPの CVR が ${fmtPct(cvr)} のとき、CPA を ${fmtYen(targetCpa)} にしたい。\n1クリックあたり（CPC）はいくらまでOK？`,
         kpiRow: [
           { k: '目標 CPA', v: fmtYen(targetCpa) },
           { k: 'CVR', v: fmtPct(cvr) },
@@ -263,13 +263,13 @@ function genReverseQuestion() {
         ],
         hint: '公式：上限CPC ＝ 目標CPA × CVR',
         explain: `上限CPC ＝ ${fmtYen(targetCpa)} × ${cvr / 100} ＝ ${fmtYen(maxCpc)}`,
-        choices: buildNumericChoices(maxCpc, [maxCpc * 2, maxCpc * 0.5, maxCpc * 10, maxCpc / 2 + 25], fmtYen),
+        choices: buildNumericChoices(maxCpc, [maxCpc * 2, maxCpc * 0.5, maxCpc + 50, maxCpc * 5], fmtYen),
       };
     },
     // 3. 目標獲得件数 & 目標CPA → 必要広告予算は？
     () => {
-      const targetCpa = pick([3000, 4000, 5000, 8000, 10000]);
-      const targetCv = pick([10, 20, 30, 50, 100]);
+      const targetCpa = pick([2000, 3000, 5000, 10000]);
+      const targetCv = pick([10, 20, 50]);
       const budget = targetCpa * targetCv;
       return {
         tag: '逆算：必要な広告予算',
@@ -281,31 +281,31 @@ function genReverseQuestion() {
         ],
         hint: '公式：必要予算 ＝ 目標CPA × 目標獲得件数',
         explain: `必要予算 ＝ ${fmtYen(targetCpa)} × ${targetCv}件 ＝ ${fmtYen(budget)}`,
-        choices: buildNumericChoices(budget, [budget * 2, budget * 0.5, budget / 10, budget * 10], fmtYen),
+        choices: buildNumericChoices(budget, [budget * 2, budget * 0.5, budget + 10000, budget * 5], fmtYen),
       };
     },
     // 4. 限界CPA（赤字にならない上限CPA）= 客単価 × 粗利率
     () => {
-      const price = pick([6000, 8000, 10000, 12000, 20000, 30000]);
-      const marginPct = pick([30, 40, 50, 60, 70, 80]);
+      const price = pick([5000, 10000, 20000]);
+      const marginPct = pick([20, 30, 50]);
       const limitCpa = Math.round((price * marginPct) / 100);
       return {
-        tag: '逆算：限界CPA（損益分岐点）',
-        prompt: `商品価格 ${fmtYen(price)}、粗利率 ${marginPct}% の商品があります。\n1回の購入で赤字にしない「限界CPA」はいくら？`,
+        tag: '逆算：限界CPA（赤字にしない上限）',
+        prompt: `商品価格 ${fmtYen(price)}、粗利率 ${marginPct}% の商品があります。\n1回の購入で赤字にしない上限の広告費（限界CPA）はいくら？`,
         kpiRow: [
           { k: '商品価格', v: fmtYen(price) },
           { k: '粗利率', v: `${marginPct}%` },
           { k: '限界 CPA', v: '？' },
         ],
         hint: '公式：限界CPA ＝ 商品価格 × 粗利率（＝1個売れたときの粗利額）',
-        explain: `1個売れると粗利は ${fmtYen(price)} × ${marginPct}% ＝ ${fmtYen(limitCpa)}。広告費がこれを超えると赤字！`,
-        choices: buildNumericChoices(limitCpa, [price, price - limitCpa, limitCpa * 0.5, limitCpa * 2], fmtYen),
+        explain: `1個売れると粗利は ${fmtYen(price)} × ${marginPct}% ＝ ${fmtYen(limitCpa)}。広告費がこれ以内なら黒字！`,
+        choices: buildNumericChoices(limitCpa, [price, limitCpa * 2, limitCpa * 0.5, limitCpa + 1000], fmtYen),
       };
     },
     // 5. 目標獲得件数 & CVR → 必要なクリック数は？
     () => {
-      const cv = pick([10, 20, 30, 40, 50]);
-      const cvr = pick([1, 2, 2.5, 4, 5]);
+      const cv = pick([5, 10, 20]);
+      const cvr = pick([1, 2, 5, 10]);
       const clicks = Math.round(cv / (cvr / 100));
       return {
         tag: '逆算：必要なクリック数',
@@ -319,7 +319,7 @@ function genReverseQuestion() {
         explain: `必要クリック数 ＝ ${cv}件 ÷ ${cvr / 100} ＝ ${clicks.toLocaleString()}回`,
         choices: buildNumericChoices(
           clicks,
-          [clicks * 2, clicks * 0.5, clicks / 10, clicks * 10],
+          [clicks * 2, clicks * 0.5, clicks + 100, clicks * 5],
           (n) => `${Math.round(n).toLocaleString()}回`
         ),
       };
@@ -332,31 +332,31 @@ function genImproveQuestion() {
   const staticScenarios = [
     {
       tag: 'ボトルネック診断',
-      prompt: '広告のクリック率（CTR）は 4.5% と絶好調なのに、申し込み率（CVR）が 0.2% と極端に低い。\nまず最優先で見直すべきは？',
+      prompt: '広告のクリック率（CTR）は高いのに、申し込み率（CVR）が低い状態。\nまず優先して見直すべき場所はどこ？',
       kpiRow: [
-        { k: 'CTR', v: '4.5%（高い）' },
-        { k: 'CVR', v: '0.2%（低い）' },
-        { k: '優先箇所', v: '？' },
+        { k: 'CTR（クリック率）', v: '高い ◎' },
+        { k: 'CVR（成約率）', v: '低い △' },
+        { k: '優先して直す場所', v: '？' },
       ],
-      hint: '人はたくさん来ているのに、来た後に申し込んでいない状態だよ！',
-      explain: 'クリックは十分なので広告よりも「遷移先のLP（内容・訴求のズレ）や申込フォーム」の改善が最優先！',
+      hint: 'ページにはたくさん人が来ているのに、来た後に申し込んでいない状態だよ！',
+      explain: 'クリックは十分なので、遷移先の「紹介ページ（LP）の内容や申込フォーム」の改善が最優先！',
       choices: shuffle([
-        { label: 'LP（紹介ページ）の内容や申込フォーム', isCorrect: true },
+        { label: '紹介ページ（LP）の内容や申込フォーム', isCorrect: true },
         { label: '広告予算を今の2倍に増やす', isCorrect: false },
         { label: '広告の配信時間を深夜だけにする', isCorrect: false },
-        { label: 'クリック率をさらに上げるため派手な画像にする', isCorrect: false },
+        { label: 'クリック数をさらに増やすため画像を変える', isCorrect: false },
       ]),
     },
     {
       tag: 'ボトルネック診断',
-      prompt: 'ページを見た人の成約率（CVR）は 5.0% と優秀なのに、そもそも広告が全然クリックされない（CTR 0.1%）。\nまず改善すべきは？',
+      prompt: 'ページを見た人の成約率（CVR）は高いのに、そもそも広告が全然クリックされない（CTRが低い）。\nまず改善すべき場所はどこ？',
       kpiRow: [
-        { k: 'CTR', v: '0.1%（低い）' },
-        { k: 'CVR', v: '5.0%（高い）' },
-        { k: '優先箇所', v: '？' },
+        { k: 'CTR（クリック率）', v: '低い △' },
+        { k: 'CVR（成約率）', v: '高い ◎' },
+        { k: '優先して直す場所', v: '？' },
       ],
-      hint: 'ページを見てもらえれば売れるのに、入り口（広告）でスルーされている状態！',
-      explain: 'LPの力は十分！入り口の「広告クリエイティブ（画像・見出し）やターゲティング」を改善してクリックを増やそう。',
+      hint: 'ページを見てもらえれば申し込まれるのに、入り口（広告）でスルーされている状態！',
+      explain: 'LPの力は十分！入り口の「広告の画像・見出し・ターゲティング」を改善してクリックを増やそう。',
       choices: shuffle([
         { label: '広告の画像・見出しやターゲティング', isCorrect: true },
         { label: '申込フォームの入力項目を減らす', isCorrect: false },
@@ -365,85 +365,64 @@ function genImproveQuestion() {
       ]),
     },
     {
-      tag: 'CPA改善のしくみ',
-      prompt: 'CPA（顧客獲得単価）を今の「半分」にしたい！\n次のうち、CPAがちょうど半分になる変化はどれ？',
+      tag: 'CPA改善の基本',
+      prompt: 'CPA（顧客獲得単価）を今より「安く（低く）」したい！\n正しい方向性はどれ？',
       kpiRow: [
         { k: '公式', v: 'CPA = CPC ÷ CVR' },
-        { k: '目標', v: 'CPAを 1/2 に！' },
+        { k: '目標', v: 'CPAを下げる！' },
       ],
-      hint: 'CPA ＝ CPC ÷ CVR。分子を半分にするか、分母を2倍にすると…？',
-      explain: 'CPA ＝ CPC ÷ CVR なので、「CVRを2倍にする」か「CPCを半分にする」とCPAはちょうど半分になる！',
+      hint: 'CPA ＝ CPC ÷ CVR。割られる数（CPC）を下げるか、割る数（CVR）を上げると…？',
+      explain: 'CPCを下げる、またはCVR（成約率）を上げると、1件あたりの獲得単価（CPA）は下がる！',
       choices: shuffle([
-        { label: 'CPCそのまま、CVR（成約率）を 2倍 にする', isCorrect: true },
-        { label: 'CPCそのまま、CVR（成約率）を 半分 にする', isCorrect: false },
-        { label: 'CVRそのまま、広告費を 2倍 に増やす', isCorrect: false },
-        { label: 'CVRそのまま、表示回数（IMP）を 2倍 にする', isCorrect: false },
+        { label: 'CVR（成約率）を上げる、または CPC を下げる', isCorrect: true },
+        { label: 'CVR（成約率）を下げる、または CPC を上げる', isCorrect: false },
+        { label: '広告費だけを2倍に増やす', isCorrect: false },
+        { label: '表示回数だけを減らす', isCorrect: false },
       ]),
     },
     {
-      tag: '利益とLTVの視点',
-      prompt: '初回商品の価格は 3,000円（粗利 1,500円）なのに、CPA が 4,000円 かかっている。\nそれでも黒字にできている会社は何が高い？',
+      tag: 'CPA改善の基本',
+      prompt: 'CPA（顧客獲得単価）を今の「半分」にしたい！\nCPC（クリック単価）がそのままなら、CVR（成約率）をどうすればいい？',
       kpiRow: [
-        { k: '初回粗利', v: '1,500円' },
-        { k: 'CPA', v: '4,000円' },
-        { k: '黒字の秘密', v: '？' },
+        { k: 'CPC', v: 'そのまま' },
+        { k: '目標', v: 'CPAを 半分（1/2）に！' },
       ],
-      hint: '1回目だけでは赤字でも、2回目・3回目と買い続けてもらえれば…？',
-      explain: '1人のお客さんが生涯で生む利益＝LTV（リピート購入・継続契約）が高ければ、初回CPAが高くても回収できる！',
+      hint: 'CPA ＝ CPC ÷ CVR。結果（CPA）を半分にするには、分母のCVRを何倍にすればいい？',
+      explain: 'CVR（成約率）が2倍になると、同じ広告費で2倍の件数が取れるのでCPAはちょうど半分になる！',
       choices: shuffle([
-        { label: 'LTV（リピート率・継続利用による総売上）', isCorrect: true },
-        { label: '広告のクリック単価（CPC）', isCorrect: false },
-        { label: '広告の表示回数（インプレッション）', isCorrect: false },
-        { label: 'サイトの直帰率（すぐ閉じる割合）', isCorrect: false },
+        { label: 'CVR（成約率）を 2倍 に上げる', isCorrect: true },
+        { label: 'CVR（成約率）を 半分 に下げる', isCorrect: false },
+        { label: 'CVR（成約率）はそのままで広告費を2倍にする', isCorrect: false },
+        { label: 'CVR（成約率）を 4倍 に上げる', isCorrect: false },
       ]),
     },
   ];
 
-  // 動的数値の改善シナリオも混ぜる
+  // 素直な1ステップの数値改善問題
   const dynamicScenarios = [
     () => {
-      const mult = pick([2, 3, 4]);
-      const baseCvr = pick([0.5, 1, 1.5, 2]);
+      const mult = pick([2, 3]);
+      const baseCvr = pick([1, 2]);
       const nextCvr = baseCvr * mult;
-      const cpc = pick([100, 120, 150, 200]);
+      const cpc = pick([100, 200]);
       const nowCpa = Math.round(cpc / (baseCvr / 100));
       const targetCpa = Math.round(nowCpa / mult);
       return {
-        tag: '改善シミュレーション',
-        prompt: `現在 CPC ${fmtYen(cpc)}・CVR ${fmtPct(baseCvr)}（CPA ${fmtYen(nowCpa)}）。\nCPCはそのままで CPA を ${fmtYen(targetCpa)} にするには、CVRを何%に上げる必要がある？`,
+        tag: '目標CPAへの改善',
+        prompt: `現在 CPC ${fmtYen(cpc)}・CVR ${fmtPct(baseCvr)}（CPA ${fmtYen(nowCpa)}）。\nCPCはそのままで CPA を ${fmtYen(targetCpa)} にするには、CVRを何%に上げればいい？`,
         kpiRow: [
           { k: '現在 CPA', v: fmtYen(nowCpa) },
           { k: '目標 CPA', v: `${fmtYen(targetCpa)}（1/${mult}）` },
           { k: '必要 CVR', v: '？' },
         ],
         hint: `CPAを 1/${mult} にするには、CVRを ${mult}倍 にすればOK！`,
-        explain: `CPAを 1/${mult} にするには、CVRを ${mult}倍（${fmtPct(baseCvr)} × ${mult} ＝ ${fmtPct(nextCvr)}）に改善すれば達成！`,
-        choices: buildNumericChoices(nextCvr, [nextCvr * 2, baseCvr, nextCvr + 1, baseCvr * (mult + 1)], fmtPct),
-      };
-    },
-    () => {
-      const cpcNow = pick([120, 160, 200, 240, 300]);
-      const cpcNext = cpcNow / 2;
-      const cvrNow = pick([1, 2]);
-      const cvrNext = cvrNow * 2;
-      const cpaNow = Math.round(cpcNow / (cvrNow / 100));
-      const cpaNext = Math.round(cpcNext / (cvrNext / 100));
-      return {
-        tag: 'ダブル改善のインパクト',
-        prompt: `現在 CPA は ${fmtYen(cpaNow)}（CPC ${fmtYen(cpcNow)}・CVR ${fmtPct(cvrNow)}）。\nCPCを半分（${fmtYen(cpcNext)}）にし、さらにCVRも2倍（${fmtPct(cvrNext)}）にしたら、新CPAはいくら？`,
-        kpiRow: [
-          { k: 'CPC', v: `${fmtYen(cpcNow)} → ${fmtYen(cpcNext)}` },
-          { k: 'CVR', v: `${fmtPct(cvrNow)} → ${fmtPct(cvrNext)}` },
-          { k: '新 CPA', v: '？' },
-        ],
-        hint: '分子が1/2、分母が2倍になると、全体は 1/4 になるよ！',
-        explain: `新CPA ＝ ${fmtYen(cpcNext)} ÷ ${cvrNext / 100} ＝ ${fmtYen(cpaNext)}（元のちょうど 1/4！）`,
-        choices: buildNumericChoices(cpaNext, [cpaNow / 2, cpaNow, cpaNext * 3, cpaNext / 2], fmtYen),
+        explain: `CPAを 1/${mult} にするには、CVRを ${mult}倍（${fmtPct(baseCvr)} × ${mult} ＝ ${fmtPct(nextCvr)}）に上げれば達成！`,
+        choices: buildNumericChoices(nextCvr, [nextCvr * 2, baseCvr, nextCvr + 2, 10], fmtPct),
       };
     },
   ];
 
-  if (Math.random() < 0.55) {
+  if (Math.random() < 0.35) {
     return pick(dynamicScenarios)();
   }
   return pick(staticScenarios);
