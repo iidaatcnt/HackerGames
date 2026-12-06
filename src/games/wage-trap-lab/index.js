@@ -6,7 +6,7 @@
  * 移動時間・準備時間・身だしなみ経費・月に働ける回数まで含めて考える
  * 「実質時給」と「月収のリアル」を、暗算クイズで体感マスターするお金の教育アプリ。
  * - 4コース構成（基本の月収計算 / 実質時給の罠 / AとBどっちが得？比較 / 総合ミックス）
- * - 60秒タイムアタック（デフォルトON）＋じっくり8問練習の切替対応
+ * - 1問15秒タイマー（デフォルトON）＋タイマーなし練習の切替対応（全8問）
  * - 電卓不要のキリのいい暗算数値のみランダム生成・ひっかけなし
  */
 
@@ -31,7 +31,7 @@ export const meta = {
 
 const STYLE_ID = 'hg-wage-trap-lab-styles';
 const QUESTIONS_PER_RUN = 8;
-const DURATION_SEC = 60;
+const PER_QUESTION_SEC = 15;
 
 const COURSES = [
   {
@@ -828,10 +828,9 @@ export function mount(container, ctx = {}) {
   let selectedIdx = -1;
   let hintOpen = false;
   let wrongLog = [];
-  let timeLeft = DURATION_SEC;
-  let isTimeUp = false;
+  let timeLeft = PER_QUESTION_SEC;
+  let isTimeUp = false; // 現在の1問が時間切れになったか
   let timerId = null;
-  let autoNextId = null;
   let destroyed = false;
 
   const root = document.createElement('div');
@@ -844,18 +843,34 @@ export function mount(container, ctx = {}) {
       clearInterval(timerId);
       timerId = null;
     }
-    if (autoNextId !== null) {
-      clearTimeout(autoNextId);
-      autoNextId = null;
-    }
   }
 
-  function nextRandomQuestion() {
-    if (courseId === 'monthly') return genMonthlyQuestion();
-    if (courseId === 'realwage') return genRealWageQuestion();
-    if (courseId === 'compare') return genCompareQuestion();
-    const r = qIndex % 3;
-    return r === 0 ? genMonthlyQuestion() : r === 1 ? genRealWageQuestion() : genCompareQuestion();
+  function startQuestionTimer() {
+    clearTimers();
+    timeLeft = PER_QUESTION_SEC;
+    isTimeUp = false;
+    if (!timedMode) return;
+
+    const startedAt = performance.now();
+    timerId = setInterval(() => {
+      if (destroyed || screen !== 'play' || answered) return;
+      const elapsed = (performance.now() - startedAt) / 1000;
+      timeLeft = Math.max(0, PER_QUESTION_SEC - elapsed);
+      const $t = root.querySelector('[data-el="time"]');
+      const $bar = root.querySelector('[data-el="tbar"]');
+      if ($t) {
+        $t.textContent = `⏱️ ${Math.ceil(timeLeft)}s`;
+        $t.classList.toggle('red', timeLeft <= 5);
+        $t.classList.toggle('blue', timeLeft > 5);
+      }
+      if ($bar) {
+        $bar.style.width = `${(timeLeft / PER_QUESTION_SEC) * 100}%`;
+        $bar.classList.toggle('low', timeLeft <= 5);
+      }
+      if (timeLeft <= 0) {
+        triggerQuestionTimeUp();
+      }
+    }, 80);
   }
 
   function startCourse(id) {
@@ -871,53 +886,41 @@ export function mount(container, ctx = {}) {
     selectedIdx = -1;
     hintOpen = false;
     wrongLog = [];
-    timeLeft = DURATION_SEC;
+    timeLeft = PER_QUESTION_SEC;
     isTimeUp = false;
     screen = 'play';
     sound.play('click');
     render();
-
-    if (timedMode) {
-      const startedAt = performance.now();
-      timerId = setInterval(() => {
-        if (destroyed || screen !== 'play') return;
-        const elapsed = (performance.now() - startedAt) / 1000;
-        timeLeft = Math.max(0, DURATION_SEC - elapsed);
-        const $t = root.querySelector('[data-el="time"]');
-        const $bar = root.querySelector('[data-el="tbar"]');
-        if ($t) {
-          $t.textContent = `⏱️ ${Math.ceil(timeLeft)}s`;
-          $t.classList.toggle('red', timeLeft <= 10);
-          $t.classList.toggle('blue', timeLeft > 10);
-        }
-        if ($bar) {
-          $bar.style.width = `${(timeLeft / DURATION_SEC) * 100}%`;
-          $bar.classList.toggle('low', timeLeft <= 10);
-        }
-        if (timeLeft <= 0) {
-          triggerTimeUp();
-        }
-      }, 100);
-    }
+    startQuestionTimer();
   }
 
-  function triggerTimeUp() {
-    if (destroyed || screen !== 'play' || isTimeUp) return;
+  function triggerQuestionTimeUp() {
+    if (destroyed || screen !== 'play' || answered) return;
     clearTimers();
     isTimeUp = true;
     answered = true;
-    sound.play('drop');
+    answeredCount += 1;
+    combo = 0;
+    const q = questions[qIndex];
+    if (q) {
+      const correctChoice = q.choices.find((c) => c.isCorrect);
+      wrongLog.push({
+        tag: q.tag,
+        prompt: q.prompt,
+        correctLabel: correctChoice ? correctChoice.label : '',
+        explain: q.explain,
+      });
+    }
+    sound.play('wrong');
     render();
-    autoNextId = setTimeout(() => {
-      if (!destroyed && screen === 'play') finishRun();
-    }, 900);
   }
 
   function handleAnswer(idx) {
-    if (screen !== 'play' || answered || isTimeUp) return;
+    if (screen !== 'play' || answered) return;
     const q = questions[qIndex];
     if (!q || !q.choices[idx]) return;
 
+    clearTimers();
     answered = true;
     answeredCount += 1;
     selectedIdx = idx;
@@ -926,9 +929,10 @@ export function mount(container, ctx = {}) {
     if (isOk) {
       correctCount += 1;
       combo += 1;
-      const base = hintOpen ? 100 : 150;
-      const bonus = Math.min(80, (combo - 1) * 20);
-      score += base + bonus;
+      const base = hintOpen ? 100 : 140;
+      const speedBonus = timedMode ? Math.round((timeLeft / PER_QUESTION_SEC) * 40) : 0;
+      const comboBonus = Math.min(60, (combo - 1) * 15);
+      score += base + speedBonus + comboBonus;
       sound.play(combo >= 3 ? 'powerup' : 'correct');
     } else {
       combo = 0;
@@ -942,41 +946,30 @@ export function mount(container, ctx = {}) {
       });
     }
     render();
-
-    if (timedMode && !isTimeUp) {
-      autoNextId = setTimeout(() => {
-        if (!destroyed && screen === 'play' && !isTimeUp) {
-          nextQuestion(true);
-        }
-      }, isOk ? 750 : 1500);
-    }
   }
 
   function nextQuestion(silent = false) {
-    if (screen !== 'play' || isTimeUp) return;
-    if (autoNextId !== null) {
-      clearTimeout(autoNextId);
-      autoNextId = null;
-    }
-    if (!timedMode && qIndex + 1 >= questions.length) {
+    if (screen !== 'play') return;
+    clearTimers();
+    if (qIndex + 1 >= questions.length) {
       finishRun();
       return;
     }
     qIndex += 1;
-    if (qIndex >= questions.length) {
-      questions.push(nextRandomQuestion());
-    }
     answered = false;
+    isTimeUp = false;
     selectedIdx = -1;
     hintOpen = false;
+    timeLeft = PER_QUESTION_SEC;
     if (!silent) sound.play('click');
     render();
+    startQuestionTimer();
   }
 
   function finishRun() {
     clearTimers();
     screen = 'result';
-    const totalForRank = timedMode ? Math.max(1, answeredCount) : questions.length;
+    const totalForRank = questions.length;
     const res = scoreApi.submit(meta.id, score);
     const rank = getRank(correctCount, totalForRank, score);
     sound.play(res.isNewRecord || rank.grade === 'S' || rank.grade === 'A' ? 'fanfare' : 'win');
@@ -1004,8 +997,8 @@ export function mount(container, ctx = {}) {
             </div>
 
             <div class="wtl-mode-toggle" role="group" aria-label="タイマー設定">
-              <button type="button" class="wtl-mode-opt ${timedMode ? 'active' : ''}" data-timed="1">⏱️ 60秒タイムアタック</button>
-              <button type="button" class="wtl-mode-opt ${!timedMode ? 'active' : ''}" data-timed="0">📖 じっくり8問（タイマーなし）</button>
+              <button type="button" class="wtl-mode-opt ${timedMode ? 'active' : ''}" data-timed="1">⏱️ 1問${PER_QUESTION_SEC}秒（全${QUESTIONS_PER_RUN}問）</button>
+              <button type="button" class="wtl-mode-opt ${!timedMode ? 'active' : ''}" data-timed="0">📖 タイマーなし（全${QUESTIONS_PER_RUN}問）</button>
             </div>
 
             <div class="wtl-course-grid">
@@ -1050,9 +1043,10 @@ export function mount(container, ctx = {}) {
           <div class="wtl-topbar">
             <div class="wtl-pills">
               <span class="wtl-pill green">${course.emoji} ${course.name}</span>
+              <span class="wtl-pill">Q.${qIndex + 1} / ${questions.length}</span>
               ${timedMode
-                ? `<span class="wtl-pill ${timeLeft <= 10 ? 'red' : 'blue'}" data-el="time">⏱️ ${Math.ceil(timeLeft)}s</span>`
-                : `<span class="wtl-pill">Q.${qIndex + 1} / ${questions.length}</span>`
+                ? `<span class="wtl-pill ${timeLeft <= 5 ? 'red' : 'blue'}" data-el="time">⏱️ ${Math.ceil(timeLeft)}s</span>`
+                : ''
               }
               <span class="wtl-pill amber">⚡ ${score.toLocaleString()} pts</span>
               ${combo >= 2 ? `<span class="wtl-pill green">🔥 ${combo}連続</span>` : ''}
@@ -1067,7 +1061,7 @@ export function mount(container, ctx = {}) {
 
           ${timedMode ? `
             <div class="wtl-timer-track">
-              <div class="wtl-timer-bar ${timeLeft <= 10 ? 'low' : ''}" data-el="tbar" style="width:${(timeLeft / DURATION_SEC) * 100}%"></div>
+              <div class="wtl-timer-bar ${timeLeft <= 5 ? 'low' : ''}" data-el="tbar" style="width:${(timeLeft / PER_QUESTION_SEC) * 100}%"></div>
             </div>
           ` : ''}
 
@@ -1093,9 +1087,9 @@ export function mount(container, ctx = {}) {
             <div class="wtl-choices">
               ${q.choices.map((c, idx) => {
                 let cls = 'wtl-choice';
-                if (answered && !isTimeUp) {
+                if (answered) {
                   if (c.isCorrect) cls += ' is-correct';
-                  else if (idx === selectedIdx) cls += ' is-wrong';
+                  else if (!isTimeUp && idx === selectedIdx) cls += ' is-wrong';
                 }
                 return `
                   <button type="button" class="${cls}" data-idx="${idx}" ${answered ? 'disabled' : ''}>
@@ -1106,17 +1100,13 @@ export function mount(container, ctx = {}) {
               }).join('')}
             </div>
 
-            ${isTimeUp ? `
-              <div class="wtl-feedback ng">
-                <div>⏱️ TIME UP!（60秒終了・結果を集計中…）</div>
-              </div>
-            ` : answered ? `
+            ${answered ? `
               <div class="wtl-feedback ${isOk ? 'ok' : 'ng'}">
                 <div>
-                  <div>${isOk ? '⭕ 正解！' : '❌ ざんねん！'} ${q.explain}</div>
+                  <div>${isTimeUp ? '⏱️ 時間切れ！' : isOk ? '⭕ 正解！' : '❌ ざんねん！'} ${q.explain}</div>
                 </div>
                 <button type="button" class="wtl-btn-primary" data-action="next">
-                  ${!timedMode && qIndex + 1 >= questions.length ? '🏆 結果を見る (Enter)' : '▶ 次の問題へ (Enter)'}
+                  ${qIndex + 1 >= questions.length ? '🏆 結果を見る (Enter)' : '▶ 次の問題へ (Enter)'}
                 </button>
               </div>
             ` : ''}
@@ -1145,7 +1135,7 @@ export function mount(container, ctx = {}) {
     }
 
     if (screen === 'result') {
-      const totalSolved = timedMode ? answeredCount : questions.length;
+      const totalSolved = questions.length;
       const rank = getRank(correctCount, Math.max(1, totalSolved), score);
       const acc = totalSolved > 0 ? Math.round((correctCount / totalSolved) * 100) : 0;
       const course = COURSES.find((c) => c.id === courseId) || COURSES[3];
@@ -1154,7 +1144,7 @@ export function mount(container, ctx = {}) {
       root.innerHTML = `
         <div class="wtl-shell">
           <section class="wtl-card wtl-hero">
-            <span class="wtl-badge">${course.emoji} ${course.name}（${timedMode ? '⏱️ 60秒アタック' : '📖 8問練習'}）完了！</span>
+            <span class="wtl-badge">${course.emoji} ${course.name}（${timedMode ? `⏱️ 1問${PER_QUESTION_SEC}秒` : '📖 タイマーなし'}・全${totalSolved}問）完了！</span>
             ${isNew ? '<span class="wtl-pill amber">🎉 今月の NEW RECORD!</span>' : ''}
             <div class="wtl-rank-badge" style="color:${rank.color};background:${rank.bg};">${rank.grade}</div>
             <div style="font-size:14px;font-weight:900;color:${rank.color};">${rank.label}</div>
@@ -1221,7 +1211,7 @@ export function mount(container, ctx = {}) {
   }
 
   function handleKeyDown(e) {
-    if (destroyed || screen !== 'play' || isTimeUp) return;
+    if (destroyed || screen !== 'play') return;
     if (!answered && e.key >= '1' && e.key <= '4') {
       e.preventDefault();
       handleAnswer(Number(e.key) - 1);
