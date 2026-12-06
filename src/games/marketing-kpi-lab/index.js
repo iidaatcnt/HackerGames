@@ -30,7 +30,7 @@ export const meta = {
 };
 
 const STYLE_ID = 'hg-marketing-kpi-lab-styles';
-const QUESTIONS_PER_RUN = 8;
+const QUESTIONS_PER_RUN = 10;
 
 const COURSES = [
   {
@@ -228,6 +228,98 @@ function genBasicQuestion() {
         choices: buildNumericChoices(cpa, [cpa * 2, cpa * 0.5, cpa + 1000, cpa * 5], fmtYen),
       };
     },
+    // 7. 広告費とCPC → クリック数
+    () => {
+      const cpc = pick([50, 100, 200]);
+      const clicks = pick([100, 200, 500, 1000]);
+      const cost = cpc * clicks;
+      return {
+        tag: '基本：クリック数の計算',
+        prompt: `広告費 ${fmtYen(cost)} で、1クリック単価（CPC）が ${fmtYen(cpc)} のとき、\n何回クリックされる？`,
+        kpiRow: [
+          { k: '広告費', v: fmtYen(cost) },
+          { k: 'CPC', v: fmtYen(cpc) },
+          { k: 'クリック数', v: '？' },
+        ],
+        hint: '公式：クリック数 ＝ 広告費 ÷ CPC',
+        explain: `クリック数 ＝ ${fmtYen(cost)} ÷ ${fmtYen(cpc)} ＝ ${clicks.toLocaleString()}回`,
+        choices: buildNumericChoices(clicks, [clicks * 2, clicks * 0.5, clicks + 100, clicks * 5], (n) => `${Math.round(n).toLocaleString()}回`),
+      };
+    },
+    // 8. クリック数とCVR → 獲得件数(CV)
+    () => {
+      const clicks = pick([100, 200, 500, 1000]);
+      const cvr = pick([1, 2, 5, 10]);
+      const cv = Math.round((clicks * cvr) / 100);
+      return {
+        tag: '基本：獲得件数 (CV) の計算',
+        prompt: `ページに ${clicks.toLocaleString()}人 が訪れて、成約率（CVR）が ${fmtPct(cvr)} のとき、\n申し込み（CV）は何件になる？`,
+        kpiRow: [
+          { k: 'クリック数', v: `${clicks.toLocaleString()}人` },
+          { k: 'CVR', v: fmtPct(cvr) },
+          { k: '獲得件数 (CV)', v: '？' },
+        ],
+        hint: '公式：獲得件数 ＝ クリック数 × CVR',
+        explain: `獲得件数 ＝ ${clicks.toLocaleString()}人 × ${fmtPct(cvr)} ＝ ${cv}件`,
+        choices: buildNumericChoices(cv, [cv * 2, Math.max(1, cv / 2), cv + 5, cv * 5], (n) => `${Math.round(n).toLocaleString()}件`),
+      };
+    },
+    // 9. 客単価 × 購入件数 → 売上
+    () => {
+      const price = pick([2000, 3000, 5000, 10000]);
+      const cv = pick([5, 10, 20, 30]);
+      const sales = price * cv;
+      return {
+        tag: '基本：売上の計算',
+        prompt: `1件 ${fmtYen(price)} の商品が、広告から ${cv}件 売れました。\n売上合計はいくら？`,
+        kpiRow: [
+          { k: '商品単価', v: fmtYen(price) },
+          { k: '販売件数', v: `${cv}件` },
+          { k: '売上合計', v: '？' },
+        ],
+        hint: '公式：売上 ＝ 商品単価 × 販売件数',
+        explain: `売上 ＝ ${fmtYen(price)} × ${cv}件 ＝ ${fmtYen(sales)}`,
+        choices: buildNumericChoices(sales, [sales * 2, sales * 0.5, sales + 10000, sales + 20000], fmtYen),
+      };
+    },
+    // 10. 売上 − 原価 − 広告費 → 残る利益
+    () => {
+      const sales = pick([100000, 200000, 300000]);
+      const cogs = sales * 0.3;
+      const ad = sales * pick([0.2, 0.3, 0.4]);
+      const profit = sales - cogs - ad;
+      return {
+        tag: '基本：広告後の利益計算',
+        prompt: `売上が ${fmtYen(sales)}、商品原価が ${fmtYen(cogs)}、広告費が ${fmtYen(ad)} でした。\n手元に残る利益はいくら？`,
+        kpiRow: [
+          { k: '売上', v: fmtYen(sales) },
+          { k: '商品原価', v: `−${fmtYen(cogs)}` },
+          { k: '広告費', v: `−${fmtYen(ad)}` },
+        ],
+        hint: '公式：利益 ＝ 売上 − 商品原価 − 広告費',
+        explain: `利益 ＝ ${fmtYen(sales)} − ${fmtYen(cogs)} − ${fmtYen(ad)} ＝ ${fmtYen(profit)}`,
+        choices: buildNumericChoices(profit, [sales - ad, profit + 20000, Math.max(10000, profit - 20000), sales - cogs], fmtYen),
+      };
+    },
+    // 11. CPM（1,000回表示あたりの広告費）
+    () => {
+      const cpm = pick([500, 1000, 2000]);
+      const kImp = pick([10, 20, 50]); // 千回単位
+      const imp = kImp * 1000;
+      const cost = cpm * kImp;
+      return {
+        tag: 'CPM（1,000回表示単価）',
+        prompt: `広告費 ${fmtYen(cost)} で ${imp.toLocaleString()}回 表示されました。\n1,000回表示あたりの単価（CPM）はいくら？`,
+        kpiRow: [
+          { k: '広告費', v: fmtYen(cost) },
+          { k: '表示回数', v: `${imp.toLocaleString()}回` },
+          { k: 'CPM', v: '？' },
+        ],
+        hint: `表示回数は「1,000回の ${kImp}倍」！広告費を ${kImp} で割ろう。`,
+        explain: `CPM ＝ ${fmtYen(cost)} ÷ ${kImp}（千回） ＝ ${fmtYen(cpm)}`,
+        choices: buildNumericChoices(cpm, [cpm * 2, cpm * 0.5, cpm + 500, cpm * 5], fmtYen),
+      };
+    },
   ];
   return pick(generators)();
 }
@@ -328,6 +420,96 @@ function genReverseQuestion() {
         ),
       };
     },
+    // 6. 目標売上 & 客単価 → 必要な販売件数
+    () => {
+      const price = pick([2000, 5000, 10000]);
+      const cv = pick([10, 20, 30, 50]);
+      const targetSales = price * cv;
+      return {
+        tag: '逆算：必要な販売件数',
+        prompt: `1件 ${fmtYen(price)} の商品で、今月の売上目標 ${fmtYen(targetSales)} を達成したい。\n何件売れば目標達成？`,
+        kpiRow: [
+          { k: '売上目標', v: fmtYen(targetSales) },
+          { k: '商品単価', v: fmtYen(price) },
+          { k: '必要件数', v: '？' },
+        ],
+        hint: '公式：必要件数 ＝ 売上目標 ÷ 商品単価',
+        explain: `必要件数 ＝ ${fmtYen(targetSales)} ÷ ${fmtYen(price)} ＝ ${cv}件`,
+        choices: buildNumericChoices(cv, [cv * 2, Math.max(2, cv / 2), cv + 10, cv + 20], (n) => `${Math.round(n).toLocaleString()}件`),
+      };
+    },
+    // 7. 必要クリック数 & CTR → 必要な表示回数(IMP)
+    () => {
+      const clicks = pick([50, 100, 200]);
+      const ctr = pick([1, 2, 5, 10]);
+      const imp = Math.round(clicks / (ctr / 100));
+      return {
+        tag: '逆算：必要な表示回数 (IMP)',
+        prompt: `CTR（クリック率）が ${fmtPct(ctr)} の広告で、${clicks}回 クリックを集めたい。\n広告を何回表示させればいい？`,
+        kpiRow: [
+          { k: '目標クリック', v: `${clicks}回` },
+          { k: 'CTR', v: fmtPct(ctr) },
+          { k: '必要表示回数', v: '？' },
+        ],
+        hint: '公式：必要表示回数 ＝ 目標クリック数 ÷ CTR',
+        explain: `必要表示回数 ＝ ${clicks}回 ÷ ${ctr / 100} ＝ ${imp.toLocaleString()}回`,
+        choices: buildNumericChoices(imp, [imp * 2, imp * 0.5, imp / 10, imp * 5], (n) => `${Math.round(n).toLocaleString()}回`),
+      };
+    },
+    // 8. 広告費 & 目標ROAS → 必要な売上
+    () => {
+      const cost = pick([50000, 100000, 200000]);
+      const roas = pick([200, 300, 400, 500]);
+      const sales = Math.round((cost * roas) / 100);
+      return {
+        tag: '逆算：目標ROASに必要な売上',
+        prompt: `広告費 ${fmtYen(cost)} を使って、ROAS ${roas}% を達成したい。\n売上はいくら必要？`,
+        kpiRow: [
+          { k: '広告費', v: fmtYen(cost) },
+          { k: '目標 ROAS', v: `${roas}%` },
+          { k: '必要売上', v: '？' },
+        ],
+        hint: `ROAS ${roas}% は「広告費の ${roas / 100}倍 の売上」という意味だよ！`,
+        explain: `必要売上 ＝ ${fmtYen(cost)} × ${roas / 100}倍 ＝ ${fmtYen(sales)}`,
+        choices: buildNumericChoices(sales, [sales + cost, Math.max(cost, sales - cost), sales * 2, cost], fmtYen),
+      };
+    },
+    // 9. 粗利とほしい利益 → 許容できる目標CPA
+    () => {
+      const grossProfit = pick([4000, 5000, 8000, 10000]);
+      const wantProfit = pick([1000, 2000, 3000]);
+      const targetCpa = grossProfit - wantProfit;
+      return {
+        tag: '逆算：利益を残すための目標CPA',
+        prompt: `1件売れると粗利が ${fmtYen(grossProfit)} 出る商品。\n1件あたり ${fmtYen(wantProfit)} の利益を残すには、広告費（CPA）はいくらまで？`,
+        kpiRow: [
+          { k: '1件の粗利', v: fmtYen(grossProfit) },
+          { k: '残したい利益', v: fmtYen(wantProfit) },
+          { k: '目標 CPA', v: '？' },
+        ],
+        hint: '公式：目標CPA ＝ 1件の粗利 − 残したい利益',
+        explain: `目標CPA ＝ 粗利 ${fmtYen(grossProfit)} − 利益 ${fmtYen(wantProfit)} ＝ ${fmtYen(targetCpa)} まで！`,
+        choices: buildNumericChoices(targetCpa, [grossProfit, targetCpa + 1000, Math.max(500, targetCpa - 1000), grossProfit + wantProfit], fmtYen),
+      };
+    },
+    // 10. 月額 × 継続月数 → LTV（顧客生涯価値）の基礎
+    () => {
+      const monthly = pick([3000, 5000, 10000]);
+      const months = pick([3, 6, 10, 12]);
+      const ltv = monthly * months;
+      return {
+        tag: '基礎：LTV（継続売上）の計算',
+        prompt: `月額 ${fmtYen(monthly)} のサービスで、お客さんは平均 ${months}ヶ月 続けてくれます。\n1人あたりの総売上（LTV）はいくら？`,
+        kpiRow: [
+          { k: '月額料金', v: fmtYen(monthly) },
+          { k: '平均継続期間', v: `${months}ヶ月` },
+          { k: 'LTV（総売上）', v: '？' },
+        ],
+        hint: '公式：LTV ＝ 月額料金 × 平均継続月数',
+        explain: `LTV ＝ ${fmtYen(monthly)} × ${months}ヶ月 ＝ ${fmtYen(ltv)}（継続サービスはここでCPAを回収するよ！）`,
+        choices: buildNumericChoices(ltv, [ltv + monthly * 2, Math.max(monthly, ltv - monthly * 2), ltv * 2, monthly], fmtYen),
+      };
+    },
   ];
   return pick(generators)();
 }
@@ -400,6 +582,73 @@ function genImproveQuestion() {
         { label: 'CVR（成約率）を 4倍 に上げる', isCorrect: false },
       ]),
     },
+    {
+      tag: 'ROASの赤字チェック',
+      prompt: '広告費 10万円 を使って、売上が 8万円（ROAS 80%）でした。\nこのまま同じ広告を出し続けるとどうなる？',
+      kpiRow: [
+        { k: '広告費', v: '10万円' },
+        { k: '売上', v: '8万円' },
+        { k: 'ROAS', v: '80%' },
+      ],
+      hint: 'ROAS 100% が売上と広告費トントン。100%未満ということは…？',
+      explain: 'ROAS 100%未満は「使った広告費より売上が少ない赤字状態」！まず広告を止めるか見直す必要があるよ。',
+      choices: shuffle([
+        { label: '出すほど赤字が増えるので、広告を止めて見直す', isCorrect: true },
+        { label: '売上が8万円あるので黒字！そのまま予算を増やす', isCorrect: false },
+        { label: 'ROAS 80%は優秀な数字なので何もしなくていい', isCorrect: false },
+        { label: '広告費を半分にすればROASは自動で200%になる', isCorrect: false },
+      ]),
+    },
+    {
+      tag: '指標の見分け方',
+      prompt: '広告が 10万回 も表示されたのに、クリックが 100回 しかされなかった。\nこのとき、まず課題になっている指標はどれ？',
+      kpiRow: [
+        { k: '表示回数', v: '10万回' },
+        { k: 'クリック数', v: '100回' },
+        { k: '課題の指標', v: '？' },
+      ],
+      hint: '「表示回数」に対する「クリック数」の割合を表す3文字は？',
+      explain: '表示回数に対してクリックが少ない＝「CTR（クリック率）」が低い状態（0.1%）！',
+      choices: shuffle([
+        { label: 'CTR（クリック率）が低い', isCorrect: true },
+        { label: 'CVR（成約率）が低い', isCorrect: false },
+        { label: 'LTV（継続売上）が低い', isCorrect: false },
+        { label: '商品単価が低すぎる', isCorrect: false },
+      ]),
+    },
+    {
+      tag: '指標の見分け方',
+      prompt: '紹介ページ（LP）に 1,000人 も訪れたのに、申し込みが 1件 しか来なかった。\nこのとき、まず課題になっている指標はどれ？',
+      kpiRow: [
+        { k: 'ページ訪問', v: '1,000人' },
+        { k: '申し込み', v: '1件' },
+        { k: '課題の指標', v: '？' },
+      ],
+      hint: '「訪れた人」に対する「申し込み数」の割合を表す3文字は？',
+      explain: '訪れた人数に対して申し込みが少ない＝「CVR（成約率）」が低い状態（0.1%）！',
+      choices: shuffle([
+        { label: 'CVR（成約率）が低い', isCorrect: true },
+        { label: 'CTR（クリック率）が低い', isCorrect: false },
+        { label: 'CPM（表示単価）が高い', isCorrect: false },
+        { label: '表示回数が少なすぎる', isCorrect: false },
+      ]),
+    },
+    {
+      tag: '予算配分の基本',
+      prompt: '同じ商品の広告Aと広告Bを比較。広告Aは CPA 3,000円、広告Bは CPA 9,000円。\n限られた広告予算をどう使うのが基本？',
+      kpiRow: [
+        { k: '広告AのCPA', v: '3,000円' },
+        { k: '広告BのCPA', v: '9,000円' },
+      ],
+      hint: 'CPAは「1件獲得するのにかかるコスト」だから、安い方がたくさん獲得できるよ！',
+      explain: '同じ予算ならCPAが安い「広告A」の方が3倍多く獲得できる！成果の良い広告に予算を寄せるのが基本。',
+      choices: shuffle([
+        { label: 'CPAが安い「広告A」に予算を寄せる', isCorrect: true },
+        { label: 'CPAが高い「広告B」に予算を寄せる', isCorrect: false },
+        { label: 'AとBにずっと半分ずつ均等に使い続ける', isCorrect: false },
+        { label: 'どちらも止めて別の商品を作る', isCorrect: false },
+      ]),
+    },
   ];
 
   // 素直な1ステップの数値改善問題
@@ -412,7 +661,7 @@ function genImproveQuestion() {
       const nowCpa = Math.round(cpc / (baseCvr / 100));
       const targetCpa = Math.round(nowCpa / mult);
       return {
-        tag: '目標CPAへの改善',
+        tag: '目標CPAへの改善（CVR）',
         prompt: `現在 CPC ${fmtYen(cpc)}・CVR ${fmtPct(baseCvr)}（CPA ${fmtYen(nowCpa)}）。\nCPCはそのままで CPA を ${fmtYen(targetCpa)} にするには、CVRを何%に上げればいい？`,
         kpiRow: [
           { k: '現在 CPA', v: fmtYen(nowCpa) },
@@ -422,6 +671,25 @@ function genImproveQuestion() {
         hint: `CPAを 1/${mult} にするには、CVRを ${mult}倍 にすればOK！`,
         explain: `CPAを 1/${mult} にするには、CVRを ${mult}倍（${fmtPct(baseCvr)} × ${mult} ＝ ${fmtPct(nextCvr)}）に上げれば達成！`,
         choices: buildNumericChoices(nextCvr, [nextCvr * 2, baseCvr, nextCvr + 2, 10], fmtPct),
+      };
+    },
+    () => {
+      const cpcNow = pick([100, 200, 300]);
+      const cpcTarget = cpcNow / 2;
+      const cvr = pick([1, 2, 5]);
+      const nowCpa = Math.round(cpcNow / (cvr / 100));
+      const targetCpa = Math.round(nowCpa / 2);
+      return {
+        tag: '目標CPAへの改善（CPC）',
+        prompt: `現在 CPC ${fmtYen(cpcNow)}・CVR ${fmtPct(cvr)}（CPA ${fmtYen(nowCpa)}）。\nCVRはそのままで CPA を半分（${fmtYen(targetCpa)}）にするには、CPCをいくらに下げればいい？`,
+        kpiRow: [
+          { k: '現在 CPC', v: fmtYen(cpcNow) },
+          { k: '目標 CPA', v: `${fmtYen(targetCpa)}（半分）` },
+          { k: '目標 CPC', v: '？' },
+        ],
+        hint: 'CPAを半分にするには、CVRがそのままならCPCも半分にすればOK！',
+        explain: `CPCを半分（${fmtYen(cpcNow)} ÷ 2 ＝ ${fmtYen(cpcTarget)}）に下げると、CPAも半分の ${fmtYen(targetCpa)} になる！`,
+        choices: buildNumericChoices(cpcTarget, [cpcNow, cpcTarget + 50, cpcTarget * 3, Math.max(20, cpcTarget - 25)], fmtYen),
       };
     },
   ];
@@ -1116,7 +1384,7 @@ export function mount(container, ctx = {}) {
 
             <div class="mkpi-mode-toggle" role="group" aria-label="タイマー設定">
               <button type="button" class="mkpi-mode-opt ${timedMode ? 'active' : ''}" data-timed="1">⏱️ 60秒タイムアタック</button>
-              <button type="button" class="mkpi-mode-opt ${!timedMode ? 'active' : ''}" data-timed="0">📖 じっくり8問（タイマーなし）</button>
+              <button type="button" class="mkpi-mode-opt ${!timedMode ? 'active' : ''}" data-timed="0">📖 じっくり${QUESTIONS_PER_RUN}問（タイマーなし）</button>
             </div>
 
             <div class="mkpi-course-grid">
@@ -1270,7 +1538,7 @@ export function mount(container, ctx = {}) {
       root.innerHTML = `
         <div class="mkpi-shell">
           <section class="mkpi-card mkpi-hero">
-            <span class="mkpi-badge">${course.emoji} ${course.name}（${timedMode ? '⏱️ 60秒アタック' : '📖 8問練習'}）完了！</span>
+            <span class="mkpi-badge">${course.emoji} ${course.name}（${timedMode ? '⏱️ 60秒アタック' : `📖 ${QUESTIONS_PER_RUN}問練習`}）完了！</span>
             ${isNew ? '<span class="mkpi-pill amber">🎉 今月の NEW RECORD!</span>' : ''}
             <div class="mkpi-rank-badge" style="color:${rank.color};background:${rank.bg};">${rank.grade}</div>
             <div style="font-size:14px;font-weight:900;color:${rank.color};">${rank.label}</div>
