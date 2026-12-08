@@ -940,6 +940,32 @@ function drawCircuitCanvas(canvas, st, sim, phase) {
     ctx.restore();
   }
 
+  // 縦向きスイッチ描画ヘルパー（並列の枝A・枝B用）
+  function drawVerticalSwitch(cx, cy, isOn, label) {
+    ctx.save();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(cx - 10, cy - 18, 20, 36);
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 12, 4, 0, Math.PI * 2);
+    ctx.arc(cx, cy + 12, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = isOn ? '#10b981' : '#ef4444';
+    ctx.lineWidth = 3.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 12);
+    if (isOn) ctx.lineTo(cx, cy + 12);
+    else ctx.lineTo(cx + 13, cy + 8);
+    ctx.stroke();
+    ctx.fillStyle = isOn ? '#047857' : '#b91c1c';
+    ctx.font = '900 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${label}:${isOn ? 'ON' : 'OFF'}`, cx + 16, cy);
+    ctx.restore();
+  }
+
   // 1. メイン外周の上下導線（電池側 〜 電球側）
   const mainCurrent = sim.totalI;
   drawWire([[leftX, topY], [rightX, topY]], mainCurrent);
@@ -993,14 +1019,15 @@ function drawCircuitCanvas(canvas, st, sim, phase) {
     // 豆電球並列（2枝）
     const ax = rightX - 66;
     const bx = rightX + 66;
+    const bulbY = st.showBranchSwitches ? midY + 12 : midY - 10;
     drawWire([[rightX, topY], [bx, topY], [bx, botY], [rightX, botY]], sim.bulbB);
     drawWire([[ax, topY], [ax, botY]], sim.bulbA);
-    drawBulb(ax, midY - 10, '電球 A', sim.bulbA, false, sim.burnedA);
-    drawBulb(bx, midY - 10, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+    drawBulb(ax, bulbY, '電球 A', sim.bulbA, false, sim.burnedA);
+    drawBulb(bx, bulbY, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
 
     if (st.showBranchSwitches) {
-      drawSwitch(ax, topY, st.swA, 'A');
-      drawSwitch(bx, topY, st.swB, 'B');
+      drawVerticalSwitch(ax, topY + 24, st.swA, 'A');
+      drawVerticalSwitch(bx, topY + 24, st.swB, 'B');
     }
   }
 
@@ -1014,7 +1041,8 @@ function drawCircuitCanvas(canvas, st, sim, phase) {
   ctx.fillText(bulbDesc, rightX, botY + 28);
 
   // 4. 中央上：メインスイッチ
-  drawSwitch(295, topY, st.switchOn && st.swMain, 'メイン');
+  const mainSwVisualOn = st.showBranchSwitches ? st.swMain : (st.switchOn && st.swMain);
+  drawSwitch(295, topY, mainSwVisualOn, 'メイン');
 
   // 5. 中央下：素材スロット（導体・絶縁体ステージまたは自由実験で導線以外を選んだとき）
   if (st.showMaterialSlot || st.material !== 'wire') {
@@ -1125,7 +1153,7 @@ export function mount(container, ctx = {}) {
     lastFeedback = '';
     circuit = {
       ...stg.init,
-      switchOn: false,
+      switchOn: Boolean(stg.controls.switches),
       showMaterialSlot: Boolean(stg.controls.material),
       showBranchSwitches: Boolean(stg.controls.switches),
     };
@@ -1218,7 +1246,9 @@ export function mount(container, ctx = {}) {
   function updateCircuit(patch) {
     Object.assign(circuit, patch);
     if (screen === 'play' && !stageCleared) {
-      circuit.switchOn = false;
+      if (!circuit.showBranchSwitches) {
+        circuit.switchOn = false;
+      }
       testedOnce = false;
       lastFeedback = '';
     }
@@ -1452,7 +1482,7 @@ export function mount(container, ctx = {}) {
               </button>
             ` : `
               <button type="button" class="bcl-btn-primary" data-action="run">
-                ⚡ スイッチ ON！（実験する）
+                ${ctrl.switches ? '✅ このスイッチ状態で判定！' : '⚡ スイッチ ON！（実験する）'}
               </button>
             `}
           </div>
