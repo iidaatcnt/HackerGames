@@ -1,0 +1,1601 @@
+/**
+ * HackerGames 学習ゲーム
+ * 『豆電球＆電気回路ラボ』
+ *
+ * オームの法則の式を使わずに、中学1年生（＋小学生の復習・中2の予習）でも
+ * 乾電池と豆電球の「直列つなぎ・並列つなぎ」「明るさ」「電池のもち」
+ * 「導体・絶縁体」「スイッチと断線」を実験アニメーションで体感マスターできる理科パズル。
+ * - 明るく爽やかな理科実験室デザイン（Canvas 2D + ライト＆ポップUI、CSSプレフィックス bcl-）
+ * - 外部ライブラリ・外部画像ゼロ（100% Vanilla JS + Canvas 2D + Scoped CSS）
+ * - 3コース全12ステージ ＋ 全12問マスター ＋ 自由実験モード（フリーラボ）＋ 基本まとめシート
+ */
+
+export const meta = {
+  id: 'bulb-circuit-lab',
+  title: '豆電球＆電気回路ラボ',
+  subtitle: '直列・並列つなぎで豆電球をピッタリ光らせよう！明るさ・電池もち・スイッチを実験でマスター',
+  category: 'study',
+  grade: ['jhs1', 'jhs2'],
+  playTime: 'short',
+  tags: ['理科', '豆電球', '電気回路', '直列・並列', '実験'],
+  controls: 'タップ＆スイッチ操作 / Enterで実験',
+  accent: '#eab308',
+  emoji: '💡',
+  concierge: {
+    isStudy: true,
+    isAction: false,
+    isThinking: true,
+    isQuick: true,
+  },
+};
+
+const STYLE_ID = 'hg-bulb-circuit-lab-styles';
+
+const MATERIALS = [
+  { id: 'wire', label: '導線（銅）', emoji: '〰️', conducts: true, color: '#f97316' },
+  { id: 'copper', label: '10円玉（銅）', emoji: '🪙', conducts: true, color: '#b45309' },
+  { id: 'aluminum', label: 'アルミホイル', emoji: '🥈', conducts: true, color: '#94a3b8' },
+  { id: 'rubber', label: '消しゴム', emoji: '🧽', conducts: false, color: '#f472b6' },
+  { id: 'wood', label: 'わりばし（木）', emoji: '🥢', conducts: false, color: '#a16207' },
+];
+
+const COURSES = [
+  {
+    id: 'battery',
+    emoji: '🔋',
+    name: '電池のつなぎ方（全4問）',
+    desc: '直列で明るく、並列で長持ち！電池の本数とつなぎ方を実験しよう',
+    badge: '基本①',
+  },
+  {
+    id: 'bulb',
+    emoji: '💡',
+    name: '豆電球のつなぎ方（全4問）',
+    desc: '豆電球2個を直列にすると暗い？並列にすると？明るさのナゾを解明！',
+    badge: '基本②',
+  },
+  {
+    id: 'switch',
+    emoji: '🔌',
+    name: '導体・断線・スイッチ（全4問）',
+    desc: '電気を通す素材、1個切れても消えない回路、スイッチ操作に挑戦！',
+    badge: '応用実験',
+  },
+  {
+    id: 'all',
+    emoji: '🏆',
+    name: '全12問マスターコース',
+    desc: '電池・豆電球・スイッチの全12実験を通して電気回路博士を目指そう！',
+    badge: '総合',
+  },
+];
+
+const STAGES = [
+  // --- コース1: 電池のつなぎ方 ---
+  {
+    id: 'B1',
+    course: 'battery',
+    badge: '電池 1',
+    title: 'まずは基本の回路をつくろう',
+    mission: '乾電池 1本 で豆電球を「ふつう（×1）」の明るさに光らせよう！',
+    goalText: '明るさ：×1（ふつう）',
+    tip: '乾電池1本＋豆電球1個が「明るさ ×1」「電池もち ×1」の基準になるよ。',
+    explain: '乾電池1本と豆電球1個を輪のようにつなぐと、基本の明るさ（×1）で光ります。ここがすべての基準！',
+    controls: { battCount: [1, 2], battMode: false, bulbCount: false, bulbMode: false },
+    init: { battCount: 1, battMode: 'series', bulbCount: 1, bulbMode: 'series', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim, st) => st.battCount === 1 && sim.bulbA === 1 && !sim.burned,
+  },
+  {
+    id: 'B2',
+    course: 'battery',
+    badge: '電池 2',
+    title: '2倍明るく光らせよう！',
+    mission: '乾電池 2本 を使って、豆電球を「とても明るい（×2）」にしよう！',
+    goalText: '明るさ：×2（とても明るい）',
+    tip: '電池を1列につなぐ「直列つなぎ」にすると、電気を押し出す力が2倍になるよ！',
+    explain: '乾電池2本を「直列つなぎ」にすると、電流が2倍流れて豆電球がとても明るく（×2）光ります。',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: false },
+    init: { battCount: 2, battMode: 'parallel', bulbCount: 1, bulbMode: 'series', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 2 && !sim.burned,
+  },
+  {
+    id: 'B3',
+    course: 'battery',
+    badge: '電池 3',
+    title: '明るさそのまま、電池を長持ち！',
+    mission: '明るさは「ふつう（×1）」のまま、電池のもちを「2倍長持ち（×2）」にしよう！',
+    goalText: '明るさ：×1 ＆ 電池もち：×2',
+    tip: '電池2本を枝分かれさせる「並列つなぎ」にすると、2本で力を分担して長持ちするよ！',
+    explain: '乾電池2本を「並列つなぎ」にすると、明るさは1本のときと同じ（×1）ですが、電池のもちが2倍になります。',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: false },
+    init: { battCount: 2, battMode: 'series', bulbCount: 1, bulbMode: 'series', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 1 && sim.batteryLife >= 2 && !sim.burned,
+  },
+  {
+    id: 'B4',
+    course: 'battery',
+    badge: '電池 4',
+    title: '焼き切れ注意！安全な最大パワー',
+    mission: '電池3本直列は電流が強すぎて切れてしまう！焼き切らずに「×2」で光らせよう',
+    goalText: '焼き切れずに 明るさ：×2',
+    tip: '3本直列だと豆電球が焼き切れるよ。本数を調整して「×2」の安全なつなぎ方にしよう！',
+    explain: '豆電球に強すぎる電流（×3以上）を流すとフィラメントが焼き切れます。2本直列（×2）が安全で明るいライン！',
+    controls: { battCount: [1, 2, 3], battMode: true, bulbCount: false, bulbMode: false },
+    init: { battCount: 3, battMode: 'series', bulbCount: 1, bulbMode: 'series', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 2 && !sim.burned,
+  },
+
+  // --- コース2: 豆電球のつなぎ方 ---
+  {
+    id: 'L1',
+    course: 'bulb',
+    badge: '電球 1',
+    title: '2個とも暗くせず光らせろ！',
+    mission: '電池1本で豆電球2個を、両方とも「ふつう（×1）」の明るさで光らせよう！',
+    goalText: '電球A・B どちらも ×1',
+    tip: '豆電球を1列（直列）にすると電気を分け合って暗くなるよ。道を分ける「並列」を試そう！',
+    explain: '豆電球を「並列つなぎ」にすると、どちらの道にも電池1本分の力がそのままかかるので、2個ともふつう（×1）の明るさになります。',
+    controls: { battCount: false, battMode: false, bulbCount: false, bulbMode: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'series', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 1 && sim.bulbB === 1 && !sim.burned,
+  },
+  {
+    id: 'L2',
+    course: 'bulb',
+    badge: '電球 2',
+    title: 'やさしい暗さの常夜灯をつくろう',
+    mission: '電池1本で豆電球2個を、両方とも「くらい（×0.5）」かつ電池長持ちにしよう！',
+    goalText: '電球A・B どちらも ×0.5（くらい）',
+    tip: '豆電球2個を1本の道に並べる「直列つなぎ」にすると、通りにくくなって電流が半分になるよ。',
+    explain: '豆電球2個を「直列つなぎ」にすると、電流が半分（×0.5）になって暗く光る代わりに、電池もちは2倍になります。',
+    controls: { battCount: false, battMode: false, bulbCount: false, bulbMode: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'parallel', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 0.5 && sim.bulbB === 0.5 && !sim.burned,
+  },
+  {
+    id: 'L3',
+    course: 'bulb',
+    badge: '電球 3',
+    title: '直列の電球をふつうの明るさに！',
+    mission: '直列つなぎの豆電球2個が暗い…電池を増やして両方「ふつう（×1）」にしよう！',
+    goalText: '直列の電球2個を どちらも ×1',
+    tip: '豆電球2個直列だと明るさは半分になる。じゃあ電池を2倍の力（2本直列）にすれば…？',
+    explain: '「電池2本直列（力2倍）」×「電球2個直列（通りにくさ2倍）」でちょうど打ち消し合い、2個ともふつう（×1）の明るさになります！',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: false },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'series', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 1 && sim.bulbB === 1 && !sim.burned,
+  },
+  {
+    id: 'L4',
+    course: 'bulb',
+    badge: '電球 4',
+    title: 'ダブル超明るいライト！',
+    mission: '電池と豆電球2個のつなぎ方を工夫して、2個とも「とても明るい（×2）」にしよう！',
+    goalText: '電球A・B どちらも ×2',
+    tip: '電池は力を2倍にする「2本直列」、豆電球は力をそのまま受ける「並列」にしよう！',
+    explain: '電池2本を直列にして、豆電球2個を並列につなぐと、どちらの電球にも×2の電流が流れて超明るく光ります（ただし電池の減りは早くなります）。',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'series', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 2 && sim.bulbB === 2 && !sim.burned,
+  },
+
+  // --- コース3: 導体・断線・スイッチ ---
+  {
+    id: 'S1',
+    course: 'switch',
+    badge: '応用 1',
+    title: '電気を通すものを見つけよう！',
+    mission: '回路のすき間に「電気を通す素材」をセットして豆電球を光らせよう！',
+    goalText: '電気を通す素材で点灯させる',
+    tip: '金属（銅やアルミニウムなど）は電気を通す「導体」、ゴムや木は通さない「絶縁体」だよ！',
+    explain: '10円玉（銅）やアルミホイルなどの金属は電気を通します（導体）。消しゴムや木は電気を通しません（絶縁体）。',
+    controls: { battCount: false, battMode: false, bulbCount: false, bulbMode: false, material: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 1, bulbMode: 'series', material: 'rubber', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim, st) => st.material !== 'wire' && sim.bulbA >= 1 && !sim.burned,
+  },
+  {
+    id: 'S2',
+    course: 'switch',
+    badge: '応用 2',
+    title: '1個切れても消えない回路！',
+    mission: '電球Bが切れてしまった！電球Aだけは光るつなぎ方に変えよう！',
+    goalText: '電球Bが断線中でも 電球Aを点灯',
+    tip: '1本道（直列）だと1か所切れただけで全部消えるよ。別々の道（並列）にしてみよう！',
+    explain: '並列つなぎなら道が分かれているので、1個切れてももう1個の電球は消えません。おうちの照明も並列つなぎです！',
+    controls: { battCount: false, battMode: false, bulbCount: false, bulbMode: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'series', material: 'wire', bulbBroken: 'B', swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA >= 1 && sim.bulbB === 0 && !sim.burned,
+  },
+  {
+    id: 'S3',
+    course: 'switch',
+    badge: '応用 3',
+    title: 'Aだけ光らせるスイッチ操作',
+    mission: '3つのスイッチを操作して、電球Aだけ「ふつう（×1）」に光らせ、Bは消そう！',
+    goalText: '電球A：点灯（×1） ／ 電球B：消灯',
+    tip: 'メインスイッチはONのまま、電球Aの枝だけON・電球Bの枝をOFFにしよう！',
+    explain: '並列回路の枝ごとにスイッチを置くと、必要な場所の電気だけを自由にON/OFFできます。',
+    controls: { battCount: false, battMode: false, bulbCount: false, bulbMode: false, switches: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'parallel', material: 'wire', bulbBroken: false, swMain: false, swA: false, swB: true },
+    check: (sim) => sim.bulbA === 1 && sim.bulbB === 0 && !sim.burned,
+  },
+  {
+    id: 'S4',
+    course: 'switch',
+    badge: '応用 4',
+    title: '理想の教室ライトを完成させろ！',
+    mission: '豆電球2個をどちらも「ふつう（×1）」で光らせ、電池もちも「×1」以上（電池1本のときより長持ち）にしよう！',
+    goalText: 'A・Bどちらも ×1 ＆ 電池もち ×1以上',
+    tip: '豆電球2個を並列にすると電池が早く減る（×0.5）。電池も2本並列にして支えてあげよう！',
+    explain: '「電池2本並列」＋「豆電球2個並列」にすると、2個ともふつう（×1）の明るさのまま、電池1本のときより2倍長持ち（×1）します！',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'parallel', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 1 && sim.bulbB === 1 && sim.batteryLife >= 1 && !sim.burned,
+  },
+];
+
+function simulateCircuit(st) {
+  const mat = MATERIALS.find((m) => m.id === st.material) || MATERIALS[0];
+  const canConduct = Boolean(st.switchOn && st.swMain && mat.conducts);
+
+  const vTotal = st.battCount === 1 ? 1 : st.battMode === 'series' ? st.battCount : 1;
+  const pBatt = st.battCount === 1 ? 1 : st.battMode === 'parallel' ? st.battCount : 1;
+
+  let bulbA = 0;
+  let bulbB = 0;
+  let totalI = 0;
+  let burnedA = false;
+  let burnedB = false;
+
+  if (canConduct) {
+    if (st.bulbCount === 1) {
+      if (st.swA) {
+        bulbA = vTotal;
+        totalI = vTotal;
+      }
+    } else if (st.bulbMode === 'series') {
+      if (st.bulbBroken !== 'B' && st.swA && st.swB) {
+        bulbA = vTotal / 2;
+        bulbB = vTotal / 2;
+        totalI = vTotal / 2;
+      }
+    } else {
+      bulbA = st.swA ? vTotal : 0;
+      bulbB = st.swB && st.bulbBroken !== 'B' ? vTotal : 0;
+      totalI = bulbA + bulbB;
+    }
+  }
+
+  if (bulbA >= 3) {
+    burnedA = true;
+    bulbA = 0;
+  }
+  if (bulbB >= 3) {
+    burnedB = true;
+    bulbB = 0;
+  }
+  const burned = burnedA || burnedB;
+  if (burned) totalI = 0;
+
+  const iPerCell = totalI / pBatt;
+  const batteryLife = iPerCell > 0 ? Math.round((1 / iPerCell) * 100) / 100 : 0;
+
+  return {
+    vTotal,
+    pBatt,
+    bulbA,
+    bulbB,
+    totalI,
+    iPerCell,
+    batteryLife,
+    burned,
+    burnedA,
+    burnedB,
+    mat,
+  };
+}
+
+function brightnessLabel(val, isBroken, isBurned) {
+  if (isBroken) return '断線（切れ）';
+  if (isBurned) return '💥 焼き切れ！';
+  if (val <= 0) return '消灯 (×0)';
+  if (val <= 0.5) return 'くらい (×0.5)';
+  if (val === 1) return 'ふつう (×1)';
+  if (val < 2) return `やや明るい (×${val})`;
+  return `とても明るい (×${val})`;
+}
+
+function lifeLabel(life, totalI, burned) {
+  if (burned) return '💥 過電流で停止';
+  if (totalI <= 0) return '消費なし';
+  if (life >= 2) return `長持ち (×${life})`;
+  if (life >= 1) return `ふつう (×${life})`;
+  return `減りが早い (×${life})`;
+}
+
+function injectStyles() {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .bcl-root {
+      width: 100%;
+      height: 100%;
+      min-height: 100%;
+      overflow-y: auto;
+      background: linear-gradient(155deg, #fffbeb 0%, #f0f9ff 55%, #ecfdf5 100%);
+      color: #0f172a;
+      font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      padding: 12px 14px 20px;
+      box-sizing: border-box;
+    }
+    .bcl-shell {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bcl-card {
+      background: #ffffff;
+      border: 2px solid #fde68a;
+      border-radius: 18px;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+      padding: 14px 16px;
+    }
+    .bcl-hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      padding: 18px 18px;
+    }
+    .bcl-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #fef3c7;
+      border: 1.5px solid #fcd34d;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .bcl-title {
+      margin: 0;
+      font-size: clamp(20px, 3.6vw, 27px);
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+    .bcl-sub {
+      margin: 0;
+      font-size: 13.5px;
+      color: #475569;
+      line-height: 1.55;
+      max-width: 600px;
+    }
+    .bcl-course-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+      margin-top: 2px;
+    }
+    .bcl-course-btn {
+      text-align: left;
+      background: #fffdf5;
+      border: 2px solid #fde68a;
+      border-radius: 14px;
+      padding: 11px 13px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .bcl-course-btn:hover {
+      transform: translateY(-2px);
+      border-color: #f59e0b;
+      box-shadow: 0 6px 14px rgba(245, 158, 11, 0.15);
+    }
+    .bcl-course-btn.is-all {
+      background: linear-gradient(135deg, #fefce8 0%, #e0f2fe 100%);
+      border-color: #38bdf8;
+    }
+    .bcl-course-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .bcl-course-name {
+      font-size: 14.5px;
+      font-weight: 900;
+      color: #0f172a;
+    }
+    .bcl-course-tag {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+      white-space: nowrap;
+    }
+    .bcl-course-desc {
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.4;
+    }
+    .bcl-hero-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 2px;
+    }
+    .bcl-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 7px 11px;
+    }
+    .bcl-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .bcl-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .bcl-pill.amber { background: #fef3c7; color: #b45309; }
+    .bcl-pill.sky { background: #e0f2fe; color: #0369a1; }
+    .bcl-pill.green { background: #d1fae5; color: #047857; }
+    .bcl-mini-btn {
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+      border-radius: 10px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .bcl-mini-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .bcl-mini-btn.active { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+
+    .bcl-mission {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #fffbeb;
+      border: 1.5px solid #fcd34d;
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+    .bcl-mission-text {
+      font-size: 14px;
+      font-weight: 900;
+      color: #0f172a;
+    }
+    .bcl-goal-chip {
+      font-size: 12px;
+      font-weight: 900;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #0284c7;
+      color: #ffffff;
+      white-space: nowrap;
+    }
+    .bcl-hint-box {
+      background: #eff6ff;
+      border: 1.5px solid #93c5fd;
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #1e40af;
+    }
+
+    .bcl-canvas-wrap {
+      width: 100%;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+    }
+    .bcl-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 680 / 260;
+    }
+
+    .bcl-readout {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 8px;
+    }
+    .bcl-stat {
+      background: #f8fafc;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 11px;
+      padding: 6px 10px;
+      text-align: center;
+    }
+    .bcl-stat-k {
+      font-size: 11px;
+      font-weight: 800;
+      color: #64748b;
+    }
+    .bcl-stat-v {
+      font-size: 14px;
+      font-weight: 900;
+      color: #0f172a;
+      margin-top: 1px;
+    }
+
+    .bcl-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #f8fafc;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .bcl-ctrl-groups {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .bcl-ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .bcl-ctrl-label {
+      font-size: 12px;
+      font-weight: 900;
+      color: #475569;
+      margin-right: 2px;
+    }
+    .bcl-seg-btn {
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.1s ease;
+    }
+    .bcl-seg-btn:hover { border-color: #f59e0b; background: #fffbeb; }
+    .bcl-seg-btn.active {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+    }
+    .bcl-seg-btn.is-on {
+      background: #10b981;
+      border-color: #059669;
+      color: #ffffff;
+    }
+
+    .bcl-btn-primary {
+      border: none;
+      background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(234, 88, 12, 0.28);
+      white-space: nowrap;
+    }
+    .bcl-btn-primary:hover { filter: brightness(1.05); transform: translateY(-1px); }
+    .bcl-btn-primary.is-on {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28);
+    }
+    .bcl-btn-secondary {
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .bcl-btn-secondary:hover { background: #f8fafc; border-color: #94a3b8; }
+
+    .bcl-feedback {
+      border-radius: 12px;
+      padding: 10px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.5;
+    }
+    .bcl-feedback.ok { background: #ecfdf5; border: 2px solid #34d399; color: #065f46; }
+    .bcl-feedback.ng { background: #fef2f2; border: 2px solid #fca5a5; color: #991b1b; }
+
+    .bcl-guide-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+    }
+    .bcl-guide-item {
+      background: #f8fafc;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 13px;
+      padding: 11px 13px;
+    }
+    .bcl-guide-h {
+      font-size: 13.5px;
+      font-weight: 900;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+    .bcl-guide-p {
+      font-size: 12.5px;
+      color: #334155;
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    @media (max-width: 620px) {
+      .bcl-course-grid,
+      .bcl-guide-grid {
+        grid-template-columns: 1fr;
+      }
+      .bcl-controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+/**
+ * Canvas 2D で電気回路・豆電球の光・電流の粒アニメーションを描画
+ */
+function drawCircuitCanvas(canvas, st, sim, phase) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const W = 680;
+  const H = 260;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // 背景（明るい理科室の実験ボード）
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1;
+  for (let x = 20; x < W; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  for (let y = 20; y < H; y += 24) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+
+  // 主要な座標
+  const leftX = 115;
+  const rightX = 520;
+  const topY = 54;
+  const botY = 208;
+  const midY = (topY + botY) / 2;
+
+  // 導線描画ヘルパー
+  function drawWire(points, activeCurrent) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = activeCurrent > 0 ? '#ea580c' : '#64748b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    points.forEach(([x, y], i) => {
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // 電流の粒アニメーション（電流の強さに比例した速さ）
+    if (activeCurrent > 0) {
+      let totalLen = 0;
+      const segs = [];
+      for (let i = 0; i < points.length - 1; i++) {
+        const dx = points[i + 1][0] - points[i][0];
+        const dy = points[i + 1][1] - points[i][1];
+        const len = Math.hypot(dx, dy);
+        segs.push({ x1: points[i][0], y1: points[i][1], dx, dy, len, start: totalLen });
+        totalLen += len;
+      }
+      const spacing = 26;
+      const offset = (phase * 42 * Math.min(2.5, activeCurrent)) % spacing;
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1.2;
+      for (let d = offset; d < totalLen; d += spacing) {
+        const seg = segs.find((s) => d >= s.start && d <= s.start + s.len);
+        if (!seg || seg.len === 0) continue;
+        const t = (d - seg.start) / seg.len;
+        const px = seg.x1 + seg.dx * t;
+        const py = seg.y1 + seg.dy * t;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 乾電池描画ヘルパー（横向き：上が+、下が-ではなく縦向きで+を上にする）
+  function drawBattery(cx, cy, h = 52) {
+    const w = 28;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    // +端子
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(cx - 6, y - 6, 12, 6);
+    // 本体
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 5);
+    ctx.fill();
+    // 上部ゴールド帯
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h * 0.36, [5, 5, 0, 0]);
+    ctx.fill();
+    // + / - ラベル
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('+', cx, y + h * 0.19);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('−', cx, y + h * 0.72);
+  }
+
+  // 豆電球描画ヘルパー
+  function drawBulb(cx, cy, label, brightness, isBroken, isBurned) {
+    ctx.save();
+    // 光のオーラ
+    if (brightness > 0 && !isBroken && !isBurned) {
+      const r = brightness <= 0.5 ? 36 : brightness === 1 ? 52 : 70;
+      const alpha = brightness <= 0.5 ? 0.35 : brightness === 1 ? 0.55 : 0.8;
+      const grad = ctx.createRadialGradient(cx, cy - 6, 6, cx, cy - 6, r);
+      grad.addColorStop(0, `rgba(254, 240, 138, ${alpha})`);
+      grad.addColorStop(0.5, `rgba(250, 204, 21, ${alpha * 0.55})`);
+      grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy - 6, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // とても明るいときの光芒
+      if (brightness >= 2) {
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+        ctx.lineWidth = 2.5;
+        for (let i = 0; i < 8; i++) {
+          const ang = (Math.PI * 2 * i) / 8 + phase * 0.4;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * 28, cy - 6 + Math.sin(ang) * 28);
+          ctx.lineTo(cx + Math.cos(ang) * 40, cy - 6 + Math.sin(ang) * 40);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 口金（ソケット）
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.roundRect(cx - 11, cy + 12, 22, 13, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy + 17);
+    ctx.lineTo(cx + 10, cy + 17);
+    ctx.moveTo(cx - 10, cy + 21);
+    ctx.lineTo(cx + 10, cy + 21);
+    ctx.stroke();
+
+    // ガラス球
+    ctx.beginPath();
+    ctx.arc(cx, cy - 6, 22, 0, Math.PI * 2);
+    if (isBurned) {
+      ctx.fillStyle = '#e2e8f0';
+    } else if (brightness <= 0 || isBroken) {
+      ctx.fillStyle = '#ffffff';
+    } else if (brightness <= 0.5) {
+      ctx.fillStyle = '#fef3c7';
+    } else if (brightness === 1) {
+      ctx.fillStyle = '#fde047';
+    } else {
+      ctx.fillStyle = '#fef9c3';
+    }
+    ctx.fill();
+    ctx.strokeStyle = isBurned ? '#dc2626' : '#475569';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // フィラメント
+    ctx.beginPath();
+    if (isBroken || isBurned) {
+      // 切れたフィラメント
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 2;
+      ctx.moveTo(cx - 6, cy + 12);
+      ctx.lineTo(cx - 5, cy - 4);
+      ctx.moveTo(cx + 6, cy + 12);
+      ctx.lineTo(cx + 5, cy - 2);
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.font = '900 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isBurned ? '💥' : '✕', cx, cy - 8);
+    } else {
+      ctx.strokeStyle = brightness > 0 ? '#ea580c' : '#94a3b8';
+      ctx.lineWidth = brightness >= 2 ? 3 : 2;
+      ctx.moveTo(cx - 6, cy + 12);
+      ctx.lineTo(cx - 6, cy - 6);
+      ctx.lineTo(cx - 2, cy - 11);
+      ctx.lineTo(cx + 2, cy - 5);
+      ctx.lineTo(cx + 6, cy - 11);
+      ctx.lineTo(cx + 6, cy + 12);
+      ctx.stroke();
+    }
+
+    // 煙（焼き切れ時）
+    if (isBurned) {
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
+      const lift = (phase * 18) % 24;
+      ctx.beginPath();
+      ctx.arc(cx - 6, cy - 30 - lift, 6, 0, Math.PI * 2);
+      ctx.arc(cx + 5, cy - 36 - lift * 0.8, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // ラベル
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx, cy + 39);
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.fillStyle = isBurned || isBroken ? '#dc2626' : brightness > 0 ? '#b45309' : '#64748b';
+    ctx.fillText(brightnessLabel(brightness, isBroken, isBurned), cx, cy + 53);
+    ctx.restore();
+  }
+
+  // スイッチ描画ヘルパー
+  function drawSwitch(cx, cy, isOn, label) {
+    ctx.save();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(cx - 22, cy - 10, 44, 20);
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(cx - 16, cy, 4.5, 0, Math.PI * 2);
+    ctx.arc(cx + 16, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = isOn ? '#10b981' : '#ef4444';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 16, cy);
+    if (isOn) ctx.lineTo(cx + 16, cy);
+    else ctx.lineTo(cx + 12, cy - 15);
+    ctx.stroke();
+    ctx.fillStyle = isOn ? '#047857' : '#b91c1c';
+    ctx.font = '900 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${label}:${isOn ? 'ON' : 'OFF'}`, cx, cy - 19);
+    ctx.restore();
+  }
+
+  // 1. メイン外周の上下導線（電池側 〜 電球側）
+  const mainCurrent = sim.totalI;
+  drawWire([[leftX, topY], [rightX, topY]], mainCurrent);
+  drawWire([[rightX, botY], [leftX, botY]], mainCurrent);
+
+  // 2. 電池側（左側）の配線＆乾電池
+  if (st.battCount === 1) {
+    drawWire([[leftX, botY], [leftX, topY]], mainCurrent);
+    drawBattery(leftX, midY, 56);
+  } else if (st.battMode === 'series') {
+    drawWire([[leftX, botY], [leftX, topY]], mainCurrent);
+    const h = st.battCount === 3 ? 38 : 48;
+    const gap = st.battCount === 3 ? 46 : 60;
+    const startY = midY - ((st.battCount - 1) * gap) / 2;
+    for (let i = 0; i < st.battCount; i++) {
+      drawBattery(leftX, startY + i * gap, h);
+    }
+  } else {
+    // 電池並列
+    const spread = st.battCount === 3 ? 38 : 44;
+    const startX = leftX - ((st.battCount - 1) * spread) / 2;
+    for (let i = 0; i < st.battCount; i++) {
+      const bx = startX + i * spread;
+      drawWire([[bx, botY], [bx, topY]], sim.iPerCell);
+      if (bx !== leftX) {
+        drawWire([[bx, topY], [leftX, topY]], sim.iPerCell);
+        drawWire([[leftX, botY], [bx, botY]], sim.iPerCell);
+      }
+      drawBattery(bx, midY, 50);
+    }
+  }
+
+  // 電池ラベル
+  ctx.fillStyle = '#334155';
+  ctx.font = '900 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const battDesc = st.battCount === 1
+    ? '乾電池 1本'
+    : `乾電池 ${st.battCount}本（${st.battMode === 'series' ? '直列' : '並列'}）`;
+  ctx.fillText(battDesc, leftX, botY + 28);
+
+  // 3. 電球側（右側）の配線＆豆電球
+  if (st.bulbCount === 1) {
+    drawWire([[rightX, topY], [rightX, botY]], sim.bulbA);
+    drawBulb(rightX, midY - 10, '豆電球 A', sim.bulbA, false, sim.burnedA);
+  } else if (st.bulbMode === 'series') {
+    drawWire([[rightX, topY], [rightX, botY]], sim.bulbA);
+    drawBulb(rightX, topY + 46, '電球 A', sim.bulbA, false, sim.burnedA);
+    drawBulb(rightX, botY - 62, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+  } else {
+    // 豆電球並列（2枝）
+    const ax = rightX - 66;
+    const bx = rightX + 66;
+    drawWire([[rightX, topY], [bx, topY], [bx, botY], [rightX, botY]], sim.bulbB);
+    drawWire([[ax, topY], [ax, botY]], sim.bulbA);
+    drawBulb(ax, midY - 10, '電球 A', sim.bulbA, false, sim.burnedA);
+    drawBulb(bx, midY - 10, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+
+    if (st.showBranchSwitches) {
+      drawSwitch(ax, topY, st.swA, 'A');
+      drawSwitch(bx, topY, st.swB, 'B');
+    }
+  }
+
+  // 電球ラベル
+  ctx.fillStyle = '#334155';
+  ctx.font = '900 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const bulbDesc = st.bulbCount === 1
+    ? '豆電球 1個'
+    : `豆電球 2個（${st.bulbMode === 'series' ? '直列' : '並列'}）`;
+  ctx.fillText(bulbDesc, rightX, botY + 28);
+
+  // 4. 中央上：メインスイッチ
+  drawSwitch(295, topY, st.switchOn && st.swMain, 'メイン');
+
+  // 5. 中央下：素材スロット（導体・絶縁体ステージまたは自由実験で導線以外を選んだとき）
+  if (st.showMaterialSlot || st.material !== 'wire') {
+    const mx = 310;
+    const my = botY;
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = sim.mat.conducts ? '#10b981' : '#f43f5e';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(mx - 62, my - 18, 124, 36, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${sim.mat.emoji} ${sim.mat.label}`, mx, my);
+    ctx.restore();
+  }
+}
+
+export function mount(container, ctx = {}) {
+  injectStyles();
+
+  const sound = ctx.sound || { play: () => {}, stopBgm: () => {} };
+  const scoreApi = ctx.score || {
+    getBest: () => 0,
+    getSeasonInfo: () => ({ label: '今月' }),
+    submit: () => ({ isNewRecord: false, best: 0 }),
+  };
+  const shareApi = ctx.share || { copyResult: async () => false };
+
+  let screen = 'title'; // 'title' | 'guide' | 'play' | 'free' | 'result'
+  let courseId = 'battery';
+  let stageList = [];
+  let stageIdx = 0;
+  let score = 0;
+  let clearedCount = 0;
+  let hintOpen = false;
+  let hintUsedThisStage = false;
+  let stageCleared = false;
+  let testedOnce = false;
+  let lastFeedback = '';
+  let destroyed = false;
+
+  let circuit = {
+    battCount: 1,
+    battMode: 'series',
+    bulbCount: 1,
+    bulbMode: 'series',
+    material: 'wire',
+    bulbBroken: false,
+    swMain: true,
+    swA: true,
+    swB: true,
+    switchOn: false,
+    showMaterialSlot: false,
+    showBranchSwitches: false,
+  };
+
+  let rafId = null;
+  let animPhase = 0;
+  let lastFrame = performance.now();
+
+  const root = document.createElement('div');
+  root.className = 'bcl-root';
+  container.innerHTML = '';
+  container.appendChild(root);
+
+  function startAnimLoop() {
+    if (rafId !== null) return;
+    lastFrame = performance.now();
+    const tick = (now) => {
+      if (destroyed) {
+        rafId = null;
+        return;
+      }
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      animPhase += dt;
+      if (screen === 'play' || screen === 'free') {
+        const canvas = root.querySelector('[data-el="canvas"]');
+        if (canvas) {
+          const sim = simulateCircuit(circuit);
+          drawCircuitCanvas(canvas, circuit, sim, animPhase);
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopAnimLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function loadStage(idx) {
+    stageIdx = idx;
+    const stg = stageList[stageIdx];
+    hintOpen = false;
+    hintUsedThisStage = false;
+    stageCleared = false;
+    testedOnce = false;
+    lastFeedback = '';
+    circuit = {
+      ...stg.init,
+      switchOn: false,
+      showMaterialSlot: Boolean(stg.controls.material),
+      showBranchSwitches: Boolean(stg.controls.switches),
+    };
+  }
+
+  function startCourse(id) {
+    courseId = id;
+    stageList = id === 'all' ? STAGES.slice() : STAGES.filter((s) => s.course === id);
+    score = 0;
+    clearedCount = 0;
+    screen = 'play';
+    loadStage(0);
+    sound.play('click');
+    render();
+    startAnimLoop();
+  }
+
+  function startFreeLab() {
+    screen = 'free';
+    circuit = {
+      battCount: 1,
+      battMode: 'series',
+      bulbCount: 1,
+      bulbMode: 'series',
+      material: 'wire',
+      bulbBroken: false,
+      swMain: true,
+      swA: true,
+      swB: true,
+      switchOn: true,
+      showMaterialSlot: true,
+      showBranchSwitches: false,
+    };
+    sound.play('click');
+    render();
+    startAnimLoop();
+  }
+
+  function runExperiment() {
+    if (screen !== 'play') return;
+    const stg = stageList[stageIdx];
+    circuit.switchOn = true;
+    testedOnce = true;
+    const sim = simulateCircuit(circuit);
+
+    if (sim.burned) {
+      sound.play('wrong');
+      lastFeedback = '💥 電流が強すぎて豆電球が焼き切れてしまった！電池の本数やつなぎ方を見直してみよう。';
+      render();
+      return;
+    }
+
+    const ok = stg.check(sim, circuit);
+    if (ok) {
+      if (!stageCleared) {
+        stageCleared = true;
+        clearedCount += 1;
+        score += hintUsedThisStage ? 100 : 150;
+      }
+      sound.play('correct');
+      lastFeedback = `⭕ 実験大成功！ ${stg.explain}`;
+    } else {
+      sound.play('drop');
+      if (sim.totalI === 0 && !sim.mat.conducts) {
+        lastFeedback = `❌ ${sim.mat.label}は電気を通さない（絶縁体）ので豆電球は光らなかったよ！別の素材を試そう。`;
+      } else if (sim.totalI === 0 && circuit.bulbBroken === 'B' && circuit.bulbMode === 'series') {
+        lastFeedback = '❌ 直列つなぎは1本道なので、電球Bが切れると全部消えてしまうよ！別のつなぎ方を試そう。';
+      } else if (sim.totalI === 0) {
+        lastFeedback = '❌ 電流が流れていないよ！スイッチやつなぎ方をもう一度チェックしてみよう。';
+      } else {
+        lastFeedback = `❌ おしい！今の結果と「目標（${stg.goalText}）」をくらべて、つなぎ方を調整してみよう！`;
+      }
+    }
+    render();
+  }
+
+  function nextStage() {
+    if (stageIdx + 1 >= stageList.length) {
+      screen = 'result';
+      const res = scoreApi.submit(meta.id, score);
+      sound.play(res.isNewRecord || clearedCount === stageList.length ? 'fanfare' : 'win');
+      render(res);
+      return;
+    }
+    loadStage(stageIdx + 1);
+    sound.play('click');
+    render();
+  }
+
+  function updateCircuit(patch) {
+    Object.assign(circuit, patch);
+    if (screen === 'play' && !stageCleared) {
+      circuit.switchOn = false;
+      testedOnce = false;
+      lastFeedback = '';
+    }
+    sound.play('click');
+    render();
+  }
+
+  function render(resultMeta = null) {
+    if (destroyed) return;
+    const best = scoreApi.getBest(meta.id) || 0;
+    const season = scoreApi.getSeasonInfo().label || '今月';
+
+    if (screen === 'title') {
+      root.innerHTML = `
+        <div class="bcl-shell">
+          <section class="bcl-card bcl-hero">
+            <span class="bcl-badge">💡 中学1年生〜OK ／ 見てわかる理科の電気実験</span>
+            <h1 class="bcl-title">豆電球＆電気回路ラボ</h1>
+            <p class="bcl-sub">
+              むずかしい計算式はなし！乾電池と豆電球の「直列・並列つなぎ」を実際に組んで、<br>
+              明るさ・電池もち・電流の流れをアニメーションで体感マスターしよう。
+            </p>
+
+            <div class="bcl-course-grid">
+              ${COURSES.map((c) => `
+                <button type="button" class="bcl-course-btn ${c.id === 'all' ? 'is-all' : ''}" data-course="${c.id}">
+                  <div class="bcl-course-top">
+                    <span class="bcl-course-name">${c.emoji} ${c.name}</span>
+                    <span class="bcl-course-tag">${c.badge}</span>
+                  </div>
+                  <div class="bcl-course-desc">${c.desc}</div>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="bcl-hero-actions">
+              <button type="button" class="bcl-btn-primary" data-action="free">🧪 自由実験モード（フリーラボ）</button>
+              <button type="button" class="bcl-btn-secondary" data-action="guide">📖 1分でわかる基本まとめ</button>
+            </div>
+
+            <div style="font-size:12px;font-weight:800;color:#64748b;">
+              🏆 ${season}ベスト：${best.toLocaleString()} pts ／ EnterキーでスイッチON＆次へ
+            </div>
+          </section>
+        </div>
+      `;
+
+      root.querySelectorAll('[data-course]').forEach((btn) => {
+        btn.addEventListener('click', () => startCourse(btn.dataset.course));
+      });
+      root.querySelector('[data-action="free"]').addEventListener('click', startFreeLab);
+      root.querySelector('[data-action="guide"]').addEventListener('click', () => {
+        screen = 'guide';
+        sound.play('click');
+        render();
+      });
+      return;
+    }
+
+    if (screen === 'guide') {
+      root.innerHTML = `
+        <div class="bcl-shell">
+          <section class="bcl-card bcl-hero">
+            <span class="bcl-badge">📖 1分でわかる！豆電球＆電気回路の基本</span>
+            <h2 class="bcl-title">これだけ覚えればバッチリ 4つのルール</h2>
+            <div class="bcl-guide-grid">
+              <div class="bcl-guide-item">
+                <div class="bcl-guide-h">🔋 ① 乾電池の直列・並列</div>
+                <p class="bcl-guide-p">
+                  <b>直列（1列）</b>：押す力が2倍 → <b>明るさ×2</b>（電池の減りは早い）<br>
+                  <b>並列（枝分かれ）</b>：2本で協力 → <b>明るさ×1のまま電池2倍長持ち</b>
+                </p>
+              </div>
+              <div class="bcl-guide-item">
+                <div class="bcl-guide-h">💡 ② 豆電球の直列・並列</div>
+                <p class="bcl-guide-p">
+                  <b>直列（1本道）</b>：通りにくくなって<b>暗く（×0.5）</b>なる。<br>
+                  <b>並列（2本道）</b>：それぞれに届くので<b>2個ともふつう（×1）</b>に光る！
+                </p>
+              </div>
+              <div class="bcl-guide-item">
+                <div class="bcl-guide-h">✂️ ③ 1個切れたときのちがい</div>
+                <p class="bcl-guide-p">
+                  <b>直列</b>は道が1本しかないので、1個切れると<b>全部消える</b>。<br>
+                  <b>並列</b>は別の道があるので、もう1個は<b>消えずに光る</b>！
+                </p>
+              </div>
+              <div class="bcl-guide-item">
+                <div class="bcl-guide-h">🪙 ④ 導体と絶縁体</div>
+                <p class="bcl-guide-p">
+                  <b>電気を通す（導体）</b>：銅（10円玉）・アルミ・鉄などの金属。<br>
+                  <b>通さない（絶縁体）</b>：ゴム・木・プラスチック・ガラス。
+                </p>
+              </div>
+            </div>
+            <div class="bcl-hero-actions" style="margin-top:6px;">
+              <button type="button" class="bcl-btn-primary" data-action="start-battery">🔋 実験スタート（電池コース）</button>
+              <button type="button" class="bcl-btn-secondary" data-action="back">← タイトルに戻る</button>
+            </div>
+          </section>
+        </div>
+      `;
+      root.querySelector('[data-action="start-battery"]').addEventListener('click', () => startCourse('battery'));
+      root.querySelector('[data-action="back"]').addEventListener('click', () => {
+        screen = 'title';
+        sound.play('click');
+        render();
+      });
+      return;
+    }
+
+    if (screen === 'play' || screen === 'free') {
+      const isFree = screen === 'free';
+      const stg = isFree ? null : stageList[stageIdx];
+      const sim = simulateCircuit(circuit);
+      const ctrl = isFree
+        ? { battCount: [1, 2, 3], battMode: true, bulbCount: [1, 2], bulbMode: true, material: true, brokenToggle: true }
+        : stg.controls;
+
+      root.innerHTML = `
+        <div class="bcl-shell">
+          <div class="bcl-topbar">
+            <div class="bcl-pills">
+              ${isFree
+                ? '<span class="bcl-pill amber">🧪 自由実験モード（フリーラボ）</span>'
+                : `<span class="bcl-pill amber">${stg.badge}：${stg.title}</span>
+                   <span class="bcl-pill sky">実験 ${stageIdx + 1} / ${stageList.length}</span>
+                   <span class="bcl-pill green">⚡ ${score} pts</span>`
+              }
+            </div>
+            <div class="bcl-pills">
+              ${!isFree ? `<button type="button" class="bcl-mini-btn ${hintOpen ? 'active' : ''}" data-action="hint">💡 ヒント</button>` : ''}
+              <button type="button" class="bcl-mini-btn" data-action="quit">タイトルへ</button>
+            </div>
+          </div>
+
+          ${!isFree ? `
+            <div class="bcl-mission">
+              <div class="bcl-mission-text">🎯 ${stg.mission}</div>
+              <span class="bcl-goal-chip">${stg.goalText}</span>
+            </div>
+            ${hintOpen ? `<div class="bcl-hint-box">💡 ${stg.tip}</div>` : ''}
+          ` : ''}
+
+          <div class="bcl-canvas-wrap">
+            <canvas class="bcl-canvas" data-el="canvas"></canvas>
+          </div>
+
+          <div class="bcl-readout">
+            <div class="bcl-stat">
+              <div class="bcl-stat-k">💡 電球Aの明るさ</div>
+              <div class="bcl-stat-v">${circuit.switchOn ? brightnessLabel(sim.bulbA, false, sim.burnedA) : 'スイッチOFF'}</div>
+            </div>
+            ${circuit.bulbCount === 2 ? `
+              <div class="bcl-stat">
+                <div class="bcl-stat-k">💡 電球Bの明るさ</div>
+                <div class="bcl-stat-v">${circuit.switchOn ? brightnessLabel(sim.bulbB, circuit.bulbBroken === 'B', sim.burnedB) : 'スイッチOFF'}</div>
+              </div>
+            ` : ''}
+            <div class="bcl-stat">
+              <div class="bcl-stat-k">🔋 電池のもち</div>
+              <div class="bcl-stat-v">${circuit.switchOn ? lifeLabel(sim.batteryLife, sim.totalI, sim.burned) : '待機中'}</div>
+            </div>
+          </div>
+
+          <div class="bcl-controls">
+            <div class="bcl-ctrl-groups">
+              ${ctrl.battCount ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">🔋 電池:</span>
+                  ${ctrl.battCount.map((n) => `
+                    <button type="button" class="bcl-seg-btn ${circuit.battCount === n ? 'active' : ''}" data-batt-count="${n}">${n}本</button>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              ${ctrl.battMode && circuit.battCount >= 2 ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">電池つなぎ:</span>
+                  <button type="button" class="bcl-seg-btn ${circuit.battMode === 'series' ? 'active' : ''}" data-batt-mode="series">直列</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.battMode === 'parallel' ? 'active' : ''}" data-batt-mode="parallel">並列</button>
+                </div>
+              ` : ''}
+
+              ${ctrl.bulbCount ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">💡 電球:</span>
+                  <button type="button" class="bcl-seg-btn ${circuit.bulbCount === 1 ? 'active' : ''}" data-bulb-count="1">1個</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.bulbCount === 2 ? 'active' : ''}" data-bulb-count="2">2個</button>
+                </div>
+              ` : ''}
+
+              ${ctrl.bulbMode && circuit.bulbCount === 2 ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">電球つなぎ:</span>
+                  <button type="button" class="bcl-seg-btn ${circuit.bulbMode === 'series' ? 'active' : ''}" data-bulb-mode="series">直列</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.bulbMode === 'parallel' ? 'active' : ''}" data-bulb-mode="parallel">並列</button>
+                </div>
+              ` : ''}
+
+              ${ctrl.material ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">🧪 素材:</span>
+                  ${MATERIALS.filter((m) => isFree || m.id !== 'wire').map((m) => `
+                    <button type="button" class="bcl-seg-btn ${circuit.material === m.id ? 'active' : ''}" data-material="${m.id}">${m.emoji} ${m.label}</button>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              ${ctrl.switches ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">🔌 スイッチ:</span>
+                  <button type="button" class="bcl-seg-btn ${circuit.swMain ? 'is-on' : ''}" data-sw="swMain">メイン ${circuit.swMain ? 'ON' : 'OFF'}</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.swA ? 'is-on' : ''}" data-sw="swA">電球A ${circuit.swA ? 'ON' : 'OFF'}</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.swB ? 'is-on' : ''}" data-sw="swB">電球B ${circuit.swB ? 'ON' : 'OFF'}</button>
+                </div>
+              ` : ''}
+
+              ${ctrl.brokenToggle && circuit.bulbCount === 2 ? `
+                <div class="bcl-ctrl-group">
+                  <button type="button" class="bcl-seg-btn ${circuit.bulbBroken === 'B' ? 'active' : ''}" data-action="broken">
+                    ${circuit.bulbBroken === 'B' ? '✂️ 電球B: 断線中' : '✂️ 電球Bを切るテスト'}
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+
+            ${isFree ? `
+              <button type="button" class="bcl-btn-primary ${circuit.switchOn ? 'is-on' : ''}" data-action="toggle-power">
+                ${circuit.switchOn ? '⚡ スイッチ ON中（切る）' : '⚡ スイッチ ONにする'}
+              </button>
+            ` : `
+              <button type="button" class="bcl-btn-primary" data-action="run">
+                ⚡ スイッチ ON！（実験する）
+              </button>
+            `}
+          </div>
+
+          ${!isFree && testedOnce && lastFeedback ? `
+            <div class="bcl-feedback ${stageCleared ? 'ok' : 'ng'}">
+              <div>${lastFeedback}</div>
+              ${stageCleared ? `
+                <button type="button" class="bcl-btn-primary is-on" data-action="next">
+                  ${stageIdx + 1 >= stageList.length ? '🏆 結果を見る (Enter)' : '▶ 次の実験へ (Enter)'}
+                </button>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      // Canvas 即時描画
+      const canvas = root.querySelector('[data-el="canvas"]');
+      if (canvas) drawCircuitCanvas(canvas, circuit, sim, animPhase);
+
+      const hintBtn = root.querySelector('[data-action="hint"]');
+      if (hintBtn) {
+        hintBtn.addEventListener('click', () => {
+          hintOpen = !hintOpen;
+          if (hintOpen) hintUsedThisStage = true;
+          sound.play('click');
+          render();
+        });
+      }
+      root.querySelector('[data-action="quit"]').addEventListener('click', () => {
+        screen = 'title';
+        sound.play('click');
+        render();
+      });
+
+      root.querySelectorAll('[data-batt-count]').forEach((b) => {
+        b.addEventListener('click', () => updateCircuit({ battCount: Number(b.dataset.battCount) }));
+      });
+      root.querySelectorAll('[data-batt-mode]').forEach((b) => {
+        b.addEventListener('click', () => updateCircuit({ battMode: b.dataset.battMode }));
+      });
+      root.querySelectorAll('[data-bulb-count]').forEach((b) => {
+        b.addEventListener('click', () => updateCircuit({ bulbCount: Number(b.dataset.bulbCount), bulbBroken: false }));
+      });
+      root.querySelectorAll('[data-bulb-mode]').forEach((b) => {
+        b.addEventListener('click', () => updateCircuit({ bulbMode: b.dataset.bulbMode }));
+      });
+      root.querySelectorAll('[data-material]').forEach((b) => {
+        b.addEventListener('click', () => updateCircuit({ material: b.dataset.material }));
+      });
+      root.querySelectorAll('[data-sw]').forEach((b) => {
+        const key = b.dataset.sw;
+        b.addEventListener('click', () => updateCircuit({ [key]: !circuit[key] }));
+      });
+
+      const brokenBtn = root.querySelector('[data-action="broken"]');
+      if (brokenBtn) {
+        brokenBtn.addEventListener('click', () => {
+          updateCircuit({ bulbBroken: circuit.bulbBroken === 'B' ? false : 'B' });
+        });
+      }
+      const togglePowerBtn = root.querySelector('[data-action="toggle-power"]');
+      if (togglePowerBtn) {
+        togglePowerBtn.addEventListener('click', () => {
+          circuit.switchOn = !circuit.switchOn;
+          sound.play('click');
+          render();
+        });
+      }
+      const runBtn = root.querySelector('[data-action="run"]');
+      if (runBtn) runBtn.addEventListener('click', runExperiment);
+      const nextBtn = root.querySelector('[data-action="next"]');
+      if (nextBtn) nextBtn.addEventListener('click', nextStage);
+      return;
+    }
+
+    if (screen === 'result') {
+      const course = COURSES.find((c) => c.id === courseId) || COURSES[0];
+      const isNew = Boolean(resultMeta && resultMeta.isNewRecord && score > 0);
+
+      root.innerHTML = `
+        <div class="bcl-shell">
+          <section class="bcl-card bcl-hero">
+            <span class="bcl-badge">${course.emoji} ${course.name} クリア！</span>
+            ${isNew ? '<span class="bcl-pill amber">🎉 今月の NEW RECORD!</span>' : ''}
+            <h2 class="bcl-title">🏆 ${score.toLocaleString()} pts</h2>
+            <p class="bcl-sub">
+              クリア実験数：<b>${clearedCount} / ${stageList.length} 問</b>（今月ベスト：${Math.max(best, score).toLocaleString()} pts）<br>
+              直列・並列のしくみがバッチリ体感できたね！自由実験モードでもいろいろ試してみよう。
+            </p>
+            <div class="bcl-hero-actions">
+              <button type="button" class="bcl-btn-primary" data-action="retry">🔄 もういちど実験する</button>
+              <button type="button" class="bcl-btn-secondary" data-action="free">🧪 自由実験モードへ</button>
+              <button type="button" class="bcl-btn-secondary" data-action="courses">📚 コース選択</button>
+              <button type="button" class="bcl-btn-secondary" data-action="share">📋 結果をコピー</button>
+            </div>
+            <div data-el="toast" style="font-size:12px;font-weight:800;color:#059669;min-height:16px;"></div>
+          </section>
+        </div>
+      `;
+
+      root.querySelector('[data-action="retry"]').addEventListener('click', () => startCourse(courseId));
+      root.querySelector('[data-action="free"]').addEventListener('click', startFreeLab);
+      root.querySelector('[data-action="courses"]').addEventListener('click', () => {
+        screen = 'title';
+        sound.play('click');
+        render();
+      });
+      root.querySelector('[data-action="share"]').addEventListener('click', async () => {
+        sound.play('click');
+        const ok = await shareApi.copyResult({
+          gameTitle: meta.title,
+          scoreText: `${score.toLocaleString()} pts`,
+          rank: clearedCount === stageList.length ? 'S' : 'A',
+          extra: `${course.name} クリア ${clearedCount}/${stageList.length}問`,
+        });
+        const t = root.querySelector('[data-el="toast"]');
+        if (t) t.textContent = ok ? '✅ 結果をコピーしました！' : '⚠️ コピーできませんでした';
+      });
+    }
+  }
+
+  function handleKeyDown(e) {
+    if (destroyed || screen !== 'play') return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (stageCleared) nextStage();
+      else runExperiment();
+    }
+  }
+
+  window.addEventListener('keydown', handleKeyDown);
+  render();
+
+  return {
+    destroy() {
+      destroyed = true;
+      stopAnimLoop();
+      window.removeEventListener('keydown', handleKeyDown);
+      const styleEl = document.getElementById(STYLE_ID);
+      if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+      container.innerHTML = '';
+    },
+  };
+}
