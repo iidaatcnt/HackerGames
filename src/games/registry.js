@@ -39,6 +39,7 @@ import * as marketingKpiLab from './marketing-kpi-lab/index.js';
 import * as mercariProfitLab from './mercari-profit-lab/index.js';
 import * as wageTrapLab from './wage-trap-lab/index.js';
 import * as bulbCircuitLab from './bulb-circuit-lab/index.js';
+import * as keigoDojo from './keigo-dojo/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -77,6 +78,7 @@ export const games = [
   mercariProfitLab,
   wageTrapLab,
   bulbCircuitLab,
+  keigoDojo,
 ];
 
 /**
