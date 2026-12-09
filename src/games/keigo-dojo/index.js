@@ -13,11 +13,11 @@
 export const meta = {
   id: 'keigo-dojo',
   title: '中学生の敬語ドリル（電話編）',
-  subtitle: '自宅の電話・先生への連絡・お店や職場体験まで！状況に合わせて正しい電話フレーズを選ぶ敬語ドリル',
+  subtitle: '自宅の電話・先生への連絡・お店や職場体験まで！状況に合わせて正しい電話フレーズを選ぶ生活マナードリル',
   category: 'study',
   grade: ['jhs1', 'jhs2', 'jhs3'],
   playTime: 'short',
-  tags: ['国語', '敬語', '電話マナー', '中学生', '生活'],
+  tags: ['生活マナー', '敬語', '電話対応', '家庭教育', '中学生'],
   controls: 'タップ / 1〜4キー・Hヒント・Enter',
   accent: '#4f46e5',
   emoji: '📞',
@@ -1208,7 +1208,7 @@ export function mount(container, ctx = {}) {
       root.innerHTML = `
         <div class="kgd-shell">
           <section class="kgd-card kgd-hero">
-            <span class="kgd-badge">📞 実践シチュエーション4択 ／ 自宅・学校・お店・職場体験</span>
+            <span class="kgd-badge">📞 家庭で身につく電話マナー ／ 自宅・学校・お店・職場体験</span>
             <h1 class="kgd-title">中学生の敬語ドリル（電話編）</h1>
             <p class="kgd-sub">
               「自宅にパパ宛ての電話がきた！留守のとき何て言う？」<br>
