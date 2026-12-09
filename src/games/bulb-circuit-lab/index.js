@@ -13,11 +13,11 @@
 export const meta = {
   id: 'bulb-circuit-lab',
   title: '豆電球＆電気回路ラボ',
-  subtitle: '直列・並列つなぎで豆電球をピッタリ光らせよう！明るさ・電池もち・スイッチを実験でマスター',
+  subtitle: '直列・並列つなぎで豆電球や電動自転車・バイク・EVを動かそう！明るさ・パワー・電池もちを実験でマスター',
   category: 'study',
   grade: ['jhs1', 'jhs2'],
   playTime: 'short',
-  tags: ['理科', '豆電球', '電気回路', '直列・並列', '実験'],
+  tags: ['理科', '豆電球', '電気回路', 'EV', '直列・並列', '実験'],
   controls: 'タップ＆スイッチ操作 / Enterで実験',
   accent: '#eab308',
   emoji: '💡',
@@ -62,11 +62,18 @@ const COURSES = [
     badge: '応用実験',
   },
   {
+    id: 'ev',
+    emoji: '🚗',
+    name: '電動自転車・バイク・EV（全4問）',
+    desc: '坂道パワーは直列、長距離は並列！電気自動車のバッテリーパックの秘密を実験',
+    badge: 'リアル応用',
+  },
+  {
     id: 'all',
     emoji: '🏆',
-    name: '全12問マスターコース',
-    desc: '電池・豆電球・スイッチの全12実験を通して電気回路博士を目指そう！',
-    badge: '総合',
+    name: '全16問マスターコース',
+    desc: '豆電球・スイッチ・電動自転車・バイク・EVの全16実験を通して電気回路博士を目指そう！',
+    badge: '総合チャレンジ',
   },
 ];
 
@@ -232,14 +239,76 @@ const STAGES = [
     init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'parallel', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
     check: (sim) => sim.bulbA === 1 && sim.bulbB === 1 && sim.batteryLife >= 1 && !sim.burned,
   },
+
+  // --- コース4: 電動自転車・電動バイク・電気自動車（EV） ---
+  {
+    id: 'E1',
+    course: 'ev',
+    badge: '🚲 電動自転車 1',
+    title: '坂道をグイグイ登るアシストパワー！',
+    mission: '急な坂道を登るにはパワーが足りない！電池2本をつないでモーター出力を「×2（坂道OK）」にしよう！',
+    goalText: 'モーター出力：×2（坂道OK）',
+    tip: 'モーターを力強く回すには、電気を押し出す力（電圧）を2倍にする「直列つなぎ」が効くよ！',
+    explain: '電動アシスト自転車は、電池を「直列つなぎ」にしてモーターに強い力を送ることで、坂道でもラクに登れるパワーを出しています！',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: false },
+    init: { battCount: 2, battMode: 'parallel', bulbCount: 1, bulbMode: 'series', loadType: 'motor', vehicle: '🚲', loadNameA: '自転車モーター', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 2 && !sim.burned,
+  },
+  {
+    id: 'E2',
+    course: 'ev',
+    badge: '🚲 電動自転車 2',
+    title: '毎日充電いらず！長距離通学モデル',
+    mission: '平らな道なのでパワーは「×1（ふつう）」でOK！電池2本をつないで走れる距離（電池もち）を「×2」にしよう！',
+    goalText: '出力：×1 ＆ 走れる距離：×2',
+    tip: '電池2本を「並列つなぎ」にすると、2本で電気を分け合って2倍の距離を走れるようになるよ！',
+    explain: '電池を「並列つなぎ」にすると、スピード（出力）はそのままでもバッテリー容量が2倍になり、遠くまで走れます！',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: false },
+    init: { battCount: 2, battMode: 'series', bulbCount: 1, bulbMode: 'series', loadType: 'motor', vehicle: '🚲', loadNameA: '自転車モーター', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 1 && sim.batteryLife >= 2 && !sim.burned,
+  },
+  {
+    id: 'E3',
+    course: 'ev',
+    badge: '🛵 電動バイク',
+    title: 'パワフル走行＆明るいヘッドライト！',
+    mission: '電動バイクの「モーター」と「ヘッドライト」の両方に、パワー「×2」が届く回路を組もう！',
+    goalText: 'モーター×2 ＆ ヘッドライト×2',
+    tip: '電池はパワー2倍の「2本直列」、モーターとライトはそれぞれに電気がしっかり届く「並列」につなごう！',
+    explain: '電動バイクや自動車では、モーターとヘッドライトを「並列つなぎ」にしています。だから両方しっかり動き、ライトが切れてもモーターは止まりません！',
+    controls: { battCount: [1, 2], battMode: true, bulbCount: false, bulbMode: true },
+    init: { battCount: 1, battMode: 'series', bulbCount: 2, bulbMode: 'series', loadType: 'bike-combo', vehicle: '🛵', loadNameA: 'バイクモーター', loadNameB: 'ヘッドライト', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 2 && sim.bulbB === 2 && !sim.burned,
+  },
+  {
+    id: 'E4',
+    course: 'ev',
+    badge: '🚗 電気自動車 EV',
+    title: '高速パワー＆長距離！EVバッテリーパック',
+    mission: '電気自動車は「高速パワー（×2）」と「長距離（電池もち×1以上）」の両方が必要！理想の電池パックを選ぼう！',
+    goalText: '出力：×2 ＆ 走れる距離：×1以上',
+    tip: '直列だけだと電池がすぐ減り、並列だけだとスピードが出ない…「直列と並列の両方」を組み合わせると？',
+    explain: '実際の電気自動車（EV）のバッテリーは、電池を「直列（パワーUP）」と「並列（距離UP）」の両方で組み合わせた巨大パックになっています！',
+    controls: { evPack: true },
+    init: { battCount: 2, battMode: 'series', bulbCount: 1, bulbMode: 'series', loadType: 'motor', vehicle: '🚗', loadNameA: 'EVモーター', material: 'wire', bulbBroken: false, swMain: true, swA: true, swB: true },
+    check: (sim) => sim.bulbA === 2 && sim.batteryLife >= 1 && !sim.burned,
+  },
 ];
 
 function simulateCircuit(st) {
   const mat = MATERIALS.find((m) => m.id === st.material) || MATERIALS[0];
   const canConduct = Boolean(st.switchOn && st.swMain && mat.conducts);
 
-  const vTotal = st.battCount === 1 ? 1 : st.battMode === 'series' ? st.battCount : 1;
-  const pBatt = st.battCount === 1 ? 1 : st.battMode === 'parallel' ? st.battCount : 1;
+  let vTotal = 1;
+  let pBatt = 1;
+  if (st.battMode === 'series-parallel') {
+    // EVバッテリーパック（2直列 × 2並列 ＝ 4本）
+    vTotal = 2;
+    pBatt = 2;
+  } else if (st.battCount > 1) {
+    vTotal = st.battMode === 'series' ? st.battCount : 1;
+    pBatt = st.battMode === 'parallel' ? st.battCount : 1;
+  }
 
   let bulbA = 0;
   let bulbB = 0;
@@ -303,6 +372,15 @@ function brightnessLabel(val, isBroken, isBurned) {
   if (val === 1) return 'ふつう (×1)';
   if (val < 2) return `やや明るい (×${val})`;
   return `とても明るい (×${val})`;
+}
+
+function motorPowerLabel(val, isBurned) {
+  if (isBurned) return '💥 オーバーヒート！';
+  if (val <= 0) return '停止 (×0)';
+  if (val <= 0.5) return 'よわい (×0.5)';
+  if (val === 1) return 'ふつう走行 (×1)';
+  if (val < 2) return `ややパワフル (×${val})`;
+  return `パワフル・高速 (×${val})`;
 }
 
 function lifeLabel(life, totalI, burned) {
@@ -404,6 +482,7 @@ function injectStyles() {
     .bcl-course-btn.is-all {
       background: linear-gradient(135deg, #fefce8 0%, #e0f2fe 100%);
       border-color: #38bdf8;
+      grid-column: 1 / -1;
     }
     .bcl-course-top {
       display: flex;
@@ -966,13 +1045,99 @@ function drawCircuitCanvas(canvas, st, sim, phase) {
     ctx.restore();
   }
 
+  // モーター描画ヘルパー（電動自転車・電動バイク・EV用）
+  function drawMotor(cx, cy, label, power, isBurned, vehicleEmoji = '🚗') {
+    ctx.save();
+    // パワフル走行時の回転風エフェクト
+    if (power >= 2 && !isBurned) {
+      ctx.strokeStyle = 'rgba(14, 165, 233, 0.55)';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 3; i++) {
+        const a0 = phase * 7 + (i * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 4, 33, a0, a0 + 0.9);
+        ctx.stroke();
+      }
+    }
+
+    // モーター外枠
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 25, 0, Math.PI * 2);
+    ctx.fillStyle = isBurned ? '#fee2e2' : power > 0 ? '#e0f2fe' : '#f1f5f9';
+    ctx.fill();
+    ctx.strokeStyle = isBurned ? '#dc2626' : power >= 2 ? '#0284c7' : '#475569';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // 回転ローター羽根
+    ctx.save();
+    ctx.translate(cx, cy - 4);
+    const spinAngle = isBurned ? 0 : phase * power * 5.2;
+    ctx.rotate(spinAngle);
+    ctx.strokeStyle = isBurned ? '#dc2626' : power > 0 ? '#0369a1' : '#94a3b8';
+    ctx.lineWidth = 3.5;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * 16, Math.sin(a) * 16);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('M', 0, 0.5);
+    ctx.restore();
+
+    // 乗り物アイコンバッジ
+    ctx.font = '18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(vehicleEmoji, cx + 26, cy - 22);
+
+    // 煙（オーバーヒート時）
+    if (isBurned) {
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.5)';
+      const lift = (phase * 18) % 24;
+      ctx.beginPath();
+      ctx.arc(cx - 6, cy - 34 - lift, 6, 0, Math.PI * 2);
+      ctx.arc(cx + 6, cy - 40 - lift * 0.8, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // ラベル
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx, cy + 37);
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.fillStyle = isBurned ? '#dc2626' : power > 0 ? '#0369a1' : '#64748b';
+    ctx.fillText(motorPowerLabel(power, isBurned), cx, cy + 51);
+    ctx.restore();
+  }
+
   // 1. メイン外周の上下導線（電池側 〜 電球側）
   const mainCurrent = sim.totalI;
   drawWire([[leftX, topY], [rightX, topY]], mainCurrent);
   drawWire([[rightX, botY], [leftX, botY]], mainCurrent);
 
   // 2. 電池側（左側）の配線＆乾電池
-  if (st.battCount === 1) {
+  if (st.battMode === 'series-parallel') {
+    // 4本パック（2直列 × 2並列）
+    const colOffset = 28;
+    const cols = [leftX - colOffset, leftX + colOffset];
+    cols.forEach((bx) => {
+      drawWire([[bx, botY], [bx, topY]], sim.iPerCell);
+      drawWire([[bx, topY], [leftX, topY]], sim.iPerCell);
+      drawWire([[leftX, botY], [bx, botY]], sim.iPerCell);
+      drawBattery(bx, midY - 30, 44);
+      drawBattery(bx, midY + 30, 44);
+    });
+  } else if (st.battCount === 1) {
     drawWire([[leftX, botY], [leftX, topY]], mainCurrent);
     drawBattery(leftX, midY, 56);
   } else if (st.battMode === 'series') {
@@ -1002,28 +1167,49 @@ function drawCircuitCanvas(canvas, st, sim, phase) {
   ctx.fillStyle = '#334155';
   ctx.font = '900 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  const battDesc = st.battCount === 1
-    ? '乾電池 1本'
-    : `乾電池 ${st.battCount}本（${st.battMode === 'series' ? '直列' : '並列'}）`;
+  const battDesc = st.battMode === 'series-parallel'
+    ? 'EVパック 4本（2直×2並）'
+    : st.battCount === 1
+      ? '乾電池 1本'
+      : `乾電池 ${st.battCount}本（${st.battMode === 'series' ? '直列' : '並列'}）`;
   ctx.fillText(battDesc, leftX, botY + 28);
 
-  // 3. 電球側（右側）の配線＆豆電球
+  // 3. 電球・モーター側（右側）の配線＆負荷
+  const isMotorSingle = st.loadType === 'motor';
+  const isBikeCombo = st.loadType === 'bike-combo';
+  const nameA = st.loadNameA || (isMotorSingle ? 'モーター' : '豆電球 A');
+  const nameB = st.loadNameB || '電球 B';
+
   if (st.bulbCount === 1) {
     drawWire([[rightX, topY], [rightX, botY]], sim.bulbA);
-    drawBulb(rightX, midY - 10, '豆電球 A', sim.bulbA, false, sim.burnedA);
+    if (isMotorSingle) {
+      drawMotor(rightX, midY - 8, nameA, sim.bulbA, sim.burnedA, st.vehicle || '🚗');
+    } else {
+      drawBulb(rightX, midY - 10, nameA, sim.bulbA, false, sim.burnedA);
+    }
   } else if (st.bulbMode === 'series') {
     drawWire([[rightX, topY], [rightX, botY]], sim.bulbA);
-    drawBulb(rightX, topY + 46, '電球 A', sim.bulbA, false, sim.burnedA);
-    drawBulb(rightX, botY - 62, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+    if (isBikeCombo) {
+      drawMotor(rightX, topY + 46, nameA, sim.bulbA, sim.burnedA, st.vehicle || '🛵');
+      drawBulb(rightX, botY - 62, nameB, sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+    } else {
+      drawBulb(rightX, topY + 46, '電球 A', sim.bulbA, false, sim.burnedA);
+      drawBulb(rightX, botY - 62, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+    }
   } else {
-    // 豆電球並列（2枝）
+    // 並列（2枝）
     const ax = rightX - 66;
     const bx = rightX + 66;
     const bulbY = st.showBranchSwitches ? midY + 12 : midY - 10;
     drawWire([[rightX, topY], [bx, topY], [bx, botY], [rightX, botY]], sim.bulbB);
     drawWire([[ax, topY], [ax, botY]], sim.bulbA);
-    drawBulb(ax, bulbY, '電球 A', sim.bulbA, false, sim.burnedA);
-    drawBulb(bx, bulbY, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+    if (isBikeCombo) {
+      drawMotor(ax, bulbY, nameA, sim.bulbA, sim.burnedA, st.vehicle || '🛵');
+      drawBulb(bx, bulbY, nameB, sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+    } else {
+      drawBulb(ax, bulbY, '電球 A', sim.bulbA, false, sim.burnedA);
+      drawBulb(bx, bulbY, '電球 B', sim.bulbB, st.bulbBroken === 'B', sim.burnedB);
+    }
 
     if (st.showBranchSwitches) {
       drawVerticalSwitch(ax, topY + 24, st.swA, 'A');
@@ -1031,13 +1217,17 @@ function drawCircuitCanvas(canvas, st, sim, phase) {
     }
   }
 
-  // 電球ラベル
+  // 右側ラベル
   ctx.fillStyle = '#334155';
   ctx.font = '900 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  const bulbDesc = st.bulbCount === 1
-    ? '豆電球 1個'
-    : `豆電球 2個（${st.bulbMode === 'series' ? '直列' : '並列'}）`;
+  const bulbDesc = isMotorSingle
+    ? `${st.vehicle || '🚗'} ${nameA}`
+    : isBikeCombo
+      ? `モーター＆ライト（${st.bulbMode === 'series' ? '直列' : '並列'}）`
+      : st.bulbCount === 1
+        ? '豆電球 1個'
+        : `豆電球 2個（${st.bulbMode === 'series' ? '直列' : '並列'}）`;
   ctx.fillText(bulbDesc, rightX, botY + 28);
 
   // 4. 中央上：メインスイッチ
@@ -1152,6 +1342,10 @@ export function mount(container, ctx = {}) {
     testedOnce = false;
     lastFeedback = '';
     circuit = {
+      loadType: 'bulb',
+      vehicle: '🚗',
+      loadNameA: '',
+      loadNameB: '',
       ...stg.init,
       switchOn: Boolean(stg.controls.switches),
       showMaterialSlot: Boolean(stg.controls.material),
@@ -1178,6 +1372,10 @@ export function mount(container, ctx = {}) {
       battMode: 'series',
       bulbCount: 1,
       bulbMode: 'series',
+      loadType: 'bulb',
+      vehicle: '🚗',
+      loadNameA: 'EVモーター',
+      loadNameB: '',
       material: 'wire',
       bulbBroken: false,
       swMain: true,
@@ -1337,10 +1535,10 @@ export function mount(container, ctx = {}) {
                 </p>
               </div>
               <div class="bcl-guide-item">
-                <div class="bcl-guide-h">🪙 ④ 導体と絶縁体</div>
+                <div class="bcl-guide-h">🚗 ④ 導体・絶縁体 ＆ EVの秘密</div>
                 <p class="bcl-guide-p">
-                  <b>電気を通す（導体）</b>：銅（10円玉）・アルミ・鉄などの金属。<br>
-                  <b>通さない（絶縁体）</b>：ゴム・木・プラスチック・ガラス。
+                  <b>導体</b>（銅・アルミ）は電気を通し、<b>絶縁体</b>（ゴム・木）は通しません。<br>
+                  <b>電動自転車・EV</b>は「直列（パワー）」と「並列（距離）」を組み合わせて走ります！
                 </p>
               </div>
             </div>
@@ -1364,8 +1562,16 @@ export function mount(container, ctx = {}) {
       const isFree = screen === 'free';
       const stg = isFree ? null : stageList[stageIdx];
       const sim = simulateCircuit(circuit);
+      const isMotorA = circuit.loadType === 'motor' || circuit.loadType === 'bike-combo';
+      const labelA = isMotorA
+        ? `${circuit.vehicle || '🚗'} ${circuit.loadNameA || 'モーター'}出力`
+        : '💡 電球Aの明るさ';
+      const labelB = circuit.loadType === 'bike-combo'
+        ? `💡 ${circuit.loadNameB || 'ヘッドライト'}`
+        : '💡 電球Bの明るさ';
+      const lifeTitle = isMotorA ? '🛣️ 走れる距離（電池もち）' : '🔋 電池のもち';
       const ctrl = isFree
-        ? { battCount: [1, 2, 3], battMode: true, bulbCount: [1, 2], bulbMode: true, material: true, brokenToggle: true }
+        ? { battCount: [1, 2, 3], battMode: true, evPackFree: true, loadSwitch: true, bulbCount: circuit.loadType === 'bulb' ? [1, 2] : false, bulbMode: circuit.loadType === 'bulb', material: true, brokenToggle: circuit.loadType === 'bulb' }
         : stg.controls;
 
       root.innerHTML = `
@@ -1399,37 +1605,57 @@ export function mount(container, ctx = {}) {
 
           <div class="bcl-readout">
             <div class="bcl-stat">
-              <div class="bcl-stat-k">💡 電球Aの明るさ</div>
-              <div class="bcl-stat-v">${circuit.switchOn ? brightnessLabel(sim.bulbA, false, sim.burnedA) : 'スイッチOFF'}</div>
+              <div class="bcl-stat-k">${labelA}</div>
+              <div class="bcl-stat-v">${circuit.switchOn ? (isMotorA ? motorPowerLabel(sim.bulbA, sim.burnedA) : brightnessLabel(sim.bulbA, false, sim.burnedA)) : 'スイッチOFF'}</div>
             </div>
             ${circuit.bulbCount === 2 ? `
               <div class="bcl-stat">
-                <div class="bcl-stat-k">💡 電球Bの明るさ</div>
+                <div class="bcl-stat-k">${labelB}</div>
                 <div class="bcl-stat-v">${circuit.switchOn ? brightnessLabel(sim.bulbB, circuit.bulbBroken === 'B', sim.burnedB) : 'スイッチOFF'}</div>
               </div>
             ` : ''}
             <div class="bcl-stat">
-              <div class="bcl-stat-k">🔋 電池のもち</div>
+              <div class="bcl-stat-k">${lifeTitle}</div>
               <div class="bcl-stat-v">${circuit.switchOn ? lifeLabel(sim.batteryLife, sim.totalI, sim.burned) : '待機中'}</div>
             </div>
           </div>
 
           <div class="bcl-controls">
             <div class="bcl-ctrl-groups">
+              ${ctrl.evPack ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">🔋 バッテリー構成:</span>
+                  <button type="button" class="bcl-seg-btn ${circuit.battMode === 'series' ? 'active' : ''}" data-ev-pack="series">2本 直列</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.battMode === 'parallel' ? 'active' : ''}" data-ev-pack="parallel">2本 並列</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.battMode === 'series-parallel' ? 'active' : ''}" data-ev-pack="series-parallel">4本パック（2直×2並）</button>
+                </div>
+              ` : ''}
+
               ${ctrl.battCount ? `
                 <div class="bcl-ctrl-group">
                   <span class="bcl-ctrl-label">🔋 電池:</span>
                   ${ctrl.battCount.map((n) => `
-                    <button type="button" class="bcl-seg-btn ${circuit.battCount === n ? 'active' : ''}" data-batt-count="${n}">${n}本</button>
+                    <button type="button" class="bcl-seg-btn ${circuit.battMode !== 'series-parallel' && circuit.battCount === n ? 'active' : ''}" data-batt-count="${n}">${n}本</button>
                   `).join('')}
+                  ${ctrl.evPackFree ? `
+                    <button type="button" class="bcl-seg-btn ${circuit.battMode === 'series-parallel' ? 'active' : ''}" data-ev-pack="series-parallel">4本(2直×2並)</button>
+                  ` : ''}
                 </div>
               ` : ''}
 
-              ${ctrl.battMode && circuit.battCount >= 2 ? `
+              ${ctrl.battMode && circuit.battMode !== 'series-parallel' && circuit.battCount >= 2 ? `
                 <div class="bcl-ctrl-group">
                   <span class="bcl-ctrl-label">電池つなぎ:</span>
                   <button type="button" class="bcl-seg-btn ${circuit.battMode === 'series' ? 'active' : ''}" data-batt-mode="series">直列</button>
                   <button type="button" class="bcl-seg-btn ${circuit.battMode === 'parallel' ? 'active' : ''}" data-batt-mode="parallel">並列</button>
+                </div>
+              ` : ''}
+
+              ${ctrl.loadSwitch ? `
+                <div class="bcl-ctrl-group">
+                  <span class="bcl-ctrl-label">🔧 動かすもの:</span>
+                  <button type="button" class="bcl-seg-btn ${circuit.loadType === 'bulb' ? 'active' : ''}" data-load-type="bulb">💡 豆電球</button>
+                  <button type="button" class="bcl-seg-btn ${circuit.loadType === 'motor' ? 'active' : ''}" data-load-type="motor">🚗 EVモーター</button>
                 </div>
               ` : ''}
 
@@ -1443,7 +1669,7 @@ export function mount(container, ctx = {}) {
 
               ${ctrl.bulbMode && circuit.bulbCount === 2 ? `
                 <div class="bcl-ctrl-group">
-                  <span class="bcl-ctrl-label">電球つなぎ:</span>
+                  <span class="bcl-ctrl-label">${circuit.loadType === 'bike-combo' ? 'つなぎ方:' : '電球つなぎ:'}</span>
                   <button type="button" class="bcl-seg-btn ${circuit.bulbMode === 'series' ? 'active' : ''}" data-bulb-mode="series">直列</button>
                   <button type="button" class="bcl-seg-btn ${circuit.bulbMode === 'parallel' ? 'active' : ''}" data-bulb-mode="parallel">並列</button>
                 </div>
@@ -1520,10 +1746,30 @@ export function mount(container, ctx = {}) {
       });
 
       root.querySelectorAll('[data-batt-count]').forEach((b) => {
-        b.addEventListener('click', () => updateCircuit({ battCount: Number(b.dataset.battCount) }));
+        b.addEventListener('click', () => {
+          const nextMode = circuit.battMode === 'series-parallel' ? 'series' : circuit.battMode;
+          updateCircuit({ battCount: Number(b.dataset.battCount), battMode: nextMode });
+        });
       });
       root.querySelectorAll('[data-batt-mode]').forEach((b) => {
         b.addEventListener('click', () => updateCircuit({ battMode: b.dataset.battMode }));
+      });
+      root.querySelectorAll('[data-ev-pack]').forEach((b) => {
+        const mode = b.dataset.evPack;
+        b.addEventListener('click', () => {
+          updateCircuit({ battCount: mode === 'series-parallel' ? 4 : 2, battMode: mode });
+        });
+      });
+      root.querySelectorAll('[data-load-type]').forEach((b) => {
+        const lt = b.dataset.loadType;
+        b.addEventListener('click', () => {
+          updateCircuit({
+            loadType: lt,
+            bulbCount: lt === 'motor' ? 1 : circuit.bulbCount,
+            loadNameA: lt === 'motor' ? 'EVモーター' : '豆電球 A',
+            bulbBroken: false,
+          });
+        });
       });
       root.querySelectorAll('[data-bulb-count]').forEach((b) => {
         b.addEventListener('click', () => updateCircuit({ bulbCount: Number(b.dataset.bulbCount), bulbBroken: false }));
