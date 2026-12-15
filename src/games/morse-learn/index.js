@@ -1655,7 +1655,7 @@ export function mount(container, ctx = {}) {
       } else {
         finishQuiz();
       }
-    }, isOk ? 780 : 1250);
+    }, isOk ? 1050 : 2100);
   }
 
   function finishQuiz() {
@@ -2015,7 +2015,7 @@ export function mount(container, ctx = {}) {
               ${q.missed
                 .map((ch) => {
                   const it = MORSE_DICT[ch];
-                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${ch}">🔊 ${escapeHtml(ch)} (${escapeHtml(formatMorseDots(it.code))})</button>`;
+                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${ch}">🔊 ${escapeHtml(ch)} (${escapeHtml(formatMorseDots(it.code))}) ${escapeHtml(it.gocho || '')}</button>`;
                 })
                 .join('')}
             </div>
@@ -2069,9 +2069,12 @@ export function mount(container, ctx = {}) {
 
     let feedbackHtml = '<span style="color:#64748b;font-size:13px;">音とLEDの光を聴いて当てよう！（1〜4キー / Rで再生）</span>';
     if (q.answered) {
+      const gochoBadge = targetItem.gocho
+        ? ` <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;">💡 ${escapeHtml(targetItem.gocho)}</span>`
+        : '';
       feedbackHtml = q.lastCorrect
-        ? `<span class="mlrn-quiz-feedback is-ok">⭕ 正解！ ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）</span>`
-        : `<span class="mlrn-quiz-feedback is-ng">❌ 正解は ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）</span>`;
+        ? `<span class="mlrn-quiz-feedback is-ok">⭕ 正解！ ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）${gochoBadge}</span>`
+        : `<span class="mlrn-quiz-feedback is-ng">❌ 正解は ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）${gochoBadge}</span>`;
     }
 
     return `
