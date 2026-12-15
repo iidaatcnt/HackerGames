@@ -51,47 +51,47 @@ const WPM_OPTIONS = [
  * 覚えやすい日本語の合調（語呂・イメージ）付き
  */
 const MORSE_DICT = {
-  E: { char: 'E', code: '.', kana: 'ト', phonetic: 'Echo', mnemonic: '「えっ！」と短く1回だけ！英語でいちばんよく使う超基本文字。' },
-  T: { char: 'T', code: '-', kana: 'ツー', phonetic: 'Tango', mnemonic: '「ティー！」と長く1回だけ！E(・)とペアで覚えよう。' },
-  A: { char: 'A', code: '.-', kana: 'トツー', phonetic: 'Alfa', mnemonic: '「ア・レー！」短く押して長く伸ばす、いちばん定番のリズム。' },
-  N: { char: 'N', code: '-.', kana: 'ツート', phonetic: 'November', mnemonic: '「ノー・ト！」A(・－)のちょうど逆パターン！' },
+  E: { char: 'E', code: '.', kana: 'ト', phonetic: 'Echo', gocho: 'エ（絵）', mnemonic: '合調法「エ（絵）」：短く1回だけ！英語でいちばんよく使う超基本文字。' },
+  T: { char: 'T', code: '-', kana: 'ツー', phonetic: 'Tango', gocho: 'ティー（Tea）', mnemonic: '合調法「ティー」：長く1回だけ！E(・)とペアで覚えよう。' },
+  A: { char: 'A', code: '.-', kana: 'トツー', phonetic: 'Alfa', gocho: 'アレー（亜鈴）', mnemonic: '合調法「ア・レー！」：短く押して長く伸ばす、いちばん定番のリズム。' },
+  N: { char: 'N', code: '-.', kana: 'ツート', phonetic: 'November', gocho: 'ノート', mnemonic: '合調法「ノー・ト！」：A(・－)のちょうど逆パターン！' },
 
-  I: { char: 'I', code: '..', kana: 'トト', phonetic: 'India', mnemonic: '「イ・イ！」短点2連打。テンポよくトトッ！' },
-  M: { char: 'M', code: '--', kana: 'ツーツー', phonetic: 'Mike', mnemonic: '「マー・マ！」長点2連打。どっしり2拍のM。' },
-  S: { char: 'S', code: '...', kana: 'トトト', phonetic: 'Sierra', mnemonic: '「ス・ス・ス！」短点3連打。SOSの最初と最後でおなじみ！' },
-  O: { char: 'O', code: '---', kana: 'ツーツーツー', phonetic: 'Oscar', mnemonic: '「オー・オー・オー！」長点3連打。SOSの真ん中の文字！' },
+  I: { char: 'I', code: '..', kana: 'トト', phonetic: 'India', gocho: 'イシ（石）', mnemonic: '合調法「イ・シ！」：短点2連打。テンポよくトトッ！' },
+  M: { char: 'M', code: '--', kana: 'ツーツー', phonetic: 'Mike', gocho: 'メーデー', mnemonic: '合調法「メー・デー！」：長点2連打。Google式では口ひげ(Mustache)の2本線！' },
+  S: { char: 'S', code: '...', kana: 'トトト', phonetic: 'Sierra', gocho: 'ススメ（進め）', mnemonic: '合調法「ス・ス・メ！」：短点3連打。SOSの最初と最後でおなじみ！' },
+  O: { char: 'O', code: '---', kana: 'ツーツーツー', phonetic: 'Oscar', gocho: 'オーキューホー（応急法）', mnemonic: '合調法「オー・キュー・ホー！」：長点3連打。SOSの真ん中の文字！' },
 
-  R: { char: 'R', code: '.-.', kana: 'トツート', phonetic: 'Romeo', mnemonic: '「ラ・メ・ン！」短点で長点をはさむサンドイッチ形。' },
-  K: { char: 'K', code: '-.-', kana: 'ツートツー', phonetic: 'Kilo', mnemonic: '「カー・ト・カー！」長点で短点をはさむRの逆！無線では「どうぞ」。' },
-  U: { char: 'U', code: '..-', kana: 'トトツー', phonetic: 'Uniform', mnemonic: '「ウ・チ・ュー！」短点2つのあとに長点1つ。' },
-  D: { char: 'D', code: '-..', kana: 'ツートト', phonetic: 'Delta', mnemonic: '「ドー・レ・ミ！」長点1つのあとに短点2つ。Uの逆パターン！' },
-  W: { char: 'W', code: '.--', kana: 'トツーツー', phonetic: 'Whiskey', mnemonic: '「ワ・ツー・ツー！」短点1つ＋長点2つ。A(・－)に長点をもう1個！' },
+  R: { char: 'R', code: '.-.', kana: 'トツート', phonetic: 'Romeo', gocho: 'リコーダ（利口だ）', mnemonic: '合調法「リ・コー・ダ！」：短点で長点をはさむサンドイッチ形。' },
+  K: { char: 'K', code: '-.-', kana: 'ツートツー', phonetic: 'Kilo', gocho: 'ケーシチョー（警視庁）', mnemonic: '合調法「ケー・シ・チョー！」：長点で短点をはさむRの逆！無線では「どうぞ」。' },
+  U: { char: 'U', code: '..-', kana: 'トトツー', phonetic: 'Uniform', gocho: 'ウンメー（運命）', mnemonic: '合調法「ウ・ン・メー！」：短点2つのあとに長点1つ。' },
+  D: { char: 'D', code: '-..', kana: 'ツートト', phonetic: 'Delta', gocho: 'ドートク（道徳）', mnemonic: '合調法「ドー・ト・ク！」：長点1つのあとに短点2つ。Uの逆パターン！' },
+  W: { char: 'W', code: '.--', kana: 'トツーツー', phonetic: 'Whiskey', gocho: 'ワヨーフー（和洋風）', mnemonic: '合調法「ワ・ヨー・フー！」：短点1つ＋長点2つ。A(・－)に長点をもう1個！' },
 
-  G: { char: 'G', code: '--.', kana: 'ツーツート', phonetic: 'Golf', mnemonic: '「ゴー・ル・ド！」長点2つ＋短点1つ。W(・－－)の逆パターン！' },
-  H: { char: 'H', code: '....', kana: 'トトトト', phonetic: 'Hotel', mnemonic: '「ハ・ハ・ハ・ハ！」短点4連打！S(・・・)より1つ多いよ。' },
-  V: { char: 'V', code: '...-', kana: 'トトトツー', phonetic: 'Victor', mnemonic: 'ベートーヴェン『運命』の「ジャ・ジャ・ジャ・ジャーン！」' },
-  F: { char: 'F', code: '..-.', kana: 'トトツート', phonetic: 'Foxtrot', mnemonic: '「フ・ル・ーツ・だ！」短点2・長点1・短点1。' },
-  L: { char: 'L', code: '.-..', kana: 'トツートト', phonetic: 'Lima', mnemonic: '「ラ・メーン・ト・ト！」短・長・短・短。F(・・－・)の逆パターン！' },
+  G: { char: 'G', code: '--.', kana: 'ツーツート', phonetic: 'Golf', gocho: 'ゴージョーダ（強情だ）', mnemonic: '合調法「ゴー・ジョー・ダ！」：長点2つ＋短点1つ。W(・－－)の逆パターン！' },
+  H: { char: 'H', code: '....', kana: 'トトトト', phonetic: 'Hotel', gocho: 'ハチャメチャ', mnemonic: '合調法「ハ・チャ・メ・チャ！」：短点4連打！S(・・・)より1つ多いよ。' },
+  V: { char: 'V', code: '...-', kana: 'トトトツー', phonetic: 'Victor', gocho: 'ベニスフー／運命', mnemonic: '合調法「ベ・ニ・ス・フー！」：ベートーヴェン『運命』のジャ・ジャ・ジャ・ジャーン！' },
+  F: { char: 'F', code: '..-.', kana: 'トトツート', phonetic: 'Foxtrot', gocho: 'フルドーグ（古道具）', mnemonic: '合調法「フ・ル・ドー・グ！」：短点2・長点1・短点1。' },
+  L: { char: 'L', code: '.-..', kana: 'トツートト', phonetic: 'Lima', gocho: 'ルロースル（流浪する）', mnemonic: '合調法「ル・ロー・ス・ル！」：短・長・短・短。F(・・－・)の逆パターン！' },
 
-  B: { char: 'B', code: '-...', kana: 'ツートトト', phonetic: 'Bravo', mnemonic: '「ビー・ト・ト・ト！」長点1つのあとに短点3連打。' },
-  C: { char: 'C', code: '-.-.', kana: 'ツートツート', phonetic: 'Charlie', mnemonic: '「チャー・リ・チャー・リ！」長短が交互に2回くりかえすよ。' },
-  J: { char: 'J', code: '.---', kana: 'トツーツーツー', phonetic: 'Juliett', mnemonic: '「ジャ・パーン・ゴー・ゴー！」短点1つのあとに長点3連打。' },
-  P: { char: 'P', code: '.--.', kana: 'トツーツート', phonetic: 'Papa', mnemonic: '「パ・パー・パー・パ！」短点で長点2つをサンドイッチ！' },
-  Q: { char: 'Q', code: '--.-', kana: 'ツーツートツー', phonetic: 'Quebec', mnemonic: '「キュー・キュー・ト・キュー！」無線呼び出し「CQ」の主役！' },
-  X: { char: 'X', code: '-..-', kana: 'ツートトツー', phonetic: 'X-ray', mnemonic: '「エー・ク・ス・線！」長点で短点2つをサンドイッチ（Pの逆）。' },
-  Y: { char: 'Y', code: '-.--', kana: 'ツートツーツー', phonetic: 'Yankee', mnemonic: '「ヤー・ッ・ホー・ホー！」長・短・長・長（Qの逆パターン）。' },
-  Z: { char: 'Z', code: '--..', kana: 'ツーツートト', phonetic: 'Zulu', mnemonic: '「ズー・ズー・ト・ト！」長点2つ＋短点2つの左右バランス形。' },
+  B: { char: 'B', code: '-...', kana: 'ツートトト', phonetic: 'Bravo', gocho: 'ボータオシ（棒倒し）', mnemonic: '合調法「ボー・タ・オ・シ！」：長点1つのあとに短点3連打。' },
+  C: { char: 'C', code: '-.-.', kana: 'ツートツート', phonetic: 'Charlie', gocho: 'チャートルーム', mnemonic: '合調法「チャー・ト・ルー・ム！」：長短が交互に2回くりかえすよ。' },
+  J: { char: 'J', code: '.---', kana: 'トツーツーツー', phonetic: 'Juliett', gocho: 'ジエーホーホー（自衛方法）', mnemonic: '合調法「ジ・エー・ホー・ホー！」：短点1つのあとに長点3連打。' },
+  P: { char: 'P', code: '.--.', kana: 'トツーツート', phonetic: 'Papa', gocho: 'プレーボール', mnemonic: '合調法「プ・レー・ボー・ル！」：短点で長点2つをサンドイッチ！' },
+  Q: { char: 'Q', code: '--.-', kana: 'ツーツートツー', phonetic: 'Quebec', gocho: 'キューキューシキュー（救急至急）', mnemonic: '合調法「キュー・キュー・シ・キュー！」：無線呼び出し「CQ」の主役！' },
+  X: { char: 'X', code: '-..-', kana: 'ツートトツー', phonetic: 'X-ray', gocho: 'エークスレー（X線）', mnemonic: '合調法「エー・ク・ス・レー！」：長点で短点2つをサンドイッチ（Pの逆）。' },
+  Y: { char: 'Y', code: '-.--', kana: 'ツートツーツー', phonetic: 'Yankee', gocho: 'ヨーイシュートー（用意周到）', mnemonic: '合調法「ヨー・イ・シュー・トー！」：長・短・長・長（Qの逆パターン）。' },
+  Z: { char: 'Z', code: '--..', kana: 'ツーツートト', phonetic: 'Zulu', gocho: 'ザーザーアメ（ざーざー雨）', mnemonic: '合調法「ザー・ザー・ア・メ！」：長点2つ＋短点2つの左右バランス形。' },
 
-  '0': { char: '0', code: '-----', kana: 'ツーツーツーツーツー', phonetic: 'Zero', mnemonic: '数字はぜんぶ5符号！0は長点5つぜんぶ「ツー」。' },
-  '1': { char: '1', code: '.----', kana: 'トツーツーツーツー', phonetic: 'One', mnemonic: '1〜5は頭から短点が増える法則！1は短点1＋長点4。' },
-  '2': { char: '2', code: '..---', kana: 'トトツーツーツー', phonetic: 'Two', mnemonic: '短点2つ＋長点3つ。規則的で覚えやすい！' },
-  '3': { char: '3', code: '...--', kana: 'トトトツーツー', phonetic: 'Three', mnemonic: '短点3つ＋長点2つ。無線のあいさつ「73」にも登場！' },
-  '4': { char: '4', code: '....-', kana: 'トトトトツー', phonetic: 'Four', mnemonic: '短点4つ＋長点1つ。V(・・・－)に短点を1つ足した形。' },
-  '5': { char: '5', code: '.....', kana: 'トトトトト', phonetic: 'Five', mnemonic: '短点5連打！すべて「ト」のリズム。' },
-  '6': { char: '6', code: '-....', kana: 'ツートトトト', phonetic: 'Six', mnemonic: '6〜9は頭から長点が増える法則！6は長点1＋短点4。' },
-  '7': { char: '7', code: '--...', kana: 'ツーツートトト', phonetic: 'Seven', mnemonic: '長点2つ＋短点3つ。さようならの「73」の7！' },
-  '8': { char: '8', code: '---..', kana: 'ツーツーツートト', phonetic: 'Eight', mnemonic: '長点3つ＋短点2つ。' },
-  '9': { char: '9', code: '----.', kana: 'ツーツーツーツート', phonetic: 'Nine', mnemonic: '長点4つ＋短点1つ。あと1つで0(－－－－－)！' },
+  '0': { char: '0', code: '-----', kana: 'ツーツーツーツーツー', phonetic: 'Zero', gocho: '長点×5', mnemonic: '数字はぜんぶ5符号！0は長点5つぜんぶ「ツー」。' },
+  '1': { char: '1', code: '.----', kana: 'トツーツーツーツー', phonetic: 'One', gocho: '短1＋長4', mnemonic: '1〜5は頭から短点が増える法則！1は短点1＋長点4。' },
+  '2': { char: '2', code: '..---', kana: 'トトツーツーツー', phonetic: 'Two', gocho: '短2＋長3', mnemonic: '短点2つ＋長点3つ。規則的で覚えやすい！' },
+  '3': { char: '3', code: '...--', kana: 'トトトツーツー', phonetic: 'Three', gocho: '短3＋長2', mnemonic: '短点3つ＋長点2つ。無線のあいさつ「73」にも登場！' },
+  '4': { char: '4', code: '....-', kana: 'トトトトツー', phonetic: 'Four', gocho: '短4＋長1', mnemonic: '短点4つ＋長点1つ。V(・・・－)に短点を1つ足した形。' },
+  '5': { char: '5', code: '.....', kana: 'トトトトト', phonetic: 'Five', gocho: '短点×5', mnemonic: '短点5連打！すべて「ト」のリズム。' },
+  '6': { char: '6', code: '-....', kana: 'ツートトトト', phonetic: 'Six', gocho: '長1＋短4', mnemonic: '6〜9は頭から長点が増える法則！6は長点1＋短点4。' },
+  '7': { char: '7', code: '--...', kana: 'ツーツートトト', phonetic: 'Seven', gocho: '長2＋短3', mnemonic: '長点2つ＋短点3つ。さようならの「73」の7！' },
+  '8': { char: '8', code: '---..', kana: 'ツーツーツートト', phonetic: 'Eight', gocho: '長3＋短2', mnemonic: '長点3つ＋短点2つ。' },
+  '9': { char: '9', code: '----.', kana: 'ツーツーツーツート', phonetic: 'Nine', gocho: '長4＋短1', mnemonic: '長点4つ＋短点1つ。あと1つで0(－－－－－)！' },
 };
 
 /**
@@ -293,10 +293,10 @@ const STYLES = `
   width: 100%;
   max-width: 840px;
   margin: 0 auto;
-  padding: 10px 14px 20px;
+  padding: 6px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   flex: 1;
 }
 
@@ -462,14 +462,14 @@ const STYLES = `
   position: relative;
   border: 1.5px solid #e2e8f0;
   background: #f8fafc;
-  border-radius: 11px;
-  padding: 5px 8px;
+  border-radius: 9px;
+  padding: 3px 7px;
   text-align: left;
   cursor: pointer;
   transition: all 0.16s ease;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
 }
 .mlrn-stage-btn:hover {
   transform: translateY(-1px);
@@ -522,28 +522,28 @@ const STYLES = `
 .mlrn-main-card {
   background: rgba(255, 255, 255, 0.96);
   border: 2px solid #e0f2fe;
-  border-radius: 18px;
-  padding: 12px 14px;
+  border-radius: 16px;
+  padding: 9px 12px;
   box-shadow: 0 8px 22px rgba(14, 165, 233, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 .mlrn-stage-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .mlrn-stage-info h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 900;
   color: #0f172a;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 .mlrn-stage-info p {
@@ -1050,7 +1050,7 @@ const STYLES = `
 .mlrn-key-wrap {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
 }
 .mlrn-key-pills {
   display: flex;
@@ -1062,12 +1062,12 @@ const STYLES = `
   border: 2px solid #e2e8f0;
   background: #f8fafc;
   color: #334155;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 900;
-  min-width: 40px;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 11px;
+  min-width: 36px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
   cursor: pointer;
   transition: all 0.14s ease;
   display: inline-flex;
@@ -1090,59 +1090,59 @@ const STYLES = `
 .mlrn-key-board {
   background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
   border: 2px solid #bae6fd;
-  border-radius: 22px;
-  padding: 18px 16px;
+  border-radius: 18px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   text-align: center;
 }
 .mlrn-key-target-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 .mlrn-key-target-letter {
-  width: 78px;
-  height: 78px;
-  border-radius: 22px;
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
   background: #ffffff;
   border: 3px solid #0ea5e9;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 44px;
+  font-size: 36px;
   font-weight: 900;
   color: #0f172a;
-  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.16);
+  box-shadow: 0 5px 12px rgba(14, 165, 233, 0.16);
 }
 .mlrn-key-guide {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: 3px;
   text-align: left;
 }
 .mlrn-key-guide-label {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #64748b;
 }
 .mlrn-key-input-display {
-  min-height: 46px;
-  min-width: 220px;
-  padding: 8px 16px;
+  min-height: 38px;
+  min-width: 240px;
+  padding: 5px 14px;
   background: #ffffff;
   border: 2px dashed #94a3b8;
-  border-radius: 14px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 900;
   color: #0f172a;
 }
@@ -1203,21 +1203,21 @@ const STYLES = `
 /* Big Tactile Telegraph Key Button */
 .mlrn-telegraph-btn {
   width: 100%;
-  max-width: 320px;
-  height: 104px;
-  border-radius: 26px;
+  max-width: 380px;
+  height: 82px;
+  border-radius: 22px;
   border: 3px solid #0284c7;
   background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
   color: #ffffff;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 9px 0 #0369a1, 0 14px 24px rgba(14, 165, 233, 0.34);
+  box-shadow: 0 7px 0 #0369a1, 0 11px 20px rgba(14, 165, 233, 0.32);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   transition: transform 0.05s ease, box-shadow 0.05s ease, background 0.05s ease;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
@@ -1962,6 +1962,7 @@ export function mount(container, ctx = {}) {
             <div class="mlrn-morse-bars">${renderMorseBarsHtml(item.code)}</div>
             <div class="mlrn-char-dots">${escapeHtml(formatMorseDots(item.code))}</div>
             <div class="mlrn-char-kana">${escapeHtml(item.kana)}</div>
+            <div style="font-size:11px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:6px;padding:1px 6px;margin-top:2px;">${escapeHtml(item.gocho || '')}</div>
           </button>
         `;
       })
@@ -2116,26 +2117,27 @@ export function mount(container, ctx = {}) {
 
     const guideHtml = state.keyShowHint
       ? `
-        <div class="mlrn-morse-bars">${renderMorseBarsHtml(targetItem.code)}</div>
-        <div style="font-size:16px;font-weight:900;color:#0369a1;">${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）</div>
-      `
-      : `<div style="font-size:13px;font-weight:800;color:#64748b;">ヒントOFF中：思い出して打ってみよう！</div>`;
-
-    const masterBanner = allDone
-      ? `
-        <div class="mlrn-key-master-banner">
-          <div style="font-size:14px;font-weight:900;color:#047857;">🎉 電鍵マスター！${escapeHtml(stage.name)}の全${stage.chars.length}文字を自分で打てたよ！</div>
-          <button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="share-key">📋 Discord結果をコピー</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="mlrn-morse-bars">${renderMorseBarsHtml(targetItem.code)}</div>
+          <span style="font-size:15px;font-weight:900;color:#0369a1;">${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）</span>
+          <span style="font-size:12px;font-weight:800;color:#92400e;background:#fef3c7;padding:2px 8px;border-radius:999px;">合調：${escapeHtml(targetItem.gocho || '')}</span>
         </div>
       `
+      : `<div style="font-size:12.5px;font-weight:800;color:#64748b;">ヒントOFF中：思い出して打ってみよう！</div>`;
+
+    const masterInline = allDone
+      ? `<span class="mlrn-clear-tag">🎉 全${stage.chars.length}文字マスター！</span>
+         <button type="button" class="mlrn-btn mlrn-btn-emerald" style="padding:4px 10px;font-size:11.5px;" data-action="share-key">📋 結果コピー</button>`
       : '';
 
     return `
       <div class="mlrn-key-wrap">
-        ${masterBanner}
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <div class="mlrn-key-pills">${pillsHtml}</div>
-          <div style="font-size:12px;font-weight:800;color:#475569;">打電クリア：${keyedCount} / ${stage.chars.length}　🔥 連続：${state.keyStreak}</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:800;color:#475569;">
+            <span>打電：${keyedCount}/${stage.chars.length}　🔥 ${state.keyStreak}</span>
+            ${masterInline}
+          </div>
         </div>
 
         <div class="mlrn-key-board">
@@ -2262,20 +2264,18 @@ export function mount(container, ctx = {}) {
                   <span>${escapeHtml(stage.title)}</span>
                   ${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}
                 </h2>
-                ${state.tab === 'quiz' ? '' : `<p>${escapeHtml(stage.subtitle)}</p>`}
               </div>
-            </div>
-
-            <div class="mlrn-tabs" role="tablist">
-              <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'learn' ? ' is-active' : ''}" data-action="tab" data-tab="learn">
-                <span>📖</span><span>① おぼえるカード</span>
-              </button>
-              <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'quiz' ? ' is-active' : ''}" data-action="tab" data-tab="quiz">
-                <span>🎯</span><span>② ミニ確認テスト</span>
-              </button>
-              <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'key' ? ' is-active' : ''}" data-action="tab" data-tab="key">
-                <span>🎹</span><span>③ 電鍵おためし</span>
-              </button>
+              <div class="mlrn-tabs" role="tablist" style="flex:0 1 auto;">
+                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'learn' ? ' is-active' : ''}" data-action="tab" data-tab="learn">
+                  <span>📖</span><span>① カード</span>
+                </button>
+                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'quiz' ? ' is-active' : ''}" data-action="tab" data-tab="quiz">
+                  <span>🎯</span><span>② テスト</span>
+                </button>
+                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'key' ? ' is-active' : ''}" data-action="tab" data-tab="key">
+                  <span>🎹</span><span>③ 電鍵</span>
+                </button>
+              </div>
             </div>
 
             <div>${tabBodyHtml}</div>
