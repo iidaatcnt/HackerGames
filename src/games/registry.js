@@ -41,6 +41,7 @@ import * as wageTrapLab from './wage-trap-lab/index.js';
 import * as bulbCircuitLab from './bulb-circuit-lab/index.js';
 import * as keigoDojo from './keigo-dojo/index.js';
 import * as laserOpticsLab from './laser-optics-lab/index.js';
+import * as reversiDojo from './reversi-dojo/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -81,6 +82,7 @@ export const games = [
   bulbCircuitLab,
   keigoDojo,
   laserOpticsLab,
+  reversiDojo,
 ];
 
 /**
@@ -109,18 +111,6 @@ export const upcomingGames = [
     accent: '#eab308',
     emoji: '🔋',
     statusLabel: 'プロトタイプ制作中',
-  },
-  {
-    id: 'reversi-dojo',
-    title: '3手詰め！リバーシ道場',
-    subtitle: '逆転の3手を見つけ出せ！1局1分でサクッと頭を鍛えるボード思考パズル',
-    category: 'puzzle',
-    grade: ['all'],
-    playTime: 'short',
-    tags: ['リバーシ', '思考', 'パズル'],
-    accent: '#10b981',
-    emoji: '⚫',
-    statusLabel: 'まもなく開発開始',
   },
   {
     id: 'dungeon-2048',
