@@ -42,6 +42,7 @@ import * as bulbCircuitLab from './bulb-circuit-lab/index.js';
 import * as keigoDojo from './keigo-dojo/index.js';
 import * as laserOpticsLab from './laser-optics-lab/index.js';
 import * as reversiDojo from './reversi-dojo/index.js';
+import * as ohmCircuitLab from './ohm-circuit-lab/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -83,6 +84,7 @@ export const games = [
   keigoDojo,
   laserOpticsLab,
   reversiDojo,
+  ohmCircuitLab,
 ];
 
 /**
@@ -100,18 +102,6 @@ export function getGameById(id) {
  * ポータルの「まもなく登場」セクションに表示してワクワク感を演出する
  */
 export const upcomingGames = [
-  {
-    id: 'ohm-circuit-lab',
-    title: '電気回路・オームの法則ラボ',
-    subtitle: '直列・並列つなぎで豆電球をピッタリ光らせよう！電流・電圧・抵抗を実験でマスター',
-    category: 'study',
-    grade: ['jhs2', 'jhs3'],
-    playTime: 'medium',
-    tags: ['理科', '電気回路', '実験'],
-    accent: '#eab308',
-    emoji: '🔋',
-    statusLabel: 'プロトタイプ制作中',
-  },
   {
     id: 'dungeon-2048',
     title: '2048 限界突破ダンジョン',
