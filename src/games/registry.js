@@ -40,6 +40,7 @@ import * as mercariProfitLab from './mercari-profit-lab/index.js';
 import * as wageTrapLab from './wage-trap-lab/index.js';
 import * as bulbCircuitLab from './bulb-circuit-lab/index.js';
 import * as keigoDojo from './keigo-dojo/index.js';
+import * as laserOpticsLab from './laser-optics-lab/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -79,6 +80,7 @@ export const games = [
   wageTrapLab,
   bulbCircuitLab,
   keigoDojo,
+  laserOpticsLab,
 ];
 
 /**
@@ -96,18 +98,6 @@ export function getGameById(id) {
  * ポータルの「まもなく登場」セクションに表示してワクワク感を演出する
  */
 export const upcomingGames = [
-  {
-    id: 'laser-optics-lab',
-    title: 'レーザー反射・光学ラボ',
-    subtitle: '鏡の角度を調整してレーザーをゴールへ導け！光の反射と屈折を体感する理科パズル',
-    category: 'study',
-    grade: ['jhs1', 'jhs2', 'jhs3'],
-    playTime: 'short',
-    tags: ['理科', '光の反射', 'パズル'],
-    accent: '#06b6d4',
-    emoji: '🔦',
-    statusLabel: 'まもなく開発開始',
-  },
   {
     id: 'ohm-circuit-lab',
     title: '電気回路・オームの法則ラボ',
