@@ -1019,11 +1019,13 @@ export function mount(container, ctx = {}) {
         });
       }
       root.querySelector('[data-action="undo"]').addEventListener('click', undoMove);
-      root.querySelector('[data-action="restart"]').addEventListener('click', () => {
-        if (isPz) loadPuzzle(puzzleIdx);
-        else startVersusMode(aiLevel);
-        sound.play('click');
-        render();
+      root.querySelectorAll('[data-action="restart"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (isPz) loadPuzzle(puzzleIdx);
+          else startVersusMode(aiLevel);
+          sound.play('click');
+          render();
+        });
       });
       root.querySelector('[data-action="quit"]').addEventListener('click', () => {
         clearAiTimer();
