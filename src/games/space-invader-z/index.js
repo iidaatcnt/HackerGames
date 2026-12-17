@@ -854,6 +854,7 @@ export function mount(container, ctx = {}) {
     // エンティティ
     enemies: [],
     boss: null,
+    dyingBoss: null,
     bonusUfo: null,
     bonusUfoTimer: 12,
     bullets: [],
@@ -990,6 +991,7 @@ export function mount(container, ctx = {}) {
     state.wave = waveNum;
     state.enemies = [];
     state.boss = null;
+    state.dyingBoss = null;
     state.enemyBullets = [];
     state.formationDir = 1;
     state.bonusUfoTimer = rand(9, 15);
@@ -1347,6 +1349,14 @@ export function mount(container, ctx = {}) {
     if (b.hp <= 0) {
       const bx = b.x;
       const by = b.y;
+      state.dyingBoss = {
+        ...b,
+        hp: 0,
+        alpha: 1,
+        fadeTime: 0,
+        fadeDur: 1.35,
+        burstAcc: 0,
+      };
       state.boss = null;
       state.kills += 1;
       state.combo += 5;
@@ -1506,6 +1516,39 @@ export function mount(container, ctx = {}) {
       if (state.bombFlash > 0) state.bombFlash = Math.max(0, state.bombFlash - dt);
       if (state.waveBannerTimer > 0) state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
 
+      // ボスUFOのフェードアウト消滅演出
+      if (state.dyingBoss) {
+        const db = state.dyingBoss;
+        db.fadeTime += dt;
+        db.phaseAnim += dt * 10;
+        db.x += Math.sin(db.fadeTime * 42) * 1.4;
+        db.alpha = Math.max(0, 1 - db.fadeTime / db.fadeDur);
+        db.burstAcc += dt;
+        if (db.burstAcc >= 0.22 && db.alpha > 0.15) {
+          db.burstAcc = 0;
+          spawnExplosion(
+            db.x + rand(-34, 34),
+            db.y + rand(-18, 18),
+            ['#fbbf24', '#fb7185', '#38bdf8', '#ffffff'],
+            10,
+            150
+          );
+        }
+        if (db.alpha <= 0) {
+          state.dyingBoss = null;
+        }
+      }
+
+      // ボーナスUFOも画面上でフェードアウトして完全に消えるまで見せる
+      if (state.bonusUfo) {
+        const u = state.bonusUfo;
+        u.x += (u.vx || 0) * dt;
+        u.alpha = Math.max(0, (u.alpha ?? 1) - dt * 0.95);
+        if (u.alpha <= 0 || u.x < -80 || u.x > LOGICAL_W + 80) {
+          state.bonusUfo = null;
+        }
+      }
+
       // 残ったスターコインを全吸収して気持ちよく回収！
       for (let i = state.coins.length - 1; i >= 0; i--) {
         const c = state.coins[i];
@@ -1555,7 +1598,7 @@ export function mount(container, ctx = {}) {
       }
 
       state.waveClearTimer -= dt;
-      if (state.waveClearTimer <= 0) {
+      if (state.waveClearTimer <= 0 && !state.dyingBoss && !state.bonusUfo) {
         openUpgradeOverlay();
       }
       return;
@@ -2307,6 +2350,7 @@ export function mount(container, ctx = {}) {
     if (state.bonusUfo) {
       const u = state.bonusUfo;
       c.save();
+      c.globalAlpha = u.alpha ?? 1;
       c.translate(u.x, u.y);
       c.fillStyle = '#fef08a';
       c.beginPath();
@@ -2328,9 +2372,14 @@ export function mount(container, ctx = {}) {
       drawAlien(c, e);
     }
 
-    // ボス
+    // ボス（および撃破フェードアウト中のボスUFO）
     if (state.boss) {
       drawBoss(c, state.boss);
+    } else if (state.dyingBoss) {
+      c.save();
+      c.globalAlpha = state.dyingBoss.alpha;
+      drawBoss(c, state.dyingBoss);
+      c.restore();
     }
 
     // スターコイン
