@@ -815,7 +815,8 @@ export function mount(container, ctx = {}) {
   ];
 
   const state = {
-    phase: 'start', // 'start' | 'playing' | 'upgrade' | 'gameover'
+    phase: 'start', // 'start' | 'playing' | 'waveclear' | 'upgrade' | 'gameover'
+    waveClearTimer: 0,
     score: 0,
     wave: 1,
     kills: 0,
@@ -1497,6 +1498,69 @@ export function mount(container, ctx = {}) {
       }
     }
 
+    if (state.phase === 'waveclear') {
+      if (state.shakeTimer > 0) {
+        state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+        if (state.shakeTimer === 0) state.shakePower = 0;
+      }
+      if (state.bombFlash > 0) state.bombFlash = Math.max(0, state.bombFlash - dt);
+      if (state.waveBannerTimer > 0) state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+
+      // 残ったスターコインを全吸収して気持ちよく回収！
+      for (let i = state.coins.length - 1; i >= 0; i--) {
+        const c = state.coins[i];
+        c.rot += dt * 7;
+        const dx = state.playerX - c.x;
+        const dy = PLAYER_Y - c.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1) {
+          c.vx += (dx / dist) * 1400 * dt;
+          c.vy += (dy / dist) * 1400 * dt;
+        }
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        if (dist < 30) {
+          state.coins.splice(i, 1);
+          addScore(150, c.x, c.y, '⭐ +150');
+          sound.play('correct');
+        }
+      }
+      for (let i = state.lasers.length - 1; i >= 0; i--) {
+        state.lasers[i].life -= dt;
+        if (state.lasers[i].life <= 0) state.lasers.splice(i, 1);
+      }
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        if (p.type === 'ring') {
+          p.r = Math.max(0.5, p.maxR * (1 - p.life / Math.max(0.001, p.maxLife)));
+        } else {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.96;
+          p.vy *= 0.96;
+          p.rot += p.vrot * dt;
+        }
+      }
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        const pop = state.popups[i];
+        pop.life -= dt;
+        pop.y += pop.vy * dt;
+        pop.vy *= 0.94;
+        if (pop.life <= 0) state.popups.splice(i, 1);
+      }
+
+      state.waveClearTimer -= dt;
+      if (state.waveClearTimer <= 0) {
+        openUpgradeOverlay();
+      }
+      return;
+    }
+
     if (state.phase !== 'playing') return;
 
     if (state.hitStop > 0) {
@@ -1840,9 +1904,23 @@ export function mount(container, ctx = {}) {
       if (pop.life <= 0) state.popups.splice(i, 1);
     }
 
-    // ウェーブクリア判定
+    // ウェーブクリア判定（撃破の瞬間と余韻をしっかり見せてからパワーアップ選択へ！）
     if (state.enemies.length === 0 && !state.boss && state.phase === 'playing') {
-      openUpgradeOverlay();
+      state.phase = 'waveclear';
+      state.waveClearTimer = 1.35;
+      state.waveBannerText = `🎉 WAVE ${state.wave} CLEAR!!`;
+      state.waveBannerTimer = 1.35;
+      // 残っている敵弾をキラキラ粒子に変えて安全クリア
+      for (const eb of state.enemyBullets) {
+        spawnBurst(eb.x, eb.y, '#38bdf8', 4, 90);
+      }
+      state.enemyBullets = [];
+      state.bullets = [];
+      // クリア祝砲パーティクル
+      spawnBurst(LOGICAL_W * 0.3, LOGICAL_H * 0.35, '#facc15', 14, 180);
+      spawnBurst(LOGICAL_W * 0.7, LOGICAL_H * 0.35, '#38bdf8', 14, 180);
+      sound.play('win');
+      updateHud();
     }
   }
 
