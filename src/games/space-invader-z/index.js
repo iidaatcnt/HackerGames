@@ -729,7 +729,7 @@ export function mount(container, ctx = {}) {
       <!-- リザルト画面 -->
       <div class="siz-overlay hidden" data-el="resultOverlay">
         <div class="siz-card">
-          <div class="siz-badge">🌌 ミッション完了！</div>
+          <div class="siz-badge" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">💥 GAME OVER</div>
           <div data-el="newRecordTag" class="siz-record-tag" style="display: none;">✨ 今月のNEW RECORD！</div>
           <div class="siz-rank-box" data-el="rankBox">
             <span class="siz-rank-grade" data-el="rankGrade">S</span>
@@ -815,8 +815,9 @@ export function mount(container, ctx = {}) {
   ];
 
   const state = {
-    phase: 'start', // 'start' | 'playing' | 'waveclear' | 'upgrade' | 'gameover'
+    phase: 'start', // 'start' | 'playing' | 'waveclear' | 'dying' | 'upgrade' | 'gameover'
     waveClearTimer: 0,
+    gameOverTimer: 0,
     score: 0,
     wave: 1,
     kills: 0,
@@ -1409,8 +1410,22 @@ export function mount(container, ctx = {}) {
     updateHud();
 
     if (state.lives <= 0) {
-      finishGame();
+      triggerGameOver('💥 GAME OVER — 撃墜された！');
     }
+  }
+
+  function triggerGameOver(bannerText) {
+    if (state.phase === 'dying' || state.phase === 'gameover') return;
+    state.phase = 'dying';
+    state.gameOverTimer = 1.4;
+    state.waveBannerText = bannerText;
+    state.waveBannerTimer = 1.4;
+    state.bullets = [];
+    spawnExplosion(state.playerX, PLAYER_Y, ['#ef4444', '#fb923c', '#fde047', '#ffffff'], 42, 240);
+    addShake(14, 0.45);
+    sound.stopBgm();
+    sound.play('lose');
+    updateHud();
   }
 
   // --- ゲーム開始＆終了 ---
@@ -1506,6 +1521,43 @@ export function mount(container, ctx = {}) {
         p.y = -p.r - 20;
         p.x = rand(40, LOGICAL_W - 40);
       }
+    }
+
+    if (state.phase === 'dying') {
+      if (state.shakeTimer > 0) {
+        state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+        if (state.shakeTimer === 0) state.shakePower = 0;
+      }
+      if (state.waveBannerTimer > 0) state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        if (p.type === 'ring') {
+          p.r = Math.max(0.5, p.maxR * (1 - p.life / Math.max(0.001, p.maxLife)));
+        } else {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.96;
+          p.vy *= 0.96;
+          p.rot += p.vrot * dt;
+        }
+      }
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        const pop = state.popups[i];
+        pop.life -= dt;
+        pop.y += pop.vy * dt;
+        pop.vy *= 0.94;
+        if (pop.life <= 0) state.popups.splice(i, 1);
+      }
+      state.gameOverTimer -= dt;
+      if (state.gameOverTimer <= 0) {
+        finishGame();
+      }
+      return;
     }
 
     if (state.phase === 'waveclear') {
@@ -2439,7 +2491,9 @@ export function mount(container, ctx = {}) {
     }
 
     // プレイヤー機体
-    drawPlayer(c);
+    if (state.phase !== 'dying' && state.phase !== 'gameover') {
+      drawPlayer(c);
+    }
 
     // パーティクル
     for (const p of state.particles) {
