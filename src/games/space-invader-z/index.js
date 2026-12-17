@@ -2585,6 +2585,7 @@ export function mount(container, ctx = {}) {
   window.addEventListener(
     'keydown',
     (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (['ArrowLeft', 'ArrowRight', 'Space', ' '].includes(e.key)) {
         e.preventDefault();
       }
@@ -2622,7 +2623,7 @@ export function mount(container, ctx = {}) {
             }
           }
           keys.space = true;
-        } else if (e.key === 'b' || e.key === 'B' || e.key === 'Shift') {
+        } else if (e.key === 'b' || e.key === 'B') {
           triggerBomb();
         }
       }
