@@ -141,6 +141,38 @@ function injectStyles() {
       padding: 14px;
     }
     .snk-overlay.hidden { display: none; }
+    .snk-demo-bar {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      top: 10px;
+      background: rgba(15, 23, 42, 0.84);
+      color: #ffffff;
+      border: 2px solid #4ade80;
+      border-radius: 999px;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 900;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+      z-index: 5;
+    }
+    .snk-demo-bar.hidden { display: none; }
+    .snk-demo-play-btn {
+      border: none;
+      background: #22c55e;
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .snk-demo-play-btn:hover { background: #16a34a; }
     .snk-modal {
       width: 100%;
       max-width: 340px;
@@ -254,8 +286,11 @@ export function mount(container, ctx = {}) {
   };
   const shareApi = ctx.share || { copyResult: async () => false };
 
+  const DEMO_IDLE_SEC = 4.0;
+
   let modeId = 'classic';
-  let phase = 'ready'; // 'ready' | 'playing' | 'paused' | 'dying' | 'gameover'
+  let phase = 'ready'; // 'ready' | 'demo' | 'playing' | 'paused' | 'dying' | 'gameover'
+  let idleTimer = 0;
   let snake = [];
   let dir = 'R';
   let dirQueue = [];
@@ -338,9 +373,59 @@ export function mount(container, ctx = {}) {
 
   function startGame() {
     resetBoard();
+    idleTimer = 0;
     phase = 'playing';
     sound.play('click');
     syncUi();
+  }
+
+  function startDemo() {
+    resetBoard();
+    phase = 'demo';
+    syncUi();
+  }
+
+  function pickDemoDir() {
+    const mode = getMode();
+    const head = snake[0];
+    const target = goldApple || apple;
+    const occupied = new Set(snake.slice(0, -1).map((s) => `${s.x},${s.y}`));
+
+    const isSafe = (x, y) => {
+      if (!mode.wrap && (x < 0 || x >= GRID || y < 0 || y >= GRID)) return false;
+      const wx = (x + GRID) % GRID;
+      const wy = (y + GRID) % GRID;
+      return !occupied.has(`${wx},${wy}`);
+    };
+
+    const candidates = ['U', 'D', 'L', 'R']
+      .filter((d) => d !== OPPOSITE[dir])
+      .map((d) => {
+        const v = DIR_MAP[d];
+        const nx = head.x + v.x;
+        const ny = head.y + v.y;
+        const safe = isSafe(nx, ny);
+        const wx = (nx + GRID) % GRID;
+        const wy = (ny + GRID) % GRID;
+        // 次のマスからさらに逃げ道がいくつあるか
+        let exits = 0;
+        if (safe) {
+          for (const nd of ['U', 'D', 'L', 'R']) {
+            const nv = DIR_MAP[nd];
+            if (isSafe(wx + nv.x, wy + nv.y)) exits += 1;
+          }
+        }
+        const dist = target ? Math.abs(wx - target.x) + Math.abs(wy - target.y) : 0;
+        return { d, safe, exits, dist };
+      })
+      .filter((c) => c.safe);
+
+    if (candidates.length === 0) return dir;
+    candidates.sort((a, b) => {
+      if ((b.exits > 0) !== (a.exits > 0)) return (b.exits > 0) - (a.exits > 0);
+      return a.dist - b.dist;
+    });
+    return candidates[0].d;
   }
 
   function togglePause() {
@@ -357,7 +442,7 @@ export function mount(container, ctx = {}) {
   }
 
   function queueDir(next) {
-    if (phase === 'ready') {
+    if (phase === 'ready' || phase === 'demo') {
       startGame();
     } else if (phase === 'paused') {
       phase = 'playing';
@@ -382,8 +467,11 @@ export function mount(container, ctx = {}) {
   }
 
   function stepSnake() {
+    const isDemo = phase === 'demo';
     const mode = getMode();
-    if (dirQueue.length > 0) {
+    if (isDemo) {
+      dir = pickDemoDir();
+    } else if (dirQueue.length > 0) {
       dir = dirQueue.shift();
     }
     const v = DIR_MAP[dir];
@@ -394,6 +482,7 @@ export function mount(container, ctx = {}) {
       nx = (nx + GRID) % GRID;
       ny = (ny + GRID) % GRID;
     } else if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) {
+      if (isDemo) { resetBoard(); return; }
       triggerCrash();
       return;
     }
@@ -404,6 +493,7 @@ export function mount(container, ctx = {}) {
 
     for (let i = 0; i < checkLen; i++) {
       if (snake[i].x === nx && snake[i].y === ny) {
+        if (isDemo) { resetBoard(); return; }
         triggerCrash();
         return;
       }
@@ -418,7 +508,7 @@ export function mount(container, ctx = {}) {
       score += pts;
       spawnBurst(nx, ny, '#ef4444', 12);
       popups.push({ x: (nx + 0.5) * CELL, y: (ny + 0.3) * CELL, text: `+${pts}`, color: '#15803d', life: 0.7 });
-      sound.play('correct');
+      if (!isDemo) sound.play('correct');
       apple = randomEmptyCell([goldApple]);
 
       // 5個ごとにゴールデンりんご出現！
@@ -427,7 +517,7 @@ export function mount(container, ctx = {}) {
         if (gPos) goldApple = { ...gPos, ttl: 7.0 };
       }
       if (!apple) {
-        // 全マス制覇！
+        if (isDemo) { resetBoard(); return; }
         score += 2000;
         finishGame();
         return;
@@ -439,7 +529,7 @@ export function mount(container, ctx = {}) {
       score += pts;
       spawnBurst(nx, ny, '#facc15', 18);
       popups.push({ x: (nx + 0.5) * CELL, y: (ny + 0.3) * CELL, text: `⭐ +${pts}`, color: '#b45309', life: 0.9 });
-      sound.play('powerup');
+      if (!isDemo) sound.play('powerup');
       goldApple = null;
       syncHud();
     } else {
@@ -474,12 +564,20 @@ export function mount(container, ctx = {}) {
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
+    if (phase === 'ready') {
+      idleTimer += dt;
+      if (idleTimer >= DEMO_IDLE_SEC) {
+        startDemo();
+      }
+      return;
+    }
+
     if (phase === 'dying') {
       dieTimer -= dt;
       if (dieTimer <= 0) finishGame();
       return;
     }
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' && phase !== 'demo') return;
 
     if (goldApple) {
       goldApple.ttl -= dt;
@@ -487,9 +585,11 @@ export function mount(container, ctx = {}) {
     }
 
     const mode = getMode();
-    const stepMs = Math.max(mode.minMs, mode.baseMs - eaten * mode.stepMs);
+    const stepMs = phase === 'demo'
+      ? 125
+      : Math.max(mode.minMs, mode.baseMs - eaten * mode.stepMs);
     stepAcc += dt * 1000;
-    while (stepAcc >= stepMs && phase === 'playing') {
+    while (stepAcc >= stepMs && (phase === 'playing' || phase === 'demo')) {
       stepAcc -= stepMs;
       stepSnake();
     }
@@ -658,9 +758,14 @@ export function mount(container, ctx = {}) {
       pauseBtn.style.color = phase === 'paused' ? '#92400e' : '#0f172a';
     }
 
+    const demoBar = root.querySelector('[data-el="demoBar"]');
+    if (demoBar) {
+      demoBar.classList.toggle('hidden', phase !== 'demo');
+    }
+
     if (!ov) return;
-    // 一時停止中も盤面をクリアに見せてスクショを撮りやすくする！
-    if (phase === 'playing' || phase === 'paused' || phase === 'dying') {
+    // 一時停止中・デモ中も盤面をクリアに見せる！
+    if (phase === 'playing' || phase === 'paused' || phase === 'demo' || phase === 'dying') {
       ov.classList.add('hidden');
       return;
     }
@@ -730,6 +835,10 @@ export function mount(container, ctx = {}) {
         <div class="snk-stage">
           <div class="snk-board-wrap">
             <canvas class="snk-canvas" data-el="canvas"></canvas>
+            <div class="snk-demo-bar hidden" data-el="demoBar">
+              <span>🤖 デモプレイ中（遊び方）</span>
+              <button type="button" class="snk-demo-play-btn" data-action="demo-start">▶ 今すぐあそぶ</button>
+            </div>
             <div class="snk-overlay" data-el="overlay"></div>
           </div>
 
@@ -759,11 +868,14 @@ export function mount(container, ctx = {}) {
 
     const pauseBtn = root.querySelector('[data-el="pauseBtn"]');
     if (pauseBtn) pauseBtn.addEventListener('click', togglePause);
+    const demoStartBtn = root.querySelector('[data-action="demo-start"]');
+    if (demoStartBtn) demoStartBtn.addEventListener('click', startGame);
 
     root.querySelectorAll('[data-mode]').forEach((b) => {
       b.addEventListener('click', () => {
         modeId = b.dataset.mode;
         resetBoard();
+        idleTimer = 0;
         phase = 'ready';
         sound.play('click');
         syncUi();
@@ -799,7 +911,7 @@ export function mount(container, ctx = {}) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
       e.preventDefault();
     }
-    if ((phase === 'ready' || phase === 'gameover') && (e.key === ' ' || e.key === 'Enter')) {
+    if ((phase === 'ready' || phase === 'demo' || phase === 'gameover') && (e.key === ' ' || e.key === 'Enter')) {
       startGame();
       return;
     }
