@@ -43,6 +43,7 @@ import * as keigoDojo from './keigo-dojo/index.js';
 import * as laserOpticsLab from './laser-optics-lab/index.js';
 import * as reversiDojo from './reversi-dojo/index.js';
 import * as ohmCircuitLab from './ohm-circuit-lab/index.js';
+import * as snakeDash from './snake-dash/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -85,6 +86,7 @@ export const games = [
   laserOpticsLab,
   reversiDojo,
   ohmCircuitLab,
+  snakeDash,
 ];
 
 /**

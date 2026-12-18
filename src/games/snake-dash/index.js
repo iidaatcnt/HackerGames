@@ -1,0 +1,808 @@
+/**
+ * HackerGames アクション・アーケード
+ * 『スネーク・ダッシュ』
+ *
+ * りんごを食べてぐんぐん伸びる王道スネークゲーム！
+ * 2手先行入力キューによる快適な操作感、ゴールデンりんごのコンボボーナス、
+ * 3つのルール（クラシック / ワープ壁 / スピードアタック）を搭載。
+ * - 明るく爽やかなグリーンボードデザイン（Canvas 2D + Scoped CSS、プレフィックス snk-）
+ * - 外部ライブラリ・外部画像ゼロ（100% Vanilla JS）
+ * - PC（矢印 / WASD）・スマホ（スワイプ / 十字ボタン）両対応
+ * - 13インチMacBookでもスクロールなしで1画面フィット設計
+ */
+
+export const meta = {
+  id: 'snake-dash',
+  title: 'スネーク・ダッシュ',
+  subtitle: 'りんごを食べてぐんぐん伸ばせ！クラシック・ワープ壁・スピードの3モードで遊べる王道スネーク',
+  category: 'action',
+  grade: ['all'],
+  playTime: 'short',
+  tags: ['スネーク', 'アクション', 'アーケード', '定番'],
+  controls: '矢印 / WASD / スワイプ・十字ボタン',
+  accent: '#16a34a',
+  emoji: '🐍',
+  concierge: {
+    isStudy: false,
+    isAction: true,
+    isThinking: false,
+    isQuick: true,
+  },
+};
+
+const STYLE_ID = 'hg-snake-dash-styles';
+const GRID = 18;
+const CANVAS_SIZE = 432; // 18 * 24px
+const CELL = CANVAS_SIZE / GRID;
+
+const MODES = [
+  { id: 'classic', emoji: '🍎', name: 'クラシック', desc: '壁か自分の体に当たるとアウト！王道ルール', wrap: false, baseMs: 135, minMs: 78, stepMs: 1.5 },
+  { id: 'warp', emoji: '🌀', name: 'ワープ壁', desc: '壁をすり抜けて反対側へ！初心者も爽快に伸ばせる', wrap: true, baseMs: 135, minMs: 80, stepMs: 1.3 },
+  { id: 'speed', emoji: '⚡', name: 'スピード', desc: '食べるたびに高速化！スコア1.5倍のハイスピード挑戦', wrap: false, baseMs: 112, minMs: 58, stepMs: 2.4 },
+];
+
+const DIR_MAP = {
+  U: { x: 0, y: -1 },
+  D: { x: 0, y: 1 },
+  L: { x: -1, y: 0 },
+  R: { x: 1, y: 0 },
+};
+
+const OPPOSITE = { U: 'D', D: 'U', L: 'R', R: 'L' };
+
+function injectStyles() {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .snk-root {
+      width: 100%;
+      height: 100%;
+      min-height: 100%;
+      overflow-y: auto;
+      background: linear-gradient(155deg, #f0fdf4 0%, #ecfeff 55%, #fefce8 100%);
+      color: #0f172a;
+      font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      padding: 8px 12px 14px;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .snk-shell {
+      max-width: 740px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .snk-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: #ffffff;
+      border: 2px solid #bbf7d0;
+      border-radius: 13px;
+      padding: 6px 10px;
+    }
+    .snk-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .snk-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .snk-pill.green { background: #dcfce7; color: #166534; }
+    .snk-pill.amber { background: #fef3c7; color: #b45309; }
+    .snk-pill.sky { background: #e0f2fe; color: #0369a1; }
+
+    .snk-stage {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 14px;
+      align-items: center;
+      background: #ffffff;
+      border: 2px solid #bbf7d0;
+      border-radius: 18px;
+      padding: 12px 14px;
+      box-shadow: 0 8px 22px rgba(22, 163, 74, 0.08);
+    }
+    .snk-board-wrap {
+      position: relative;
+      width: 432px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 4px solid #15803d;
+      box-shadow: 0 8px 20px rgba(21, 128, 61, 0.2);
+      background: #dcfce7;
+    }
+    .snk-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .snk-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .snk-overlay.hidden { display: none; }
+    .snk-modal {
+      width: 100%;
+      max-width: 340px;
+      background: #ffffff;
+      border: 2px solid #86efac;
+      border-radius: 18px;
+      padding: 16px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+    }
+    .snk-modal-title { margin: 0; font-size: 20px; font-weight: 900; color: #0f172a; }
+    .snk-modal-sub { margin: 0; font-size: 12.5px; color: #475569; line-height: 1.5; }
+
+    .snk-side {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 200px;
+    }
+    .snk-mode-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .snk-mode-btn {
+      text-align: left;
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .snk-mode-btn:hover { border-color: #4ade80; background: #f0fdf4; }
+    .snk-mode-btn.active {
+      border-color: #16a34a;
+      background: #dcfce7;
+    }
+    .snk-dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 48px);
+      grid-template-rows: repeat(2, 46px);
+      gap: 5px;
+      justify-content: center;
+      margin-top: 2px;
+    }
+    .snk-dpad-btn {
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 12px;
+      font-size: 18px;
+      font-weight: 900;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 3px 0 #cbd5e1;
+      touch-action: manipulation;
+    }
+    .snk-dpad-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #cbd5e1; background: #dcfce7; }
+
+    .snk-btn-primary {
+      border: none;
+      background: linear-gradient(135deg, #16a34a 0%, #059669 100%);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 9px 18px;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
+      width: 100%;
+    }
+    .snk-btn-primary:hover { filter: brightness(1.06); }
+    .snk-btn-secondary {
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 11px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .snk-btn-secondary:hover { background: #f8fafc; }
+
+    @media (max-width: 700px) {
+      .snk-stage {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+      .snk-board-wrap { width: min(360px, 100%); }
+      .snk-side { width: 100%; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+export function mount(container, ctx = {}) {
+  injectStyles();
+
+  const sound = ctx.sound || { play: () => {}, stopBgm: () => {} };
+  const scoreApi = ctx.score || {
+    getBest: () => 0,
+    getSeasonInfo: () => ({ label: '今月' }),
+    submit: () => ({ isNewRecord: false, best: 0 }),
+  };
+  const shareApi = ctx.share || { copyResult: async () => false };
+
+  let modeId = 'classic';
+  let phase = 'ready'; // 'ready' | 'playing' | 'dying' | 'gameover'
+  let snake = [];
+  let dir = 'R';
+  let dirQueue = [];
+  let apple = { x: 12, y: 9 };
+  let goldApple = null; // { x, y, ttl }
+  let particles = [];
+  let popups = [];
+  let score = 0;
+  let eaten = 0;
+  let stepAcc = 0;
+  let dieTimer = 0;
+  let shakeTime = 0;
+  let isNewRec = false;
+  let destroyed = false;
+
+  let rafId = null;
+  let lastNow = performance.now();
+
+  const root = document.createElement('div');
+  root.className = 'snk-root';
+  container.innerHTML = '';
+  container.appendChild(root);
+
+  function getMode() {
+    return MODES.find((m) => m.id === modeId) || MODES[0];
+  }
+
+  function randomEmptyCell(exclude = []) {
+    const occupied = new Set(snake.map((s) => `${s.x},${s.y}`));
+    exclude.forEach((p) => p && occupied.add(`${p.x},${p.y}`));
+    const empties = [];
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        if (!occupied.has(`${x},${y}`)) empties.push({ x, y });
+      }
+    }
+    if (empties.length === 0) return null;
+    return empties[Math.floor(Math.random() * empties.length)];
+  }
+
+  function spawnBurst(gx, gy, color, count = 10) {
+    const cx = (gx + 0.5) * CELL;
+    const cy = (gy + 0.5) * CELL;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 45 + Math.random() * 90;
+      particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: 3 + Math.random() * 3,
+        color,
+        life: 0.45,
+        maxLife: 0.45,
+      });
+    }
+  }
+
+  function resetBoard() {
+    snake = [
+      { x: 6, y: 9 },
+      { x: 5, y: 9 },
+      { x: 4, y: 9 },
+      { x: 3, y: 9 },
+    ];
+    dir = 'R';
+    dirQueue = [];
+    apple = randomEmptyCell() || { x: 12, y: 9 };
+    goldApple = null;
+    particles = [];
+    popups = [];
+    score = 0;
+    eaten = 0;
+    stepAcc = 0;
+    dieTimer = 0;
+    shakeTime = 0;
+    isNewRec = false;
+  }
+
+  function startGame() {
+    resetBoard();
+    phase = 'playing';
+    sound.play('click');
+    syncUi();
+  }
+
+  function queueDir(next) {
+    if (phase === 'ready') {
+      startGame();
+    }
+    if (phase !== 'playing') return;
+    const lastPlanned = dirQueue.length > 0 ? dirQueue[dirQueue.length - 1] : dir;
+    if (next === lastPlanned || OPPOSITE[next] === lastPlanned) return;
+    if (dirQueue.length < 2) {
+      dirQueue.push(next);
+    }
+  }
+
+  function triggerCrash() {
+    phase = 'dying';
+    dieTimer = 0.85;
+    shakeTime = 0.3;
+    spawnBurst(snake[0].x, snake[0].y, '#ef4444', 16);
+    sound.play('wrong');
+    syncUi();
+  }
+
+  function stepSnake() {
+    const mode = getMode();
+    if (dirQueue.length > 0) {
+      dir = dirQueue.shift();
+    }
+    const v = DIR_MAP[dir];
+    let nx = snake[0].x + v.x;
+    let ny = snake[0].y + v.y;
+
+    if (mode.wrap) {
+      nx = (nx + GRID) % GRID;
+      ny = (ny + GRID) % GRID;
+    } else if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) {
+      triggerCrash();
+      return;
+    }
+
+    const willEatApple = apple && nx === apple.x && ny === apple.y;
+    const willEatGold = goldApple && nx === goldApple.x && ny === goldApple.y;
+    const checkLen = willEatApple || willEatGold ? snake.length : snake.length - 1;
+
+    for (let i = 0; i < checkLen; i++) {
+      if (snake[i].x === nx && snake[i].y === ny) {
+        triggerCrash();
+        return;
+      }
+    }
+
+    snake.unshift({ x: nx, y: ny });
+
+    if (willEatApple) {
+      eaten += 1;
+      const mult = mode.id === 'speed' ? 1.5 : 1;
+      const pts = Math.round((100 + Math.min(100, eaten * 5)) * mult);
+      score += pts;
+      spawnBurst(nx, ny, '#ef4444', 12);
+      popups.push({ x: (nx + 0.5) * CELL, y: (ny + 0.3) * CELL, text: `+${pts}`, color: '#15803d', life: 0.7 });
+      sound.play('correct');
+      apple = randomEmptyCell([goldApple]);
+
+      // 5個ごとにゴールデンりんご出現！
+      if (eaten % 5 === 0 && !goldApple) {
+        const gPos = randomEmptyCell([apple]);
+        if (gPos) goldApple = { ...gPos, ttl: 7.0 };
+      }
+      if (!apple) {
+        // 全マス制覇！
+        score += 2000;
+        finishGame();
+        return;
+      }
+      syncHud();
+    } else if (willEatGold) {
+      eaten += 1;
+      const pts = mode.id === 'speed' ? 450 : 300;
+      score += pts;
+      spawnBurst(nx, ny, '#facc15', 18);
+      popups.push({ x: (nx + 0.5) * CELL, y: (ny + 0.3) * CELL, text: `⭐ +${pts}`, color: '#b45309', life: 0.9 });
+      sound.play('powerup');
+      goldApple = null;
+      syncHud();
+    } else {
+      snake.pop();
+    }
+  }
+
+  function finishGame() {
+    phase = 'gameover';
+    const res = scoreApi.submit(meta.id, score);
+    isNewRec = Boolean(res && res.isNewRecord && score > 0);
+    sound.play(isNewRec ? 'fanfare' : 'lose');
+    syncUi();
+  }
+
+  function update(dt) {
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.92;
+      p.vy *= 0.92;
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.life -= dt;
+      pop.y -= 28 * dt;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    if (phase === 'dying') {
+      dieTimer -= dt;
+      if (dieTimer <= 0) finishGame();
+      return;
+    }
+    if (phase !== 'playing') return;
+
+    if (goldApple) {
+      goldApple.ttl -= dt;
+      if (goldApple.ttl <= 0) goldApple = null;
+    }
+
+    const mode = getMode();
+    const stepMs = Math.max(mode.minMs, mode.baseMs - eaten * mode.stepMs);
+    stepAcc += dt * 1000;
+    while (stepAcc >= stepMs && phase === 'playing') {
+      stepAcc -= stepMs;
+      stepSnake();
+    }
+  }
+
+  function draw(now) {
+    const canvas = root.querySelector('[data-el="canvas"]');
+    if (!canvas) return;
+    const c = canvas.getContext('2d');
+    if (!c) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== CANVAS_SIZE * dpr) {
+      canvas.width = CANVAS_SIZE * dpr;
+      canvas.height = CANVAS_SIZE * dpr;
+    }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    c.save();
+    if (shakeTime > 0) {
+      c.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+    }
+
+    // チェッカーボード芝生
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        c.fillStyle = (x + y) % 2 === 0 ? '#dcfce7' : '#d1fae5';
+        c.fillRect(x * CELL, y * CELL, CELL, CELL);
+      }
+    }
+
+    // りんご
+    if (apple) {
+      const ax = (apple.x + 0.5) * CELL;
+      const ay = (apple.y + 0.5) * CELL;
+      const pulse = 1 + Math.sin(now * 0.008) * 0.07;
+      c.save();
+      c.translate(ax, ay);
+      c.scale(pulse, pulse);
+      c.fillStyle = '#ef4444';
+      c.beginPath();
+      c.arc(0, 1, CELL * 0.39, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#fca5a5';
+      c.beginPath();
+      c.arc(-3, -2, 2.5, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#15803d';
+      c.beginPath();
+      c.ellipse(3, -8, 4, 2.2, -0.5, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    // ゴールデンりんご
+    if (goldApple) {
+      const gx = (goldApple.x + 0.5) * CELL;
+      const gy = (goldApple.y + 0.5) * CELL;
+      const blink = goldApple.ttl < 2 ? (Math.floor(now / 120) % 2 === 0 ? 1 : 0.4) : 1;
+      c.save();
+      c.globalAlpha = blink;
+      c.fillStyle = '#facc15';
+      c.strokeStyle = '#ca8a04';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(gx, gy, CELL * 0.42, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#ffffff';
+      c.font = '900 12px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('★', gx, gy + 0.5);
+      c.restore();
+    }
+
+    // スネーク本体（しっぽから頭へ描画）
+    for (let i = snake.length - 1; i >= 0; i--) {
+      const seg = snake[i];
+      const cx = (seg.x + 0.5) * CELL;
+      const cy = (seg.y + 0.5) * CELL;
+      const isHead = i === 0;
+      const ratio = i / Math.max(1, snake.length);
+      const r = isHead ? CELL * 0.46 : CELL * (0.43 - ratio * 0.12);
+
+      c.fillStyle = isHead ? '#15803d' : i % 2 === 0 ? '#16a34a' : '#22c55e';
+      c.beginPath();
+      c.roundRect(cx - r, cy - r, r * 2, r * 2, isHead ? 8 : 6);
+      c.fill();
+
+      if (isHead) {
+        const v = DIR_MAP[dir];
+        const ex1 = cx + v.x * 4 - v.y * 4.5;
+        const ey1 = cy + v.y * 4 + v.x * 4.5;
+        const ex2 = cx + v.x * 4 + v.y * 4.5;
+        const ey2 = cy + v.y * 4 - v.x * 4.5;
+
+        if (phase === 'dying' || phase === 'gameover') {
+          c.strokeStyle = '#ffffff';
+          c.lineWidth = 2;
+          [[ex1, ey1], [ex2, ey2]].forEach(([ex, ey]) => {
+            c.beginPath();
+            c.moveTo(ex - 2.5, ey - 2.5); c.lineTo(ex + 2.5, ey + 2.5);
+            c.moveTo(ex + 2.5, ey - 2.5); c.lineTo(ex - 2.5, ey + 2.5);
+            c.stroke();
+          });
+        } else {
+          [[ex1, ey1], [ex2, ey2]].forEach(([ex, ey]) => {
+            c.fillStyle = '#ffffff';
+            c.beginPath(); c.arc(ex, ey, 3.2, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#0f172a';
+            c.beginPath(); c.arc(ex + v.x * 1.1, ey + v.y * 1.1, 1.6, 0, Math.PI * 2); c.fill();
+          });
+        }
+      }
+    }
+
+    // パーティクル
+    particles.forEach((p) => {
+      c.save();
+      c.globalAlpha = Math.max(0, p.life / p.maxLife);
+      c.fillStyle = p.color;
+      c.beginPath();
+      c.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    });
+
+    // ポップアップ
+    popups.forEach((pop) => {
+      c.save();
+      c.globalAlpha = Math.min(1, pop.life * 1.6);
+      c.fillStyle = pop.color;
+      c.font = '900 14px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.fillText(pop.text, pop.x, pop.y);
+      c.restore();
+    });
+
+    c.restore();
+  }
+
+  function syncHud() {
+    const sEl = root.querySelector('[data-el="score"]');
+    const lEl = root.querySelector('[data-el="len"]');
+    if (sEl) sEl.textContent = `🏆 ${score.toLocaleString()} pts`;
+    if (lEl) lEl.textContent = `🐍 長さ ${snake.length}`;
+  }
+
+  function syncUi() {
+    const ov = root.querySelector('[data-el="overlay"]');
+    const best = scoreApi.getBest(meta.id) || 0;
+    const mode = getMode();
+    syncHud();
+
+    root.querySelectorAll('[data-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === modeId);
+    });
+
+    if (!ov) return;
+    if (phase === 'playing' || phase === 'dying') {
+      ov.classList.add('hidden');
+      return;
+    }
+
+    ov.classList.remove('hidden');
+    if (phase === 'ready') {
+      ov.innerHTML = `
+        <div class="snk-modal">
+          <span class="snk-pill green">${mode.emoji} ${mode.name}モード</span>
+          <h2 class="snk-modal-title">🐍 スネーク・ダッシュ</h2>
+          <p class="snk-modal-sub">${mode.desc}<br>🍎りんごを5個食べると⭐ゴールデンりんごが出現！</p>
+          <button type="button" class="snk-btn-primary" data-action="start">▶ スタート（矢印 / Space）</button>
+        </div>
+      `;
+    } else {
+      ov.innerHTML = `
+        <div class="snk-modal">
+          <span class="snk-pill" style="background:#fee2e2;color:#b91c1c;">💥 GAME OVER</span>
+          ${isNewRec ? '<span class="snk-pill amber">🎉 今月の NEW RECORD!</span>' : ''}
+          <h2 class="snk-modal-title">${score.toLocaleString()} pts</h2>
+          <p class="snk-modal-sub">
+            最終長さ：<b>${snake.length}</b>（りんご ${eaten}個）<br>
+            今月ベスト：<b>${Math.max(best, score).toLocaleString()} pts</b>
+          </p>
+          <button type="button" class="snk-btn-primary" data-action="start">🔄 もう1回あそぶ（Space）</button>
+          <button type="button" class="snk-btn-secondary" style="width:100%;" data-action="share">📋 結果をコピー</button>
+          <div data-el="toast" style="font-size:11.5px;font-weight:800;color:#059669;min-height:14px;"></div>
+        </div>
+      `;
+    }
+
+    const startBtn = ov.querySelector('[data-action="start"]');
+    if (startBtn) startBtn.addEventListener('click', startGame);
+    const shareBtn = ov.querySelector('[data-action="share"]');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', async () => {
+        sound.play('click');
+        const ok = await shareApi.copyResult({
+          gameTitle: meta.title,
+          scoreText: `${score.toLocaleString()} pts`,
+          rank: score >= 3000 ? 'S' : score >= 1500 ? 'A' : score >= 700 ? 'B' : 'C',
+          extra: `${mode.name} / 長さ${snake.length}（りんご${eaten}個）`,
+        });
+        const t = ov.querySelector('[data-el="toast"]');
+        if (t) t.textContent = ok ? '✅ 結果をコピーしました！' : '⚠️ コピーできませんでした';
+      });
+    }
+  }
+
+  function buildDom() {
+    const best = scoreApi.getBest(meta.id) || 0;
+    const season = scoreApi.getSeasonInfo().label || '今月';
+
+    root.innerHTML = `
+      <div class="snk-shell">
+        <div class="snk-topbar">
+          <div class="snk-pills">
+            <span class="snk-pill green" data-el="score">🏆 0 pts</span>
+            <span class="snk-pill sky" data-el="len">🐍 長さ 4</span>
+          </div>
+          <div class="snk-pills">
+            <span class="snk-pill amber">👑 ${season}ベスト ${best.toLocaleString()}</span>
+          </div>
+        </div>
+
+        <div class="snk-stage">
+          <div class="snk-board-wrap">
+            <canvas class="snk-canvas" data-el="canvas"></canvas>
+            <div class="snk-overlay" data-el="overlay"></div>
+          </div>
+
+          <div class="snk-side">
+            <div style="font-size:12px;font-weight:900;color:#475569;">🎮 ルール選択</div>
+            <div class="snk-mode-list">
+              ${MODES.map((m) => `
+                <button type="button" class="snk-mode-btn ${m.id === modeId ? 'active' : ''}" data-mode="${m.id}">
+                  <div style="font-size:13.5px;font-weight:900;">${m.emoji} ${m.name}</div>
+                  <div style="font-size:11.5px;color:#475569;">${m.desc}</div>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="snk-dpad" aria-label="方向ボタン">
+              <span></span>
+              <button type="button" class="snk-dpad-btn" data-dir="U">▲</button>
+              <span></span>
+              <button type="button" class="snk-dpad-btn" data-dir="L">◀</button>
+              <button type="button" class="snk-dpad-btn" data-dir="D">▼</button>
+              <button type="button" class="snk-dpad-btn" data-dir="R">▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        modeId = b.dataset.mode;
+        resetBoard();
+        phase = 'ready';
+        sound.play('click');
+        syncUi();
+      });
+    });
+
+    root.querySelectorAll('[data-dir]').forEach((b) => {
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        queueDir(b.dataset.dir);
+      });
+    });
+
+    // スワイプ操作
+    const canvas = root.querySelector('[data-el="canvas"]');
+    let sx = 0;
+    let sy = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      sx = e.clientX;
+      sy = e.clientY;
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.hypot(dx, dy) < 22) return;
+      if (Math.abs(dx) > Math.abs(dy)) queueDir(dx > 0 ? 'R' : 'L');
+      else queueDir(dy > 0 ? 'D' : 'U');
+    });
+  }
+
+  function handleKeyDown(e) {
+    if (destroyed || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+      e.preventDefault();
+    }
+    if ((phase === 'ready' || phase === 'gameover') && (e.key === ' ' || e.key === 'Enter')) {
+      startGame();
+      return;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') queueDir('U');
+    else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') queueDir('D');
+    else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') queueDir('L');
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') queueDir('R');
+  }
+
+  function loop(now) {
+    if (destroyed) {
+      rafId = null;
+      return;
+    }
+    const dt = Math.min(0.05, (now - lastNow) / 1000);
+    lastNow = now;
+    update(dt);
+    draw(now);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  resetBoard();
+  buildDom();
+  syncUi();
+  window.addEventListener('keydown', handleKeyDown);
+  rafId = requestAnimationFrame(loop);
+
+  return {
+    destroy() {
+      destroyed = true;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', handleKeyDown);
+      const styleEl = document.getElementById(STYLE_ID);
+      if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+      container.innerHTML = '';
+    },
+  };
+}
