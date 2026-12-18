@@ -255,7 +255,7 @@ export function mount(container, ctx = {}) {
   const shareApi = ctx.share || { copyResult: async () => false };
 
   let modeId = 'classic';
-  let phase = 'ready'; // 'ready' | 'playing' | 'dying' | 'gameover'
+  let phase = 'ready'; // 'ready' | 'playing' | 'paused' | 'dying' | 'gameover'
   let snake = [];
   let dir = 'R';
   let dirQueue = [];
@@ -343,9 +343,26 @@ export function mount(container, ctx = {}) {
     syncUi();
   }
 
+  function togglePause() {
+    if (phase === 'playing') {
+      phase = 'paused';
+      sound.play('click');
+      syncUi();
+    } else if (phase === 'paused') {
+      phase = 'playing';
+      lastNow = performance.now();
+      sound.play('click');
+      syncUi();
+    }
+  }
+
   function queueDir(next) {
     if (phase === 'ready') {
       startGame();
+    } else if (phase === 'paused') {
+      phase = 'playing';
+      lastNow = performance.now();
+      syncUi();
     }
     if (phase !== 'playing') return;
     const lastPlanned = dirQueue.length > 0 ? dirQueue[dirQueue.length - 1] : dir;
@@ -631,8 +648,19 @@ export function mount(container, ctx = {}) {
       b.classList.toggle('active', b.dataset.mode === modeId);
     });
 
+    const pauseBtn = root.querySelector('[data-el="pauseBtn"]');
+    if (pauseBtn) {
+      const canPause = phase === 'playing' || phase === 'paused';
+      pauseBtn.disabled = !canPause;
+      pauseBtn.textContent = phase === 'paused' ? '▶ 再開 (P)' : '⏸ 一時停止 (P)';
+      pauseBtn.style.background = phase === 'paused' ? '#fef3c7' : '#ffffff';
+      pauseBtn.style.borderColor = phase === 'paused' ? '#f59e0b' : '#cbd5e1';
+      pauseBtn.style.color = phase === 'paused' ? '#92400e' : '#0f172a';
+    }
+
     if (!ov) return;
-    if (phase === 'playing' || phase === 'dying') {
+    // 一時停止中も盤面をクリアに見せてスクショを撮りやすくする！
+    if (phase === 'playing' || phase === 'paused' || phase === 'dying') {
       ov.classList.add('hidden');
       return;
     }
@@ -694,6 +722,7 @@ export function mount(container, ctx = {}) {
             <span class="snk-pill sky" data-el="len">🐍 長さ 4</span>
           </div>
           <div class="snk-pills">
+            <button type="button" class="snk-btn-secondary" style="padding:4px 10px;font-size:12px;" data-el="pauseBtn" disabled>⏸ 一時停止 (P)</button>
             <span class="snk-pill amber">👑 ${season}ベスト ${best.toLocaleString()}</span>
           </div>
         </div>
@@ -727,6 +756,9 @@ export function mount(container, ctx = {}) {
         </div>
       </div>
     `;
+
+    const pauseBtn = root.querySelector('[data-el="pauseBtn"]');
+    if (pauseBtn) pauseBtn.addEventListener('click', togglePause);
 
     root.querySelectorAll('[data-mode]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -769,6 +801,10 @@ export function mount(container, ctx = {}) {
     }
     if ((phase === 'ready' || phase === 'gameover') && (e.key === ' ' || e.key === 'Enter')) {
       startGame();
+      return;
+    }
+    if ((phase === 'playing' || phase === 'paused') && (e.key === ' ' || e.key === 'p' || e.key === 'P' || e.key === 'Escape')) {
+      togglePause();
       return;
     }
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') queueDir('U');
