@@ -1451,6 +1451,7 @@ export function mount(container, ctx = {}) {
   function handleClick(e) {
     const btn = e.target.closest('button');
     if (!btn || !container.contains(btn)) return;
+    if (typeof btn.blur === 'function') btn.blur();
 
     if (btn.dataset.mode) {
       const next = btn.dataset.mode;
@@ -1593,24 +1594,26 @@ export function mount(container, ctx = {}) {
 
   render();
 
-  return function unmount() {
-    destroyed = true;
-    clearGapTimers();
-    stopPlayback();
-    stopTone(true);
-    if (toastTimer) clearTimeout(toastTimer);
-    if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
-    if (rafId) cancelAnimationFrame(rafId);
-    container.removeEventListener('click', handleClick);
-    container.removeEventListener('pointerdown', handlePointerDown);
-    window.removeEventListener('pointerup', handlePointerUp);
-    window.removeEventListener('pointercancel', handlePointerUp);
-    window.removeEventListener('keydown', handleKeyDown);
-    window.removeEventListener('keyup', handleKeyUp);
-    window.removeEventListener('blur', handleBlur);
-    if (audioCtx && audioCtx.state !== 'closed') {
-      audioCtx.close().catch(() => {});
-    }
-    container.innerHTML = '';
+  return {
+    destroy() {
+      destroyed = true;
+      clearGapTimers();
+      stopPlayback();
+      stopTone(true);
+      if (toastTimer) clearTimeout(toastTimer);
+      if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+      if (rafId) cancelAnimationFrame(rafId);
+      container.removeEventListener('click', handleClick);
+      container.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      if (audioCtx && audioCtx.state !== 'closed') {
+        audioCtx.close().catch(() => {});
+      }
+      container.innerHTML = '';
+    },
   };
 }
