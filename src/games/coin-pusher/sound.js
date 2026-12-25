@@ -1,23 +1,21 @@
 /**
  * ============================================================================
- * コイン落とし！メダルパーク — アーケード効果音エンジン (sound.js)
+ * コイン落とし！メダルパーク — 落ち着いたアーケード効果音エンジン (sound.js)
  * ============================================================================
  *
- * 【このファイルの役割】
- * 外部ファイルゼロの Web Audio API シンセで、大型アーケード筐体らしい
- * ・L / R メダル発射音（シュパッ・チャリン）
- * ・山盛りシルバーメダルのジャラジャラ衝突音
- * ・手前獲得の澄んだ銀メダル音 / スター金貨音
- * ・黄色いボール（オーブ）獲得のキラキラ音
- * ・中央メダルタワー出現の重低音＆豪快な崩壊ジャラジャラ音
- * ・LUCKY! チャッカー / スロット / ジャックポットファンファーレ
- * を合成します。ポータル共通のミュート状態 (ctx.sound.isMuted()) と自動連動します。
+ * 段差落下や着地バウンド時の重みのある金属音（「コトリッ」「カラン」「コロン」）を
+ * 金属倍音＋微細なピッチ揺らぎ＋レート制限付きで Web Audio API 合成します。
+ * 待機状態（READY）では一切再生されず、ポータル共通ミュートと自動連動します。
  */
 
 export function createCoinSoundEngine(coreSound) {
   let audioCtx = null;
+  let lastShootAt = 0;
   let lastClinkAt = 0;
+  let lastTipAt = 0;
+  let lastLandAt = 0;
   let lastWinAt = 0;
+  let lastOutAt = 0;
 
   function isMuted() {
     if (coreSound && typeof coreSound.isMuted === 'function') {
@@ -48,8 +46,8 @@ export function createCoinSoundEngine(coreSound) {
     freq = 880,
     freqEnd = null,
     delay = 0,
-    duration = 0.09,
-    gain = 0.14,
+    duration = 0.08,
+    gain = 0.06,
   }) {
     if (isMuted()) return;
     const ctx = ensureCtx();
@@ -66,7 +64,7 @@ export function createCoinSoundEngine(coreSound) {
       }
 
       env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(gain, start + 0.006);
+      env.gain.linearRampToValueAtTime(gain, start + 0.004);
       env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
       osc.connect(env);
@@ -74,145 +72,181 @@ export function createCoinSoundEngine(coreSound) {
       osc.start(start);
       osc.stop(start + duration + 0.02);
     } catch {
-      // Web Audio の一時エラーは無視して進行を止めない
+      // Web Audio の一時エラーは無視
     }
   }
 
   return {
-    /** 左右シューターからの発射音（Lは少し低め・Rは少し高めで立体感！） */
+    /** 左右シューター発射音（控えめな金属クリック） */
     playShoot(side = 'L') {
-      const base = side === 'L' ? 1050 : 1220;
-      playTone({ type: 'triangle', freq: base, freqEnd: base * 1.48, duration: 0.055, gain: 0.11 });
-      playTone({ type: 'sine', freq: base * 2.1, freqEnd: base * 1.65, delay: 0.02, duration: 0.045, gain: 0.055 });
+      const now = performance.now();
+      if (now - lastShootAt < 85) return;
+      lastShootAt = now;
+      const base = side === 'L' ? 960 : 1100;
+      playTone({ type: 'triangle', freq: base, freqEnd: base * 1.24, duration: 0.046, gain: 0.052 });
+      playTone({ type: 'sine', freq: base * 1.85, freqEnd: base * 1.52, delay: 0.014, duration: 0.036, gain: 0.024 });
     },
 
-    /** 銀メダル同士の金属的なジャラジャラ衝突音（音割れ防止の間隔制限付き） */
+    /** 段差のフチでメダルが傾き離れる瞬間の軽い「コトリッ」 */
+    playLedgeTip() {
+      const now = performance.now();
+      if (now - lastTipAt < 95) return;
+      lastTipAt = now;
+      const jitter = 0.94 + Math.random() * 0.12;
+      playTone({ type: 'triangle', freq: 620 * jitter, freqEnd: 460 * jitter, duration: 0.028, gain: 0.026 });
+      playTone({ type: 'sine', freq: 1920 * jitter, freqEnd: 1680 * jitter, delay: 0.004, duration: 0.032, gain: 0.02 });
+    },
+
+    /** 段差落下・投入着地バウンドの重みある金属音（「カラン」「コロン」） */
+    playCoinLand(strength = 1.0, kind = 'tier') {
+      const now = performance.now();
+      const minInterval = strength >= 0.7 ? 72 : 95;
+      if (now - lastLandAt < minInterval) return;
+      lastLandAt = now;
+
+      const s = Math.max(0.3, Math.min(1.1, strength));
+      const jitter = 0.92 + Math.random() * 0.16;
+      const bodyFreq = (kind === 'shoot' ? 580 : 510) * jitter;
+      const ring1 = (kind === 'shoot' ? 2350 : 2180) * jitter;
+      const ring2 = ring1 * (1.52 + Math.random() * 0.08);
+
+      // 重みを感じる短い低中域インパクト
+      playTone({
+        type: 'triangle',
+        freq: bodyFreq,
+        freqEnd: bodyFreq * 0.72,
+        duration: 0.032,
+        gain: 0.042 * s,
+      });
+      // 金属メダル特有の非整数倍音リング
+      playTone({
+        type: 'sine',
+        freq: ring1,
+        freqEnd: ring1 * 0.94,
+        delay: 0.003,
+        duration: 0.052,
+        gain: 0.036 * s,
+      });
+      playTone({
+        type: 'sine',
+        freq: ring2,
+        freqEnd: ring2 * 0.92,
+        delay: 0.006,
+        duration: 0.04,
+        gain: 0.02 * s,
+      });
+    },
+
+    /** 銀メダル同士の軽い接触音（重みある短い倍音＋レート制限） */
     playClink() {
       const now = performance.now();
-      if (now - lastClinkAt < 58) return;
+      if (now - lastClinkAt < 120) return;
       lastClinkAt = now;
-      const pitch = 2300 + Math.random() * 680;
-      playTone({ type: 'sine', freq: pitch, freqEnd: pitch * 0.91, duration: 0.042, gain: 0.048 });
-      playTone({ type: 'triangle', freq: pitch * 1.38, freqEnd: pitch * 1.15, delay: 0.012, duration: 0.032, gain: 0.025 });
+      const pitch = 2050 + Math.random() * 520;
+      playTone({ type: 'triangle', freq: 540 + Math.random() * 90, freqEnd: 420, duration: 0.024, gain: 0.02 });
+      playTone({ type: 'sine', freq: pitch, freqEnd: pitch * 0.91, duration: 0.038, gain: 0.025 });
+      playTone({ type: 'sine', freq: pitch * 1.48, freqEnd: pitch * 1.38, delay: 0.004, duration: 0.028, gain: 0.013 });
     },
 
-    /** 手前からメダル獲得時の爽快な「チャリーン♪」 */
+    /** 手前獲得時の澄んだ銀メダル音 */
     playWinCoin(isStar = false) {
       const now = performance.now();
-      if (!isStar && now - lastWinAt < 45) return;
+      if (!isStar && now - lastWinAt < 115) return;
       lastWinAt = now;
       if (isStar) {
-        playTone({ type: 'triangle', freq: 1046.5, duration: 0.09, gain: 0.15 });
-        playTone({ type: 'triangle', freq: 1318.5, delay: 0.05, duration: 0.10, gain: 0.15 });
-        playTone({ type: 'sine', freq: 2093.0, delay: 0.10, duration: 0.18, gain: 0.14 });
+        playTone({ type: 'triangle', freq: 1046.5, duration: 0.08, gain: 0.068 });
+        playTone({ type: 'sine', freq: 1567.98, delay: 0.055, duration: 0.12, gain: 0.062 });
       } else {
-        const base = 1520 + Math.random() * 220;
-        playTone({ type: 'sine', freq: base, duration: 0.06, gain: 0.11 });
-        playTone({ type: 'triangle', freq: base * 1.5, delay: 0.03, duration: 0.095, gain: 0.10 });
+        const base = 1480 + Math.random() * 140;
+        playTone({ type: 'sine', freq: base, duration: 0.055, gain: 0.052 });
+        playTone({ type: 'triangle', freq: base * 1.33, delay: 0.028, duration: 0.07, gain: 0.04 });
       }
     },
 
     /** 左右アウト溝への落下音 */
     playOutCoin() {
-      playTone({ type: 'triangle', freq: 240, freqEnd: 130, duration: 0.075, gain: 0.055 });
+      const now = performance.now();
+      if (now - lastOutAt < 170) return;
+      lastOutAt = now;
+      playTone({ type: 'triangle', freq: 220, freqEnd: 135, duration: 0.065, gain: 0.028 });
     },
 
-    /** 黄色いボール（オーブ）獲得時のキラキラ和音 */
+    /** オーブ獲得音 */
     playOrbWin(isChance = false) {
       const notes = isChance
-        ? [587.33, 739.99, 880, 1174.66, 1479.98, 1760]
-        : [659.25, 880, 1174.66, 1567.98];
+        ? [587.33, 739.99, 880, 1174.66]
+        : [659.25, 880, 1174.66];
       notes.forEach((f, i) => {
-        playTone({ type: 'triangle', freq: f, delay: i * 0.055, duration: 0.16, gain: 0.14 });
+        playTone({ type: 'triangle', freq: f, delay: i * 0.06, duration: 0.14, gain: 0.065 });
       });
     },
 
-    /** 中央メダルタワーせり出し音（重厚な上昇音） */
+    /** 中央メダルタワー出現音 */
     playTowerEmerge() {
-      const seq = [220, 277.18, 329.63, 440, 554.37, 659.25];
+      const seq = [261.63, 329.63, 392.0, 523.25];
       seq.forEach((f, i) => {
-        playTone({ type: 'sawtooth', freq: f, delay: i * 0.065, duration: 0.14, gain: 0.075 });
-        playTone({ type: 'triangle', freq: f * 2, delay: i * 0.065, duration: 0.12, gain: 0.06 });
+        playTone({ type: 'triangle', freq: f, delay: i * 0.075, duration: 0.13, gain: 0.055 });
       });
     },
 
-    /** メダルタワー豪快崩壊時のジャラジャラ雪崩サウンド！ */
+    /** メダルタワー崩壊音 */
     playTowerCollapse() {
-      for (let i = 0; i < 9; i++) {
-        const f = 1900 + Math.random() * 1100;
+      for (let i = 0; i < 4; i++) {
+        const f = 1750 + Math.random() * 650;
         playTone({
-          type: i % 2 === 0 ? 'sine' : 'triangle',
+          type: 'sine',
           freq: f,
-          freqEnd: f * 0.78,
-          delay: i * 0.048,
-          duration: 0.085,
-          gain: 0.095,
+          freqEnd: f * 0.84,
+          delay: i * 0.07,
+          duration: 0.07,
+          gain: 0.045,
         });
       }
-      playTone({ type: 'triangle', freq: 523.25, delay: 0.05, duration: 0.22, gain: 0.12 });
-      playTone({ type: 'triangle', freq: 783.99, delay: 0.16, duration: 0.28, gain: 0.12 });
     },
 
     /** 中央 LUCKY! チャッカー入賞音 */
     playChacker() {
-      playTone({ type: 'triangle', freq: 987.77, duration: 0.065, gain: 0.15 });
-      playTone({ type: 'triangle', freq: 1318.51, delay: 0.05, duration: 0.075, gain: 0.15 });
-      playTone({ type: 'sine', freq: 1975.53, delay: 0.10, duration: 0.15, gain: 0.13 });
+      playTone({ type: 'triangle', freq: 987.77, duration: 0.06, gain: 0.065 });
+      playTone({ type: 'sine', freq: 1318.51, delay: 0.055, duration: 0.09, gain: 0.06 });
     },
 
     /** スロットリール停止音 */
     playReelStop(reelIndex) {
-      const freqs = [520, 650, 810];
-      const f = freqs[reelIndex] || 600;
-      playTone({ type: 'square', freq: f, freqEnd: f * 0.86, duration: 0.055, gain: 0.075 });
+      const freqs = [480, 580, 700];
+      const f = freqs[reelIndex] || 560;
+      playTone({ type: 'triangle', freq: f, freqEnd: f * 0.9, duration: 0.045, gain: 0.04 });
     },
 
-    /** リーチ演出のドキドキ上昇音 */
+    /** リーチ音 */
     playReach() {
-      const notes = [659.25, 783.99, 987.77, 1174.66];
+      const notes = [659.25, 783.99, 987.77];
       notes.forEach((f, i) => {
-        playTone({ type: 'triangle', freq: f, delay: i * 0.058, duration: 0.11, gain: 0.12 });
+        playTone({ type: 'triangle', freq: f, delay: i * 0.065, duration: 0.10, gain: 0.05 });
       });
     },
 
-    /** スロット大当たりジングル */
+    /** スロット当選ジングル */
     playSlotWin() {
-      if (coreSound && typeof coreSound.play === 'function') {
-        coreSound.play('win');
-      } else {
-        const notes = [523.25, 659.25, 783.99, 1046.5];
-        notes.forEach((f, i) => {
-          playTone({ type: 'triangle', freq: f, delay: i * 0.07, duration: 0.18, gain: 0.15 });
-        });
-      }
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, i) => {
+        playTone({ type: 'triangle', freq: f, delay: i * 0.075, duration: 0.16, gain: 0.07 });
+      });
     },
 
-    /** ジャックポット大ファンファーレ */
+    /** ジャックポットファンファーレ */
     playJackpot() {
-      if (coreSound && typeof coreSound.play === 'function') {
-        coreSound.play('fanfare');
-      } else {
-        const seq = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
-        seq.forEach((f, i) => {
-          playTone({ type: 'sawtooth', freq: f, delay: i * 0.08, duration: 0.24, gain: 0.1 });
-        });
-      }
+      const seq = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      seq.forEach((f, i) => {
+        playTone({ type: 'triangle', freq: f, delay: i * 0.085, duration: 0.22, gain: 0.075 });
+      });
     },
 
     playRefill() {
-      if (coreSound && typeof coreSound.play === 'function') {
-        coreSound.play('powerup');
-      } else {
-        playTone({ type: 'triangle', freq: 660, freqEnd: 1320, duration: 0.15, gain: 0.13 });
-      }
+      playTone({ type: 'triangle', freq: 660, freqEnd: 990, duration: 0.11, gain: 0.055 });
     },
 
     playClick() {
-      if (coreSound && typeof coreSound.play === 'function') {
-        coreSound.play('click');
-      } else {
-        playTone({ type: 'triangle', freq: 920, freqEnd: 1240, duration: 0.04, gain: 0.09 });
-      }
+      playTone({ type: 'triangle', freq: 860, freqEnd: 1080, duration: 0.036, gain: 0.045 });
     },
 
     destroy() {

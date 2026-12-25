@@ -3,40 +3,33 @@
  * コイン落とし！メダルパーク — ゲーム設定・定数ファイル (config.js)
  * ============================================================================
  *
- * 【プログラミング初心者・改造したい人へ】
- * このファイルの数字を書き換えるだけで、ゲームバランス・物理挙動・演出を
- * かんたんに自分好みにカスタマイズできます！
- *
- * 改造アイデア例：
- * - ECONOMY.INITIAL_MEDALS を 200 にすると最初からクレジット200枚！
- * - PHYSICS.INITIAL_LOWER_COINS を増やすと、さらに山盛りの銀メダルに！
- * - TOWER.MEGA_COINS を 45 にすると、超巨大なメダルタワーが出現！
- * - ORB.TARGET_COUNT を 2 にすると、黄色いボール2個でオーブ大抽選！
- * - SLOT_SYMBOLS の payout を変えると、オリジナル配当のスロットに！
+ * 落ち着いたアーケード筐体のバランスと物理挙動を管理します。
+ * 初期配置は完全な物理平衡になっており、未投入のまま放置しても
+ * 自然落下・自然獲得が発生しません。
  */
 
 // ----------------------------------------------------------------------------
 // 1. キャンバス解像度 ＆ 3D 遠近パース投影設定
 // ----------------------------------------------------------------------------
 export const STAGE = {
-  /** キャンバスの論理横幅（px） */
-  WIDTH: 440,
-  /** キャンバスの論理縦幅（px：1280x820ノートPCでも1画面すっきり収まる黄金比） */
-  HEIGHT: 486,
+  /** キャンバスの論理横幅（px：PC表示で見やすく迫力あるワイド比率） */
+  WIDTH: 480,
+  /** キャンバスの論理縦幅（px：PC 1280x820 で下部操作バーまで収まる比率） */
+  HEIGHT: 420,
 
   /** 3D フィールドの中央X（画面座標） */
-  CENTER_X: 220,
+  CENTER_X: 240,
   /** 盤面のいちばん奥 (wy = 0) の画面Y座標 */
-  BACK_SCREEN_Y: 102,
+  BACK_SCREEN_Y: 84,
   /** 盤面のいちばん手前・獲得エッジ (wy = 1) の画面Y座標 */
-  FRONT_SCREEN_Y: 440,
-  /** 奥側 (wy = 0) での遠近スケール（小さいほど遠近感が強くなる） */
-  PERSP_SCALE_BACK: 0.63,
+  FRONT_SCREEN_Y: 382,
+  /** 奥側 (wy = 0) での遠近スケール */
+  PERSP_SCALE_BACK: 0.65,
   /** 手前側 (wy = 1) での遠近スケール */
-  PERSP_SCALE_FRONT: 1.08,
+  PERSP_SCALE_FRONT: 1.07,
   /** ワールド横幅 (-1..+1) が手前 (scale=1) で占める半幅（px） */
-  WORLD_HALF_WIDTH_PX: 168,
-  /** ワールド高さ wz の描画倍率（px） */
+  WORLD_HALF_WIDTH_PX: 184,
+  /** ワールド高さ wz の描画倍率（px：段差ジャンプとバウンドの立体感を明確化） */
   Z_SCALE_PX: 0.96,
 };
 
@@ -50,54 +43,62 @@ export const TIERS = {
   /** 上段（1段目）プッシャーの奥壁位置 */
   UPPER_BACK_Y: 0.06,
   /** 上段プッシャー先端が最も引っ込んだ位置 */
-  UPPER_MIN_Y: 0.28,
+  UPPER_MIN_Y: 0.30,
   /** 上段プッシャー先端が最も前に出た位置 */
-  UPPER_MAX_Y: 0.45,
+  UPPER_MAX_Y: 0.44,
   /** 上段プッシャーの段差高さ（ワールド Z 単位） */
-  UPPER_HEIGHT_Z: 34,
+  UPPER_HEIGHT_Z: 32,
 
   /** 下段（2段目）プッシャー押し出しバーの最小Y・最大Y */
   LOWER_PUSH_MIN_Y: 0.42,
-  LOWER_PUSH_MAX_Y: 0.56,
+  LOWER_PUSH_MAX_Y: 0.55,
 
-  /** 左右のガード壁が終わる wy（これより手前で横へはみ出すとアウト溝へ落下！） */
-  SIDE_WALL_END_Y: 0.64,
-  /** 手前エッジ（ここを超えると手前の受け口へ落ちてメダル獲得！） */
+  /** 左右のガード壁が終わる wy（これより手前で横へ押し出されると左右 OUT へ落下） */
+  SIDE_WALL_END_Y: 0.61,
+  /** 手前エッジ（ここを超えると手前の受け口へ落ちてメダル獲得） */
   FRONT_EDGE_Y: 1.00,
 };
 
 // ----------------------------------------------------------------------------
-// 3. 物理パラメータ（シルバーメダル山盛り＆自然な雪崩バランス）
+// 3. 物理パラメータ（完全平衡の初期配置 ＆ 現実的なアーケード収支）
 // ----------------------------------------------------------------------------
 export const PHYSICS = {
-  /** ワールド座標でのコイン半径（手前付近で直径約33px相当の迫力サイズ） */
-  COIN_R_X: 0.088,
+  /** ワールド座標でのコイン半径 */
+  COIN_R_X: 0.086,
   /** 奥行き方向のコイン半径 */
-  COIN_R_Y: 0.052,
+  COIN_R_Y: 0.050,
   /** コイン1枚の厚み（Z単位） */
-  COIN_THICKNESS: 4.8,
-  /** Z方向の重力加速度 */
-  GRAVITY_Z: 560,
+  COIN_THICKNESS: 4.5,
+  /** Z方向の重力加速度（重みのある放物線落下） */
+  GRAVITY_Z: 620,
+  /** 着地時の鉛直反発係数（金属メダルらしい重く短いバウンド：0.24〜0.34帯） */
+  BOUNCE_RESTITUTION: 0.30,
+  /** 2回目バウンド時の鉛直反発係数 */
+  BOUNCE_RESTITUTION_2ND: 0.24,
   /** 固定タイムステップ（60fps） */
   FIXED_DT: 1 / 60,
   /** 1フレームのサブステップ数 */
   SUBSTEPS: 2,
-  /** 衝突反復回数（空間グリッドで軽量化しているため高反復でも60fps快適） */
+  /** 衝突反復回数 */
   SOLVER_ITERS: 5,
-  /** テーブルの摩擦係数（高いほどピタッと止まり、山盛りが崩れすぎない） */
-  TABLE_FRICTION: 9.4,
-  /** プッシャー上面での追従グリップ率 */
-  PUSHER_GRIP: 0.93,
-  /** 反発係数（低め＝金属メダルが重みをもって押し合う感覚） */
-  RESTITUTION: 0.10,
-  /** 盤面上の同時最大コイン数（スマホでも60fpsを保つ上限） */
-  MAX_COINS: 175,
+  /** テーブルの摩擦係数（高めにしてピタッと静止させる） */
+  TABLE_FRICTION: 10.8,
+  /** 上段プッシャー上面での追従グリップ率（1.0で未投入時のズレ・こぼれゼロ） */
+  PUSHER_GRIP: 1.0,
+  /** 反発係数（低め＝金属メダルの重み） */
+  RESTITUTION: 0.08,
+  /** 盤面上の同時最大コイン数 */
+  MAX_COINS: 165,
   /** 左右 L/R ボタン連射のクールダウン（秒） */
-  SHOOT_COOLDOWN: 0.18,
-  /** 初期配置の上段シルバーメダル枚数 */
-  INITIAL_UPPER_COINS: 36,
-  /** 初期配置の下段シルバーメダル枚数（最初から山盛り！） */
-  INITIAL_LOWER_COINS: 92,
+  SHOOT_COOLDOWN: 0.22,
+  /** 初期配置の上段シルバーメダル枚数（上段の安定帯に整列） */
+  INITIAL_UPPER_COINS: 24,
+  /** 初期配置の下段シルバーメダル枚数（手前エッジとプッシャーの双方から離した平衡配置） */
+  INITIAL_LOWER_COINS: 56,
+  /** 初期下段コインの最小Y（下段プッシャー最大位置＋半径より手前） */
+  INITIAL_LOWER_MIN_Y: 0.62,
+  /** 初期下段コインの最大Y（手前エッジから十分な安全余白を確保） */
+  INITIAL_LOWER_MAX_Y: 0.895,
 };
 
 // ----------------------------------------------------------------------------
@@ -108,7 +109,7 @@ export const SHOOTER = {
   AIM_MIN: 0.08,
   AIM_MAX: 0.92,
   /** 自動スイング速度（往復スピード） */
-  SWING_SPEED: 0.58,
+  SWING_SPEED: 0.50,
   /** 左右シューターが狙う着地奥行き範囲（wy） */
   TARGET_Y_MIN: 0.09,
   TARGET_Y_MAX: 0.34,
@@ -118,46 +119,48 @@ export const CHACKER = {
   /** 中央 LUCKY! リングチャッカーのワールド座標 */
   X: 0.0,
   Y: 0.14,
-  Z: 52,
-  /** チャッカー通過と判定する水平幅（大きいほど入りやすい） */
-  HIT_RADIUS_X: 0.24,
-  HIT_RADIUS_Y: 0.085,
+  Z: 50,
+  /** チャッカー通過と判定する水平幅（狙って入る適度なサイズ） */
+  HIT_RADIUS_X: 0.105,
+  HIT_RADIUS_Y: 0.048,
+  /** スイートスポット許容誤差（wy） */
+  SWEET_SPOT_Y: 0.025,
   /** スロット保留ストックの最大個数 */
   MAX_STOCK: 5,
 };
 
 // ----------------------------------------------------------------------------
-// 5. 黄色いボール（オーブ）設定
+// 5. 黄色いボール（オーブ）設定 — 2〜3個の希少ターゲット
 // ----------------------------------------------------------------------------
 export const ORB = {
-  /** 盤面に常に配置される黄色いボールの個数 */
-  FIELD_COUNT: 4,
+  /** 盤面に配置されるオーブの個数（2〜3個に絞る） */
+  FIELD_COUNT: 2,
   /** ボール半径（ワールドX・Y・Z） */
-  RADIUS_X: 0.115,
-  RADIUS_Y: 0.066,
-  RADIUS_Z: 18,
-  /** オーブ大抽選（ジャックポットチャンス）に必要な獲得個数 */
+  RADIUS_X: 0.108,
+  RADIUS_Y: 0.062,
+  RADIUS_Z: 17,
+  /** オーブ抽選に必要な獲得個数 */
   TARGET_COUNT: 3,
-  /** ボール1個を落としたときのJPゲージ基本増加量 */
-  JP_GAIN: 16,
-  /** ボール1個を落としたときの即時払い出しメダル数 */
-  BONUS_COINS: 6,
+  /** オーブ1個を落としたときのJPゲージ加算量（JP演出中・崩壊中は無効） */
+  JP_GAIN: 12,
+  /** オーブ1個を落としたときの基本払い出しメダル数 */
+  BONUS_COINS: 5,
 };
 
 // ----------------------------------------------------------------------------
-// 6. 中央メダルタワー演出設定
+// 6. 中央メダルタワー演出設定（初期配置なし・希少な当たり特典）
 // ----------------------------------------------------------------------------
 export const TOWER = {
-  /** ゲーム開始時に中央へ配置しておくスタータータワーの枚数（見た目の迫力＆即崩壊体験！） */
-  STARTER_COINS: 20,
-  /** スロット大当たりやオーブボーナスで出現する中規模タワーの枚数 */
-  BONUS_COINS: 22,
-  /** ジャックポット・オーブ大抽選で出現する超巨大タワーの枚数 */
-  MEGA_COINS: 32,
+  /** ゲーム開始時のスタータータワー枚数（0＝初期配置せず平衡を保つ） */
+  STARTER_COINS: 0,
+  /** スロット上位賞やオーブ3個達成で出現するタワー枚数 */
+  BONUS_COINS: 14,
+  /** 大当たり・ジャックポットで出現する大型タワー枚数 */
+  MEGA_COINS: 20,
   /** タワーが出現する中央アーチの奥行き */
   SPAWN_Y: 0.45,
-  /** この奥行きまで押し出されるとタワーが大きく傾いて大崩壊する！ */
-  COLLAPSE_Y: 0.77,
+  /** この奥行きまで押し出されるとタワーが崩壊する */
+  COLLAPSE_Y: 0.80,
 };
 
 // ----------------------------------------------------------------------------
@@ -166,129 +169,131 @@ export const TOWER = {
 export const ECONOMY = {
   /** 開始時のクレジット（手持ちメダル） */
   INITIAL_MEDALS: 100,
-  /** 無料クレジット補充ボタンで増える枚数 */
-  REFILL_AMOUNT: 50,
+  /** 無料クレジット補充ボタンで増える枚数（残高が少ないとき用の控えめ補充） */
+  REFILL_AMOUNT: 30,
+  /** 無料補充が利用可能になる残高しきい値 */
+  REFILL_THRESHOLD: 30,
   /** シルバーメダル1枚の獲得クレジット */
   SILVER_COIN_VALUE: 1,
-  /** スター金貨（特別メダル）1枚の獲得クレジット */
+  /** 特別ゴールドメダル1枚の獲得クレジット */
   STAR_COIN_VALUE: 3,
 
-  /** 各種アクションによるJPゲージ加算量 */
-  JP_GAIN_SHOOT: 1,
-  JP_GAIN_WIN_COIN: 1,
-  JP_GAIN_WIN_STAR: 3,
-  JP_GAIN_CHACKER: 5,
-  JP_GAIN_REACH_MISS: 6,
-  JP_GAIN_MISS: 2,
+  /** 各種アクションによるJPゲージ加算量（スロット当選とオーブ獲得を中心に蓄積） */
+  JP_GAIN_SHOOT: 0,
+  JP_GAIN_WIN_COIN: 0,
+  JP_GAIN_WIN_STAR: 2,
+  JP_GAIN_CHACKER: 0,
+  JP_GAIN_REACH_MISS: 0,
+  JP_GAIN_MISS: 0,
 };
 
 // ----------------------------------------------------------------------------
-// 8. 初心者向けカスタム設定（UIスライダーからリアルタイム調整可能）
+// 8. カスタム設定（UIスライダーから調整可能）
 // ----------------------------------------------------------------------------
 export const DEFAULT_SETTINGS = {
   /** プッシャー速度倍率（1.0が標準） */
   pusherSpeed: 1.0,
   /** ジャックポット発動に必要なゲージ量 */
   jpTarget: 100,
-  /** ジャックポット発動時の大量払い出し枚数（＋巨大タワー出現） */
-  jpPayout: 32,
-  /** スロット当たりやすさ（'normal' | 'easy' | 'fever'） */
+  /** ジャックポット発動時の払い出し枚数 */
+  jpPayout: 24,
+  /** スロット確率プリセット（'normal' | 'easy' | 'hard'） */
   slotLuck: 'normal',
   /** 左右シューターの自動スイングON/OFF */
   autoSwing: true,
 };
 
 export const SETTING_LIMITS = {
-  pusherSpeed: { min: 0.5, max: 2.0, step: 0.1 },
-  jpTarget: { min: 40, max: 200, step: 10 },
-  jpPayout: { min: 15, max: 55, step: 5 },
+  pusherSpeed: { min: 0.6, max: 1.6, step: 0.1 },
+  jpTarget: { min: 60, max: 160, step: 10 },
+  jpPayout: { min: 15, max: 40, step: 5 },
 };
 
-/** プッシャー往復の基本角速度（rad/秒）。約3.0秒で1往復 */
-export const BASE_PUSHER_OMEGA = 2.05;
+/** プッシャー往復の基本角速度（rad/秒）。約3.2秒で1往復 */
+export const BASE_PUSHER_OMEGA = 1.95;
 
 // ----------------------------------------------------------------------------
-// 9. スロットの図柄＆役テーブル（当たりで払い出し＋大当たりでタワー出現！）
+// 9. スロットの図柄＆役テーブル（ハズレ基本・大当たりは希少）
 // ----------------------------------------------------------------------------
 export const SLOT_SYMBOLS = [
   {
     id: 'seven',
     icon: '7️⃣',
     name: 'トリプルセブン',
-    color: '#ef4444',
+    color: '#b91c1c',
     payout: 18,
-    starCoins: 3,
-    jpBonus: 32,
+    starCoins: 2,
+    jpBonus: 22,
     spawnTower: 'mega',
-    weight: 10,
+    weight: 4,
   },
   {
     id: 'crown',
     icon: '👑',
-    name: 'キングタワー',
-    color: '#d97706',
+    name: 'キング賞',
+    color: '#b45309',
     payout: 12,
-    starCoins: 2,
-    jpBonus: 24,
+    starCoins: 1,
+    jpBonus: 16,
     spawnTower: 'bonus',
-    weight: 16,
+    weight: 10,
   },
   {
     id: 'orb',
     icon: '🟡',
-    name: 'オーブボーナス',
-    color: '#ca8a04',
+    name: 'オーブ賞',
+    color: '#a16207',
     payout: 8,
     starCoins: 1,
-    jpBonus: 22,
+    jpBonus: 12,
     spawnTower: null,
-    weight: 20,
+    weight: 16,
   },
   {
     id: 'diamond',
     icon: '💎',
-    name: 'シルバーラッシュ',
-    color: '#0284c7',
-    payout: 10,
-    starCoins: 1,
-    jpBonus: 16,
+    name: 'シルバー賞',
+    color: '#0369a1',
+    payout: 6,
+    starCoins: 0,
+    jpBonus: 8,
     spawnTower: null,
-    weight: 24,
+    weight: 28,
   },
   {
     id: 'cherry',
     icon: '🍒',
-    name: 'ラッキーチェリー',
-    color: '#e11d48',
-    payout: 6,
+    name: 'チェリー賞',
+    color: '#be123c',
+    payout: 4,
     starCoins: 0,
-    jpBonus: 12,
+    jpBonus: 6,
     spawnTower: null,
-    weight: 30,
+    weight: 42,
   },
 ];
 
 export const SLOT_LUCK_PRESETS = {
-  normal: { label: '標準（おすすめ）', winChance: 0.45, reachChance: 0.44 },
-  easy: { label: 'やさしい', winChance: 0.62, reachChance: 0.48 },
-  fever: { label: 'お祭りフィーバー', winChance: 0.80, reachChance: 0.55 },
+  normal: { label: '標準（アーケード）', winChance: 0.22, reachChance: 0.24 },
+  easy: { label: 'やさしめ', winChance: 0.30, reachChance: 0.26 },
+  hard: { label: '本格（シビア）', winChance: 0.16, reachChance: 0.20 },
 };
 
 // ----------------------------------------------------------------------------
-// 10. ランク判定（Discordシェア用）
+// 10. ランク判定（シェア用）
 // ----------------------------------------------------------------------------
 export function getPlayerRank(totalWon, jpCount, towersCollapsed) {
-  if (jpCount >= 3 || totalWon >= 400 || towersCollapsed >= 5) {
-    return { grade: 'S+', label: 'メダルタワー覇者', emoji: '👑' };
+  if (jpCount >= 2 || totalWon >= 300 || towersCollapsed >= 3) {
+    return { grade: 'S+', label: 'メダルマスター', emoji: '👑' };
   }
-  if (jpCount >= 1 || totalWon >= 200 || towersCollapsed >= 2) {
+  if (jpCount >= 1 || totalWon >= 150 || towersCollapsed >= 1) {
     return { grade: 'S', label: 'アーケード名人', emoji: '🌟' };
   }
-  if (totalWon >= 90) {
+  if (totalWon >= 70) {
     return { grade: 'A', label: 'シルバーハンター', emoji: '💎' };
   }
-  if (totalWon >= 35) {
-    return { grade: 'B', label: 'プッシャー達人', emoji: '🪙' };
+  if (totalWon >= 25) {
+    return { grade: 'B', label: 'プッシャー巧者', emoji: '🪙' };
   }
   return { grade: 'C', label: 'メダル見習い', emoji: '🍀' };
 }
