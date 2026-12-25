@@ -31,14 +31,24 @@ export const meta = {
 };
 
 const STYLE_ID = 'hg-snake-dash-styles';
-const GRID = 18;
-const CANVAS_SIZE = 432; // 18 * 24px
-const CELL = CANVAS_SIZE / GRID;
+const CANVAS_SIZE = 540; // 高解像度キャンバス（内部座標540px）
 
 const MODES = [
-  { id: 'classic', emoji: '🍎', name: 'クラシック', desc: '壁か自分の体に当たるとアウト！王道ルール', wrap: false, baseMs: 135, minMs: 78, stepMs: 1.5 },
-  { id: 'warp', emoji: '🌀', name: 'ワープ壁', desc: '壁をすり抜けて反対側へ！初心者も爽快に伸ばせる', wrap: true, baseMs: 135, minMs: 80, stepMs: 1.3 },
-  { id: 'speed', emoji: '⚡', name: 'スピード', desc: '食べるたびに高速化！スコア1.5倍のハイスピード挑戦', wrap: false, baseMs: 112, minMs: 58, stepMs: 2.4 },
+  { id: 'warp', emoji: '🌀', name: 'ワープ壁（かんたん）', desc: '壁をすり抜けて反対側へ！初心者も安心', wrap: true, baseMs: 145, minMs: 85, stepMs: 1.2 },
+  { id: 'classic', emoji: '🍎', name: 'クラシック', desc: '壁か自分の体に当たるとアウト！王道ルール', wrap: false, baseMs: 140, minMs: 80, stepMs: 1.4 },
+  { id: 'speed', emoji: '⚡', name: 'スピード', desc: '食べるたびに高速化！スコア1.5倍の挑戦', wrap: false, baseMs: 115, minMs: 60, stepMs: 2.2 },
+];
+
+const SPEEDS = [
+  { id: 'slow', emoji: '🐢', label: 'ゆっくり', mult: 1.55 },
+  { id: 'normal', emoji: '🐇', label: 'ふつう', mult: 1.15 },
+  { id: 'fast', emoji: '⚡', label: 'はやい', mult: 0.85 },
+];
+
+const BOARD_SIZES = [
+  { id: 'large', label: 'ひろい (24×24)', grid: 24, px: 540 },
+  { id: 'medium', label: 'ふつう (18×18)', grid: 18, px: 500 },
+  { id: 'small', label: 'せまい (14×14)', grid: 14, px: 460 },
 ];
 
 const DIR_MAP = {
@@ -69,7 +79,7 @@ function injectStyles() {
       -webkit-user-select: none;
     }
     .snk-shell {
-      max-width: 740px;
+      max-width: 880px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -115,8 +125,7 @@ function injectStyles() {
     }
     .snk-board-wrap {
       position: relative;
-      width: 432px;
-      max-width: 100%;
+      width: min(var(--snk-board-px, 540px), calc(100vh - 155px), 100%);
       aspect-ratio: 1 / 1;
       border-radius: 14px;
       overflow: hidden;
@@ -193,8 +202,36 @@ function injectStyles() {
     .snk-side {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      min-width: 200px;
+      gap: 8px;
+      min-width: 220px;
+    }
+    .snk-opt-label {
+      font-size: 11.5px;
+      font-weight: 900;
+      color: #475569;
+    }
+    .snk-seg-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .snk-seg-btn {
+      border: 2px solid #e2e8f0;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 9px;
+      padding: 5px 4px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.12s ease;
+    }
+    .snk-seg-btn:hover { border-color: #4ade80; background: #f0fdf4; }
+    .snk-seg-btn.active {
+      border-color: #16a34a;
+      background: #dcfce7;
+      color: #166534;
     }
     .snk-mode-list {
       display: flex;
@@ -288,13 +325,15 @@ export function mount(container, ctx = {}) {
 
   const DEMO_IDLE_SEC = 4.0;
 
-  let modeId = 'classic';
+  let modeId = 'warp';    // 最初は簡単なワープ壁
+  let speedId = 'slow';   // 最初はゆっくり
+  let sizeId = 'large';   // 最初は広い画面 (24×24)
   let phase = 'ready'; // 'ready' | 'demo' | 'playing' | 'paused' | 'dying' | 'gameover'
   let idleTimer = 0;
   let snake = [];
   let dir = 'R';
   let dirQueue = [];
-  let apple = { x: 12, y: 9 };
+  let apple = { x: 14, y: 12 };
   let goldApple = null; // { x, y, ttl }
   let particles = [];
   let popups = [];
@@ -318,12 +357,29 @@ export function mount(container, ctx = {}) {
     return MODES.find((m) => m.id === modeId) || MODES[0];
   }
 
+  function getSpeed() {
+    return SPEEDS.find((s) => s.id === speedId) || SPEEDS[0];
+  }
+
+  function getBoardSize() {
+    return BOARD_SIZES.find((b) => b.id === sizeId) || BOARD_SIZES[0];
+  }
+
+  function getGrid() {
+    return getBoardSize().grid;
+  }
+
+  function getCell() {
+    return CANVAS_SIZE / getGrid();
+  }
+
   function randomEmptyCell(exclude = []) {
+    const grid = getGrid();
     const occupied = new Set(snake.map((s) => `${s.x},${s.y}`));
     exclude.forEach((p) => p && occupied.add(`${p.x},${p.y}`));
     const empties = [];
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
+    for (let y = 0; y < grid; y++) {
+      for (let x = 0; x < grid; x++) {
         if (!occupied.has(`${x},${y}`)) empties.push({ x, y });
       }
     }
@@ -332,8 +388,9 @@ export function mount(container, ctx = {}) {
   }
 
   function spawnBurst(gx, gy, color, count = 10) {
-    const cx = (gx + 0.5) * CELL;
-    const cy = (gy + 0.5) * CELL;
+    const cell = getCell();
+    const cx = (gx + 0.5) * cell;
+    const cy = (gy + 0.5) * cell;
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
       const spd = 45 + Math.random() * 90;
@@ -351,15 +408,18 @@ export function mount(container, ctx = {}) {
   }
 
   function resetBoard() {
+    const grid = getGrid();
+    const cy = Math.floor(grid / 2);
+    const sx = Math.max(4, Math.floor(grid * 0.35));
     snake = [
-      { x: 6, y: 9 },
-      { x: 5, y: 9 },
-      { x: 4, y: 9 },
-      { x: 3, y: 9 },
+      { x: sx, y: cy },
+      { x: sx - 1, y: cy },
+      { x: sx - 2, y: cy },
+      { x: sx - 3, y: cy },
     ];
     dir = 'R';
     dirQueue = [];
-    apple = randomEmptyCell() || { x: 12, y: 9 };
+    apple = randomEmptyCell() || { x: Math.min(grid - 2, sx + 4), y: cy };
     goldApple = null;
     particles = [];
     popups = [];
@@ -386,15 +446,16 @@ export function mount(container, ctx = {}) {
   }
 
   function pickDemoDir() {
+    const grid = getGrid();
     const mode = getMode();
     const head = snake[0];
     const target = goldApple || apple;
     const occupied = new Set(snake.slice(0, -1).map((s) => `${s.x},${s.y}`));
 
     const isSafe = (x, y) => {
-      if (!mode.wrap && (x < 0 || x >= GRID || y < 0 || y >= GRID)) return false;
-      const wx = (x + GRID) % GRID;
-      const wy = (y + GRID) % GRID;
+      if (!mode.wrap && (x < 0 || x >= grid || y < 0 || y >= grid)) return false;
+      const wx = (x + grid) % grid;
+      const wy = (y + grid) % grid;
       return !occupied.has(`${wx},${wy}`);
     };
 
@@ -405,8 +466,8 @@ export function mount(container, ctx = {}) {
         const nx = head.x + v.x;
         const ny = head.y + v.y;
         const safe = isSafe(nx, ny);
-        const wx = (nx + GRID) % GRID;
-        const wy = (ny + GRID) % GRID;
+        const wx = (nx + grid) % grid;
+        const wy = (ny + grid) % grid;
         // 次のマスからさらに逃げ道がいくつあるか
         let exits = 0;
         if (safe) {
@@ -467,6 +528,8 @@ export function mount(container, ctx = {}) {
   }
 
   function stepSnake() {
+    const grid = getGrid();
+    const cell = getCell();
     const isDemo = phase === 'demo';
     const mode = getMode();
     if (isDemo) {
@@ -479,9 +542,9 @@ export function mount(container, ctx = {}) {
     let ny = snake[0].y + v.y;
 
     if (mode.wrap) {
-      nx = (nx + GRID) % GRID;
-      ny = (ny + GRID) % GRID;
-    } else if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) {
+      nx = (nx + grid) % grid;
+      ny = (ny + grid) % grid;
+    } else if (nx < 0 || nx >= grid || ny < 0 || ny >= grid) {
       if (isDemo) { resetBoard(); return; }
       triggerCrash();
       return;
@@ -507,7 +570,7 @@ export function mount(container, ctx = {}) {
       const pts = Math.round((100 + Math.min(100, eaten * 5)) * mult);
       score += pts;
       spawnBurst(nx, ny, '#ef4444', 12);
-      popups.push({ x: (nx + 0.5) * CELL, y: (ny + 0.3) * CELL, text: `+${pts}`, color: '#15803d', life: 0.7 });
+      popups.push({ x: (nx + 0.5) * cell, y: (ny + 0.3) * cell, text: `+${pts}`, color: '#15803d', life: 0.7 });
       if (!isDemo) sound.play('correct');
       apple = randomEmptyCell([goldApple]);
 
@@ -528,7 +591,7 @@ export function mount(container, ctx = {}) {
       const pts = mode.id === 'speed' ? 450 : 300;
       score += pts;
       spawnBurst(nx, ny, '#facc15', 18);
-      popups.push({ x: (nx + 0.5) * CELL, y: (ny + 0.3) * CELL, text: `⭐ +${pts}`, color: '#b45309', life: 0.9 });
+      popups.push({ x: (nx + 0.5) * cell, y: (ny + 0.3) * cell, text: `⭐ +${pts}`, color: '#b45309', life: 0.9 });
       if (!isDemo) sound.play('powerup');
       goldApple = null;
       syncHud();
@@ -585,9 +648,10 @@ export function mount(container, ctx = {}) {
     }
 
     const mode = getMode();
+    const spd = getSpeed();
     const stepMs = phase === 'demo'
-      ? 125
-      : Math.max(mode.minMs, mode.baseMs - eaten * mode.stepMs);
+      ? 145
+      : Math.max(Math.round(mode.minMs * spd.mult), Math.round((mode.baseMs - eaten * mode.stepMs) * spd.mult));
     stepAcc += dt * 1000;
     while (stepAcc >= stepMs && (phase === 'playing' || phase === 'demo')) {
       stepAcc -= stepMs;
@@ -600,6 +664,9 @@ export function mount(container, ctx = {}) {
     if (!canvas) return;
     const c = canvas.getContext('2d');
     if (!c) return;
+    const grid = getGrid();
+    const cell = getCell();
+    const scale = cell / 24;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (canvas.width !== CANVAS_SIZE * dpr) {
       canvas.width = CANVAS_SIZE * dpr;
@@ -613,52 +680,52 @@ export function mount(container, ctx = {}) {
     }
 
     // チェッカーボード芝生
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
+    for (let y = 0; y < grid; y++) {
+      for (let x = 0; x < grid; x++) {
         c.fillStyle = (x + y) % 2 === 0 ? '#dcfce7' : '#d1fae5';
-        c.fillRect(x * CELL, y * CELL, CELL, CELL);
+        c.fillRect(x * cell, y * cell, cell + 0.5, cell + 0.5);
       }
     }
 
     // りんご
     if (apple) {
-      const ax = (apple.x + 0.5) * CELL;
-      const ay = (apple.y + 0.5) * CELL;
+      const ax = (apple.x + 0.5) * cell;
+      const ay = (apple.y + 0.5) * cell;
       const pulse = 1 + Math.sin(now * 0.008) * 0.07;
       c.save();
       c.translate(ax, ay);
       c.scale(pulse, pulse);
       c.fillStyle = '#ef4444';
       c.beginPath();
-      c.arc(0, 1, CELL * 0.39, 0, Math.PI * 2);
+      c.arc(0, 1 * scale, cell * 0.39, 0, Math.PI * 2);
       c.fill();
       c.fillStyle = '#fca5a5';
       c.beginPath();
-      c.arc(-3, -2, 2.5, 0, Math.PI * 2);
+      c.arc(-3 * scale, -2 * scale, 2.5 * scale, 0, Math.PI * 2);
       c.fill();
       c.fillStyle = '#15803d';
       c.beginPath();
-      c.ellipse(3, -8, 4, 2.2, -0.5, 0, Math.PI * 2);
+      c.ellipse(3 * scale, -8 * scale, 4 * scale, 2.2 * scale, -0.5, 0, Math.PI * 2);
       c.fill();
       c.restore();
     }
 
     // ゴールデンりんご
     if (goldApple) {
-      const gx = (goldApple.x + 0.5) * CELL;
-      const gy = (goldApple.y + 0.5) * CELL;
+      const gx = (goldApple.x + 0.5) * cell;
+      const gy = (goldApple.y + 0.5) * cell;
       const blink = goldApple.ttl < 2 ? (Math.floor(now / 120) % 2 === 0 ? 1 : 0.4) : 1;
       c.save();
       c.globalAlpha = blink;
       c.fillStyle = '#facc15';
       c.strokeStyle = '#ca8a04';
-      c.lineWidth = 2;
+      c.lineWidth = Math.max(1.5, 2 * scale);
       c.beginPath();
-      c.arc(gx, gy, CELL * 0.42, 0, Math.PI * 2);
+      c.arc(gx, gy, cell * 0.42, 0, Math.PI * 2);
       c.fill();
       c.stroke();
       c.fillStyle = '#ffffff';
-      c.font = '900 12px system-ui, sans-serif';
+      c.font = `900 ${Math.round(12 * scale)}px system-ui, sans-serif`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText('★', gx, gy + 0.5);
@@ -668,39 +735,39 @@ export function mount(container, ctx = {}) {
     // スネーク本体（しっぽから頭へ描画）
     for (let i = snake.length - 1; i >= 0; i--) {
       const seg = snake[i];
-      const cx = (seg.x + 0.5) * CELL;
-      const cy = (seg.y + 0.5) * CELL;
+      const cx = (seg.x + 0.5) * cell;
+      const cy = (seg.y + 0.5) * cell;
       const isHead = i === 0;
       const ratio = i / Math.max(1, snake.length);
-      const r = isHead ? CELL * 0.46 : CELL * (0.43 - ratio * 0.12);
+      const r = isHead ? cell * 0.46 : cell * (0.43 - ratio * 0.12);
 
       c.fillStyle = isHead ? '#15803d' : i % 2 === 0 ? '#16a34a' : '#22c55e';
       c.beginPath();
-      c.roundRect(cx - r, cy - r, r * 2, r * 2, isHead ? 8 : 6);
+      c.roundRect(cx - r, cy - r, r * 2, r * 2, isHead ? 8 * scale : 6 * scale);
       c.fill();
 
       if (isHead) {
         const v = DIR_MAP[dir];
-        const ex1 = cx + v.x * 4 - v.y * 4.5;
-        const ey1 = cy + v.y * 4 + v.x * 4.5;
-        const ex2 = cx + v.x * 4 + v.y * 4.5;
-        const ey2 = cy + v.y * 4 - v.x * 4.5;
+        const ex1 = cx + v.x * 4 * scale - v.y * 4.5 * scale;
+        const ey1 = cy + v.y * 4 * scale + v.x * 4.5 * scale;
+        const ex2 = cx + v.x * 4 * scale + v.y * 4.5 * scale;
+        const ey2 = cy + v.y * 4 * scale - v.x * 4.5 * scale;
 
         if (phase === 'dying' || phase === 'gameover') {
           c.strokeStyle = '#ffffff';
-          c.lineWidth = 2;
+          c.lineWidth = Math.max(1.5, 2 * scale);
           [[ex1, ey1], [ex2, ey2]].forEach(([ex, ey]) => {
             c.beginPath();
-            c.moveTo(ex - 2.5, ey - 2.5); c.lineTo(ex + 2.5, ey + 2.5);
-            c.moveTo(ex + 2.5, ey - 2.5); c.lineTo(ex - 2.5, ey + 2.5);
+            c.moveTo(ex - 2.5 * scale, ey - 2.5 * scale); c.lineTo(ex + 2.5 * scale, ey + 2.5 * scale);
+            c.moveTo(ex + 2.5 * scale, ey - 2.5 * scale); c.lineTo(ex - 2.5 * scale, ey + 2.5 * scale);
             c.stroke();
           });
         } else {
           [[ex1, ey1], [ex2, ey2]].forEach(([ex, ey]) => {
             c.fillStyle = '#ffffff';
-            c.beginPath(); c.arc(ex, ey, 3.2, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.arc(ex, ey, 3.2 * scale, 0, Math.PI * 2); c.fill();
             c.fillStyle = '#0f172a';
-            c.beginPath(); c.arc(ex + v.x * 1.1, ey + v.y * 1.1, 1.6, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.arc(ex + v.x * 1.1 * scale, ey + v.y * 1.1 * scale, 1.6 * scale, 0, Math.PI * 2); c.fill();
           });
         }
       }
@@ -747,6 +814,17 @@ export function mount(container, ctx = {}) {
     root.querySelectorAll('[data-mode]').forEach((b) => {
       b.classList.toggle('active', b.dataset.mode === modeId);
     });
+    root.querySelectorAll('[data-speed]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.speed === speedId);
+    });
+    root.querySelectorAll('[data-size]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.size === sizeId);
+    });
+
+    const boardWrap = root.querySelector('.snk-board-wrap');
+    if (boardWrap) {
+      boardWrap.style.setProperty('--snk-board-px', `${getBoardSize().px}px`);
+    }
 
     const pauseBtn = root.querySelector('[data-el="pauseBtn"]');
     if (pauseBtn) {
@@ -772,9 +850,11 @@ export function mount(container, ctx = {}) {
 
     ov.classList.remove('hidden');
     if (phase === 'ready') {
+      const spd = getSpeed();
+      const bsz = getBoardSize();
       ov.innerHTML = `
         <div class="snk-modal">
-          <span class="snk-pill green">${mode.emoji} ${mode.name}モード</span>
+          <span class="snk-pill green">${mode.emoji} ${mode.name} ・ ${spd.emoji}${spd.label} ・ ${bsz.label}</span>
           <h2 class="snk-modal-title">🐍 スネーク・ダッシュ</h2>
           <p class="snk-modal-sub">${mode.desc}<br>🍎りんごを5個食べると⭐ゴールデンりんごが出現！</p>
           <button type="button" class="snk-btn-primary" data-action="start">▶ スタート（矢印 / Space）</button>
@@ -843,12 +923,30 @@ export function mount(container, ctx = {}) {
           </div>
 
           <div class="snk-side">
-            <div style="font-size:12px;font-weight:900;color:#475569;">🎮 ルール選択</div>
+            <div class="snk-opt-label">⚡ スピード</div>
+            <div class="snk-seg-row">
+              ${SPEEDS.map((s) => `
+                <button type="button" class="snk-seg-btn ${s.id === speedId ? 'active' : ''}" data-speed="${s.id}">
+                  ${s.emoji} ${s.label}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="snk-opt-label">📐 画面サイズ</div>
+            <div class="snk-seg-row">
+              ${BOARD_SIZES.map((sz) => `
+                <button type="button" class="snk-seg-btn ${sz.id === sizeId ? 'active' : ''}" data-size="${sz.id}">
+                  ${sz.label.split(' ')[0]}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="snk-opt-label">🎮 ルール選択</div>
             <div class="snk-mode-list">
               ${MODES.map((m) => `
                 <button type="button" class="snk-mode-btn ${m.id === modeId ? 'active' : ''}" data-mode="${m.id}">
-                  <div style="font-size:13.5px;font-weight:900;">${m.emoji} ${m.name}</div>
-                  <div style="font-size:11.5px;color:#475569;">${m.desc}</div>
+                  <div style="font-size:13px;font-weight:900;">${m.emoji} ${m.name}</div>
+                  <div style="font-size:11px;color:#475569;">${m.desc}</div>
                 </button>
               `).join('')}
             </div>
@@ -874,6 +972,28 @@ export function mount(container, ctx = {}) {
     root.querySelectorAll('[data-mode]').forEach((b) => {
       b.addEventListener('click', () => {
         modeId = b.dataset.mode;
+        b.blur();
+        resetBoard();
+        idleTimer = 0;
+        phase = 'ready';
+        sound.play('click');
+        syncUi();
+      });
+    });
+
+    root.querySelectorAll('[data-speed]').forEach((b) => {
+      b.addEventListener('click', () => {
+        speedId = b.dataset.speed;
+        b.blur();
+        sound.play('click');
+        syncUi();
+      });
+    });
+
+    root.querySelectorAll('[data-size]').forEach((b) => {
+      b.addEventListener('click', () => {
+        sizeId = b.dataset.size;
+        b.blur();
         resetBoard();
         idleTimer = 0;
         phase = 'ready';
