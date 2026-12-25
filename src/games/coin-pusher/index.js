@@ -94,11 +94,12 @@ function injectStyles() {
     }
 
     .cp-layout {
-      max-width: 920px;
+      max-width: 1020px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: minmax(290px, 420px) minmax(260px, 1fr);
-      gap: 12px;
+      grid-template-columns: minmax(320px, min(556px, calc((100vh - 236px) * ${STAGE.WIDTH} / ${STAGE.HEIGHT}))) minmax(290px, 340px);
+      justify-content: center;
+      gap: 16px;
       align-items: start;
     }
 
@@ -754,14 +755,14 @@ function injectStyles() {
 
     .cp-toast-inline[hidden] { display: none; }
 
-    /* スマホ・タブレット縦画面レスポンシブ（390pxでも横はみ出しゼロ） */
+    /* スマホ・タブレット縦画面レスポンシブ（390pxでも横はみ出しゼロ＆親指操作しやすいサイズ） */
     @media (max-width: 879px) {
       .cp-root {
         padding: 6px 7px 18px;
       }
       .cp-layout {
         grid-template-columns: 1fr;
-        max-width: 440px;
+        max-width: 480px;
         gap: 9px;
       }
       .cp-stats-grid {
@@ -779,15 +780,15 @@ function injectStyles() {
 
     @media (max-width: 430px) {
       .cp-arcade-bar {
-        grid-template-columns: 58px minmax(0, 1fr) 58px;
-        gap: 5px;
-        padding: 4px 6px;
+        grid-template-columns: 62px minmax(0, 1fr) 62px;
+        gap: 6px;
+        padding: 5px 6px;
       }
-      .cp-lr-btn { height: 42px; }
-      .cp-lr-btn span { font-size: 20px; }
+      .cp-lr-btn { height: 46px; }
+      .cp-lr-btn span { font-size: 22px; }
       .cp-credit-panel { padding: 4px 6px; gap: 5px; }
       .cp-credit-label { font-size: 10.5px; }
-      .cp-credit-digits { font-size: 15px; padding: 2px 6px; }
+      .cp-credit-digits { font-size: 15.5px; padding: 3px 7px; }
       .cp-hint-pill { font-size: 10px; padding: 5px 7px; }
       .cp-refill-btn { font-size: 10.5px; padding: 5px 8px; }
     }
@@ -1609,6 +1610,11 @@ export function mount(container, ctx = {}) {
     };
     const physEvents = stepPhysicsWorld(world, dt, physSettings);
 
+    if (physEvents.ledgeDrops.length > 0) sfx.playLedgeTip();
+    if (physEvents.landings.length > 0) {
+      const strongest = physEvents.landings.reduce((a, b) => (b.strength > a.strength ? b : a));
+      sfx.playCoinLand(strongest.strength, strongest.kind);
+    }
     if (physEvents.clinks > 0) sfx.playClink();
     if (physEvents.payoutSpawned > 0) sfx.playShoot(Math.random() < 0.5 ? 'L' : 'R');
 

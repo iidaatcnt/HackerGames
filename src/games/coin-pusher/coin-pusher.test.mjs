@@ -15,9 +15,11 @@ import {
   ECONOMY,
   ORB,
   PHYSICS,
+  TIERS,
   TOWER,
 } from './config.js';
 import {
+  createCoin,
   createPhysicsWorld,
   enqueuePayout,
   shootCoinFromSide,
@@ -270,4 +272,86 @@ test('4) JP連鎖防止テスト: JP払い出し・タワー崩壊由来の落�
   }
   assert.equal(sj.jpCount, 1, 'JP払い出し・タワー崩壊からJP連鎖しない');
   assert.equal(sj.jpGauge, 0, 'JP払い出し・タワー崩壊由来のコイン/オーブではJPゲージが増えない');
+});
+
+test('5) 2.5D段差ジャンプ・傾き・着地バウンド＆手前落下モーションテスト', () => {
+  const rng = createSeededRng(2025);
+  const world = createPhysicsWorld(rng);
+  startPhysicsWorld(world);
+
+  // 上段エッジ直前にテスト用コインを1枚配置して段差越えを観測する
+  const ledgeCoin = createCoin(world, {
+    x: 0.0,
+    y: world.upperFrontY - 0.012,
+    z: TIERS.UPPER_HEIGHT_Z,
+    vy: 0.25,
+    tier: 1,
+    kind: 'silver',
+    state: 'play',
+    source: 'player',
+  });
+  world.coins.push(ledgeCoin);
+
+  let sawLedgeDropEvent = false;
+  let airborneFrames = 0;
+  let maxZAfterDrop = 0;
+  let maxTiltX = 0;
+  let sawBounceUp = false;
+  let landingEvents = 0;
+
+  for (let i = 0; i < 90; i++) {
+    const ev = stepPhysicsWorld(world, PHYSICS.FIXED_DT, { ...DEFAULT_SETTINGS, autoSwing: false });
+    if (ev.ledgeDrops.length > 0) sawLedgeDropEvent = true;
+    landingEvents += ev.landings.length;
+
+    if (ledgeCoin.tier === 0) {
+      if (ledgeCoin.z > 2 && ledgeCoin.z < TIERS.UPPER_HEIGHT_Z + 20) {
+        airborneFrames += 1;
+      }
+      if (ledgeCoin.z > maxZAfterDrop) maxZAfterDrop = ledgeCoin.z;
+      if (Math.abs(ledgeCoin.tiltX) > maxTiltX) maxTiltX = Math.abs(ledgeCoin.tiltX);
+      if (ledgeCoin.everBounced && ledgeCoin.vz > 0) sawBounceUp = true;
+    }
+  }
+
+  assert.equal(sawLedgeDropEvent, true, '上段エッジ離脱イベントが発火する');
+  assert.ok(airborneFrames >= 10, `段差落下は複数フレームの放物線モーションになる (実際: ${airborneFrames}f)`);
+  assert.ok(maxZAfterDrop >= TIERS.UPPER_HEIGHT_Z, `段差離脱時に小さなジャンプ高さがある (maxZ=${maxZAfterDrop.toFixed(1)})`);
+  assert.ok(maxTiltX >= 0.4, `段差越え時に十分な傾き tiltX が付く (maxTiltX=${maxTiltX.toFixed(2)})`);
+  assert.equal(ledgeCoin.everBounced, true, '下段着地時にバウンドが発生する');
+  assert.equal(sawBounceUp, true, '着地後に上向き鉛直速度 vz > 0 の跳ね返りがある');
+  assert.ok(landingEvents >= 1, `着地イベントが発火する (count=${landingEvents})`);
+
+  // 手前獲得エッジを越えるコインが即消滅せず、傾いて放物線落下してからカウントされることを検証
+  const edgeCoin = createCoin(world, {
+    x: 0.0,
+    y: TIERS.FRONT_EDGE_Y + 0.002,
+    z: 0,
+    vy: 0.25,
+    tier: 0,
+    kind: 'silver',
+    state: 'play',
+    source: 'player',
+  });
+  world.coins.push(edgeCoin);
+
+  let wonDuringFall = 0;
+  let winFramesVisible = 0;
+  let minWinZ = 0;
+  let maxWinTiltX = 0;
+
+  for (let i = 0; i < 45; i++) {
+    const ev = stepPhysicsWorld(world, PHYSICS.FIXED_DT, { ...DEFAULT_SETTINGS, autoSwing: false });
+    wonDuringFall += ev.wonCoins.length;
+    if (edgeCoin.state === 'win' && edgeCoin.alpha > 0.5) {
+      winFramesVisible += 1;
+      if (edgeCoin.z < minWinZ) minWinZ = edgeCoin.z;
+      if (Math.abs(edgeCoin.tiltX) > maxWinTiltX) maxWinTiltX = Math.abs(edgeCoin.tiltX);
+    }
+  }
+
+  assert.equal(wonDuringFall, 1, '手前エッジ落下後に1回だけ獲得カウントされる');
+  assert.ok(winFramesVisible >= 8, `手前エッジ落下も複数フレーム可視描画される (frames=${winFramesVisible})`);
+  assert.ok(minWinZ <= -14, `獲得トレイ方向へ放物線落下する (minZ=${minWinZ.toFixed(1)})`);
+  assert.ok(maxWinTiltX >= 0.45, `手前エッジで前傾して落ち込む (maxWinTiltX=${maxWinTiltX.toFixed(2)})`);
 });

@@ -31,8 +31,8 @@ export function project(wx, wy, wz = 0) {
 export const RAIL_LAYOUT = {
   TOP_Y: 82,
   BOTTOM_Y: 264,
-  LEFT_X: 28,
-  RIGHT_X: STAGE.WIDTH - 28,
+  LEFT_X: 30,
+  RIGHT_X: STAGE.WIDTH - 30,
 };
 
 /** 画面Y座標をシューター狙い値 (AIM_MIN..AIM_MAX) に変換する */
@@ -273,9 +273,9 @@ function drawCabinetBackAndHeader(ctx, W, H, world, isJpActive) {
   ctx.fillRect(backL.sx, 0, backR.sx - backL.sx, deckL.sy + 6);
 
   // 奥の横長クリアアクリルパネル
-  const glassX = STAGE.CENTER_X - 104;
+  const glassX = STAGE.CENTER_X - 114;
   const glassY = 16;
-  const glassW = 208;
+  const glassW = 228;
   const glassH = 44;
   const glassGrad = ctx.createLinearGradient(glassX, glassY, glassX, glassY + glassH);
   glassGrad.addColorStop(0, 'rgba(226, 232, 240, 0.28)');
@@ -291,7 +291,7 @@ function drawCabinetBackAndHeader(ctx, W, H, world, isJpActive) {
   // 奥壁の左右インジケータ（発射時だけ軽く点灯）
   for (const side of ['L', 'R']) {
     const isL = side === 'L';
-    const lx = isL ? STAGE.CENTER_X - 126 : STAGE.CENTER_X + 126;
+    const lx = isL ? STAGE.CENTER_X - 138 : STAGE.CENTER_X + 138;
     const ly = 78;
     const active = (isL ? world.leftFlash : world.rightFlash) > 0;
 
@@ -618,32 +618,144 @@ function drawSidePins(ctx) {
   }
 }
 
+/**
+ * 2.5D 傾き・ジャンプ・バウンド中のコインを動的パース＆金属リム＆光沢ハイライトで描画する
+ */
+function drawTiltedCoin(ctx, c, coinP, w, h) {
+  const isStar = c.kind === 'star';
+  const tiltX = c.tiltX || 0;
+  const tiltY = c.tiltY || 0;
+
+  const rx = w * 0.44;
+  // 通常静止時は約48度見下ろし（縦横比 ~0.67）。前傾(tiltX)に応じて楕円縦横比がリアルに変化
+  const pitchCos = Math.cos(0.84 - tiltX);
+  const absCos = clamp(Math.abs(pitchCos), 0.20, 0.96);
+  const ry = rx * absCos;
+
+  // 傾きが大きいほど金属側面（厚みリム）がしっかり見える
+  const tiltMag = clamp(Math.hypot(tiltX, tiltY), 0, 1.3);
+  const rimOffsetY = (pitchCos >= 0 ? 1 : -1) * rx * (0.19 + 0.14 * Math.sin(tiltMag));
+  const rimOffsetX = clamp(Math.sin(tiltY), -0.8, 0.8) * rx * 0.14;
+  const rollAngle = clamp(tiltY * 0.62, -0.78, 0.78);
+
+  ctx.save();
+  ctx.translate(coinP.sx, coinP.sy);
+  ctx.rotate(rollAngle);
+
+  // 1) 金属の側面（厚みリム）
+  const rimGrad = ctx.createLinearGradient(-rx, 0, rx, 0);
+  if (isStar) {
+    rimGrad.addColorStop(0, '#5c431a');
+    rimGrad.addColorStop(0.35, '#cfa149');
+    rimGrad.addColorStop(0.68, '#785a28');
+    rimGrad.addColorStop(1, '#4a3514');
+  } else {
+    rimGrad.addColorStop(0, '#334155');
+    rimGrad.addColorStop(0.28, '#cbd5e1');
+    rimGrad.addColorStop(0.58, '#64748b');
+    rimGrad.addColorStop(0.84, '#e2e8f0');
+    rimGrad.addColorStop(1, '#334155');
+  }
+
+  ctx.beginPath();
+  ctx.ellipse(rimOffsetX, rimOffsetY, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = rimGrad;
+  ctx.fill();
+  ctx.strokeStyle = isStar ? '#4a3514' : '#334155';
+  ctx.lineWidth = Math.max(0.8, 1.1 * coinP.scale);
+  ctx.stroke();
+
+  // 2) 表面の金属グラデーション（傾きに応じて光沢方向がシフト！）
+  const lightShiftX = Math.sin(tiltY) * rx * 0.65;
+  const lightShiftY = -Math.sin(tiltX) * ry * 0.65;
+  const faceGrad = ctx.createLinearGradient(
+    -rx + lightShiftX,
+    -ry + lightShiftY,
+    rx + lightShiftX,
+    ry + lightShiftY
+  );
+  if (isStar) {
+    faceGrad.addColorStop(0, '#fbf3d5');
+    faceGrad.addColorStop(0.35, '#e6c77a');
+    faceGrad.addColorStop(0.7, '#cfa149');
+    faceGrad.addColorStop(1, '#9e7528');
+  } else {
+    faceGrad.addColorStop(0, '#ffffff');
+    faceGrad.addColorStop(0.28, '#e2e8f0');
+    faceGrad.addColorStop(0.55, '#f1f5f9');
+    faceGrad.addColorStop(0.8, '#bcc7d4');
+    faceGrad.addColorStop(1, '#94a3b8');
+  }
+
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = faceGrad;
+  ctx.fill();
+  ctx.strokeStyle = isStar ? '#f6e7be' : '#f8fafc';
+  ctx.lineWidth = Math.max(0.9, 1.2 * coinP.scale);
+  ctx.stroke();
+
+  // 3) 内側の刻印リング
+  if (ry > 3.5) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 0.72, ry * 0.70, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = isStar ? 'rgba(92, 67, 26, 0.45)' : 'rgba(71, 85, 105, 0.40)';
+    ctx.lineWidth = Math.max(0.7, 1.0 * coinP.scale);
+    ctx.stroke();
+
+    // 動的なキラリ反射ハイライト（傾き角度で位置がスライド）
+    const hlX = clamp(-rx * 0.28 + lightShiftX * 0.45, -rx * 0.48, rx * 0.48);
+    const hlY = clamp(-ry * 0.28 + lightShiftY * 0.45, -ry * 0.48, ry * 0.48);
+    ctx.beginPath();
+    ctx.ellipse(hlX, hlY, rx * 0.25, Math.max(1.2, ry * 0.19), -0.3, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.42 + 0.34 * Math.min(1, tiltMag)})`;
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function drawCoinSprite(ctx, c, sprites) {
-  const baseP = project(c.x, c.y, c.tier === 1 ? TIERS.UPPER_HEIGHT_Z : 0);
+  const floorZ = c.tier === 1 ? TIERS.UPPER_HEIGHT_Z : 0;
+  const baseP = project(c.x, c.y, floorZ);
   const coinP = project(c.x, c.y, c.z);
 
-  const w = 38 * coinP.scale;
-  const h = 32 * coinP.scale;
+  const w = 40 * coinP.scale;
+  const h = 34 * coinP.scale;
+  const lift = Math.max(0, c.z - floorZ);
+  const tiltMag = Math.abs(c.tiltX || 0) + Math.abs(c.tiltY || 0);
 
   ctx.save();
   ctx.globalAlpha = c.alpha;
 
-  const lift = Math.max(0, c.z - (c.tier === 1 ? TIERS.UPPER_HEIGHT_Z : 0));
-  ctx.beginPath();
-  ctx.ellipse(
-    baseP.sx + 1,
-    baseP.sy + 2.2 * baseP.scale,
-    w * 0.41,
-    h * 0.28,
-    0,
-    0,
-    Math.PI * 2
-  );
-  ctx.fillStyle = lift > 8 ? 'rgba(15, 23, 42, 0.12)' : 'rgba(15, 23, 42, 0.22)';
-  ctx.fill();
+  // 台面上の接地影（浮き上がった高さ z 分しっかり本体と分離し、高さに応じて淡く小さく変化）
+  if (c.state !== 'win' && c.state !== 'out') {
+    const shadowScale = clamp(1 - lift * 0.006, 0.62, 1.0);
+    const shadowAlpha = clamp(0.26 - lift * 0.0042, 0.07, 0.26);
+    const shadowOffX = 1 + lift * 0.13;
+    const shadowOffY = 2.4 * baseP.scale + lift * 0.07;
 
-  const img = c.kind === 'star' ? sprites.star : sprites.silver;
-  ctx.drawImage(img, coinP.sx - w * 0.5, coinP.sy - h * 0.52, w, h);
+    ctx.beginPath();
+    ctx.ellipse(
+      baseP.sx + shadowOffX,
+      baseP.sy + shadowOffY,
+      w * 0.41 * shadowScale,
+      h * 0.28 * shadowScale,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fillStyle = `rgba(15, 23, 42, ${shadowAlpha.toFixed(3)})`;
+    ctx.fill();
+  }
+
+  // 浮いている or 傾いているコインは 2.5D 動的描画、静止平坦コインは高速スプライト描画
+  if (lift >= 1.5 || tiltMag >= 0.045 || c.state === 'win' || c.state === 'out' || c.state === 'flying') {
+    drawTiltedCoin(ctx, c, coinP, w, h);
+  } else {
+    const img = c.kind === 'star' ? sprites.star : sprites.silver;
+    ctx.drawImage(img, coinP.sx - w * 0.5, coinP.sy - h * 0.52, w, h);
+  }
   ctx.restore();
 }
 
