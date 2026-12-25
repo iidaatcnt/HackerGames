@@ -45,6 +45,7 @@ import * as reversiDojo from './reversi-dojo/index.js';
 import * as ohmCircuitLab from './ohm-circuit-lab/index.js';
 import * as snakeDash from './snake-dash/index.js';
 import * as morseTyping from './morse-typing/index.js';
+import * as coinPusher from './coin-pusher/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -89,6 +90,7 @@ export const games = [
   ohmCircuitLab,
   snakeDash,
   morseTyping,
+  coinPusher,
 ];
 
 /**
