@@ -4,13 +4,10 @@
  * 『コイン落とし！メダルパーク』 (src/games/coin-pusher/index.js)
  * ============================================================================
  *
- * 【大型アーケード筐体風アップデート版】
- * 1) 本格3D遠近パース筐体＆山盛りシルバーメダル（空間グリッド＋スプライトで60fps快適）
- * 2) 2段金属プッシャー台 ＆ 中央アーチから出現し豪快に崩壊するメダルタワー演出
- * 3) 左右 [ L ] / [ R ] 大型アーケード操作バー＆上下矢印レール（自動スイング＋ドラッグ狙い調整）
- * 4) フィールド上の光る黄色いボール（オーブ）落とし＆オーブ大抽選
- * 5) 中央 LUCKY! リングチャッカー・3リールスロット・保留ストック・ジャックポットゲージ
- * 6) 初心者向け日本語ガイド・無料クレジット補充・Web Audio効果音・カスタム設定UI
+ * - 落ち着いた待機状態 (READY) で起動し、スタートまたは L/R 投入で開始
+ * - 開始後にコイン未投入で放置しても自然落下ゼロの完全物理平衡
+ * - 狙って増やす現実的なアーケード収支・希少オーブ・リアル確率スロット＆JP
+ * - 盤面を覆わない洗練されたUI・PC 1280x820 で下部まで見切れずに収まるコンパクト設計
  */
 
 import {
@@ -33,6 +30,7 @@ import {
   enqueuePayout,
   shootCoinFromSide,
   spawnMedalTower,
+  startPhysicsWorld,
   stepPhysicsWorld,
 } from './physics.js';
 import { project, RAIL_LAYOUT, renderCabinet, screenYToAim } from './renderer.js';
@@ -40,7 +38,7 @@ import {
   addJackpotGauge,
   collectOrb,
   createSlotAndJackpot,
-  showCabinetBanner,
+  showHeaderEvent,
   stepSlotAndJackpot,
   triggerChackerEntry,
 } from './slot.js';
@@ -49,13 +47,13 @@ import { createCoinSoundEngine } from './sound.js';
 export const meta = {
   id: 'coin-pusher',
   title: 'コイン落とし！メダルパーク',
-  subtitle: 'L/Rボタンで銀メダルを撃ち込め！2段プッシャー・メダルタワー・オーブ抽選＆スロット搭載',
+  subtitle: 'L/Rで銀メダルを狙い撃ち！2段プッシャー・オーブ抽選・スロット搭載の本格メダルゲーム',
   category: 'arcade',
   grade: ['all'],
   playTime: 'short',
-  tags: ['コイン落とし', 'プッシャー', 'メダルタワー', 'スロット', '物理'],
-  controls: 'L/Rボタン / クリック・タップ / A・D・Space',
-  accent: '#f59e0b',
+  tags: ['コイン落とし', 'プッシャー', 'メダル', 'スロット', '物理'],
+  controls: 'スタート / L・Rボタン / クリック・タップ / A・D・Space',
+  accent: '#b45309',
   emoji: '🪙',
   concierge: {
     isStudy: false,
@@ -66,7 +64,9 @@ export const meta = {
 };
 
 const GAME_ID = 'coin-pusher';
-const STYLE_ID = 'hg-coin-pusher-styles-v2';
+const STYLE_ID = 'hg-coin-pusher-styles-v3';
+const MAX_POPUPS = 2;
+const MAX_PARTICLES = 24;
 
 function formatCredit(n) {
   return String(Math.max(0, Math.floor(n))).padStart(5, '0');
@@ -84,64 +84,60 @@ function injectStyles() {
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
-      background:
-        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.16), transparent 36%),
-        radial-gradient(circle at 88% 12%, rgba(251, 191, 36, 0.22), transparent 38%),
-        linear-gradient(165deg, #f0f9ff 0%, #fffbeb 55%, #f1f5f9 100%);
+      background: linear-gradient(165deg, #f1f5f9 0%, #f8fafc 55%, #f3f1ea 100%);
       color: #0f172a;
       font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
-      padding: 8px 10px 18px;
+      padding: 6px 10px 10px;
       box-sizing: border-box;
       user-select: none;
       -webkit-user-select: none;
     }
 
     .cp-layout {
-      max-width: 940px;
+      max-width: 920px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: minmax(290px, 456px) minmax(260px, 1fr);
-      gap: 14px;
+      grid-template-columns: minmax(290px, 420px) minmax(260px, 1fr);
+      gap: 12px;
       align-items: start;
     }
 
-    /* ---------------- 左カラム：大型アーケード筐体 ---------------- */
+    /* ---------------- 左カラム：コンパクトなアーケード筐体 ---------------- */
     .cp-cabinet-col {
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
       min-width: 0;
     }
 
     .cp-cabinet-frame {
       min-width: 0;
-      background: linear-gradient(180deg, #b59d6d 0%, #dfd0aa 12%, #94a3b8 50%, #64748b 100%);
-      border: 3px solid #9f8756;
-      border-radius: 20px;
-      padding: 8px;
-      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.22), inset 0 2px 0 rgba(255, 255, 255, 0.65);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    /* 上部アーケード液晶モニター（スロット・保留・オーブ・JPゲージ） */
-    .cp-marquee {
-      background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
-      border: 2.5px solid #e2e8f0;
-      border-radius: 13px;
-      padding: 7px 9px;
-      color: #f8fafc;
+      background: linear-gradient(180deg, #9d8a64 0%, #c7b896 12%, #8c98a8 52%, #5b6778 100%);
+      border: 2.5px solid #857350;
+      border-radius: 16px;
+      padding: 6px;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.55);
       display: flex;
       flex-direction: column;
       gap: 5px;
-      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    /* 上部液晶ヘッダー（スロット・保留・オーブ・JPゲージ・イベント通知） */
+    .cp-marquee {
+      background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+      border: 2px solid #cbd5e1;
+      border-radius: 11px;
+      padding: 5px 8px;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
     }
 
     .cp-marquee.is-fever {
-      background: linear-gradient(135deg, #7c2d12 0%, #9f1239 50%, #1e3a8a 100%);
-      border-color: #fde047;
-      box-shadow: 0 0 16px rgba(250, 204, 21, 0.55);
+      background: linear-gradient(180deg, #1e293b 0%, #3b2f1e 100%);
+      border-color: #d4af37;
     }
 
     .cp-slot-row {
@@ -154,38 +150,32 @@ function injectStyles() {
     .cp-reels {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       background: #020617;
-      padding: 4px 5px;
-      border-radius: 10px;
-      border: 2px solid #38bdf8;
+      padding: 3px 4px;
+      border-radius: 8px;
+      border: 1.5px solid #475569;
+      flex-shrink: 0;
     }
 
-    .cp-reels.is-reach {
-      border-color: #f59e0b;
-      box-shadow: 0 0 12px rgba(245, 158, 11, 0.7);
-    }
-
-    .cp-reels.is-win {
-      border-color: #4ade80;
-      box-shadow: 0 0 14px rgba(74, 222, 128, 0.75);
-    }
+    .cp-reels.is-reach { border-color: #d97706; }
+    .cp-reels.is-win { border-color: #10b981; }
 
     .cp-reel {
-      width: 38px;
-      height: 36px;
-      border-radius: 7px;
-      background: linear-gradient(180deg, #f8fafc 0%, #ffffff 50%, #cbd5e1 100%);
+      width: 31px;
+      height: 29px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #f8fafc 0%, #ffffff 55%, #dce3ec 100%);
       display: grid;
       place-items: center;
-      font-size: 21px;
+      font-size: 17px;
       line-height: 1;
-      transition: transform 0.07s ease;
+      transition: transform 0.06s ease;
     }
 
     .cp-reel.is-spinning {
-      background: linear-gradient(180deg, #e0f2fe 0%, #ffffff 50%, #bae6fd 100%);
-      transform: scale(0.94);
+      background: linear-gradient(180deg, #e2e8f0 0%, #ffffff 55%, #cbd5e1 100%);
+      transform: scale(0.95);
     }
 
     .cp-slot-info {
@@ -193,20 +183,21 @@ function injectStyles() {
       min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
 
     .cp-slot-status {
-      font-size: 11.5px;
-      font-weight: 900;
-      color: #7dd3fc;
+      font-size: 11px;
+      font-weight: 800;
+      color: #cbd5e1;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    .cp-slot-status.is-win { color: #fde047; }
-    .cp-slot-status.is-reach { color: #fb923c; }
+    .cp-slot-status.is-win { color: #f6e7be; }
+    .cp-slot-status.is-reach { color: #fbbf24; }
+    .cp-slot-status.is-ready { color: #94a3b8; }
 
     .cp-mini-indicators {
       display: flex;
@@ -214,42 +205,41 @@ function injectStyles() {
       justify-content: space-between;
       gap: 6px;
       flex-wrap: wrap;
-      font-size: 10.5px;
-      font-weight: 800;
-      color: #cbd5e1;
+      font-size: 10px;
+      font-weight: 700;
+      color: #94a3b8;
     }
 
     .cp-dots-group {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
     }
 
     .cp-stock-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #334155;
+      border: 1px solid #64748b;
+    }
+
+    .cp-stock-dot.is-filled {
+      background: #e11d48;
+      border-color: #fda4af;
+    }
+
+    .cp-orb-dot {
       width: 9px;
       height: 9px;
       border-radius: 50%;
       background: #334155;
-      border: 1.5px solid #64748b;
-    }
-
-    .cp-stock-dot.is-filled {
-      background: radial-gradient(circle at 35% 35%, #fef08a, #f43f5e);
-      border-color: #fde047;
-    }
-
-    .cp-orb-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: #334155;
-      border: 1.5px solid #64748b;
+      border: 1px solid #64748b;
     }
 
     .cp-orb-dot.is-filled {
-      background: radial-gradient(circle at 30% 30%, #ffffff, #fef08a 45%, #eab308);
-      border-color: #fef08a;
-      box-shadow: 0 0 6px rgba(250, 204, 21, 0.85);
+      background: radial-gradient(circle at 35% 35%, #fef9c3, #ca8a04);
+      border-color: #f6e7be;
     }
 
     /* JP ゲージ */
@@ -263,16 +253,16 @@ function injectStyles() {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 10.5px;
-      font-weight: 900;
-      color: #fde68a;
+      font-size: 10px;
+      font-weight: 800;
+      color: #cbd5e1;
     }
 
     .cp-jp-track {
-      height: 10px;
+      height: 7px;
       border-radius: 999px;
       background: #020617;
-      border: 1.5px solid #475569;
+      border: 1px solid #475569;
       overflow: hidden;
     }
 
@@ -280,8 +270,8 @@ function injectStyles() {
       height: 100%;
       width: 0%;
       border-radius: 999px;
-      background: linear-gradient(90deg, #38bdf8 0%, #facc15 55%, #f43f5e 100%);
-      transition: width 0.2s ease;
+      background: linear-gradient(90deg, #64748b 0%, #c99a3a 70%, #e6c77a 100%);
+      transition: width 0.22s ease;
     }
 
     /* 3D 盤面 Canvas */
@@ -289,10 +279,10 @@ function injectStyles() {
       position: relative;
       width: 100%;
       aspect-ratio: ${STAGE.WIDTH} / ${STAGE.HEIGHT};
-      border-radius: 12px;
+      border-radius: 10px;
       overflow: hidden;
-      background: #475569;
-      border: 2px solid rgba(255, 255, 255, 0.55);
+      background: #334155;
+      border: 1.5px solid rgba(255, 255, 255, 0.42);
       cursor: pointer;
     }
 
@@ -303,21 +293,76 @@ function injectStyles() {
       touch-action: none;
     }
 
-    /* クレジット切れオーバーレイ */
-    .cp-empty-banner {
+    /* 待機状態 (READY) の落ち着いた開始カード（盤面下部へコンパクト配置しコイン群を隠さない） */
+    .cp-ready-overlay {
       position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 12px;
-      background: rgba(255, 255, 255, 0.96);
-      border: 2.5px solid #f59e0b;
-      border-radius: 14px;
-      padding: 10px 12px;
-      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.35);
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      width: min(232px, calc(100% - 48px));
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1.5px solid rgba(226, 232, 240, 0.45);
+      border-radius: 11px;
+      padding: 7px 12px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 7px;
+      gap: 4px;
+      text-align: center;
+      z-index: 3;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
+    }
+
+    .cp-ready-overlay[hidden] { display: none; }
+
+    .cp-ready-badge {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #cbd5e1;
+    }
+
+    .cp-start-btn {
+      width: 100%;
+      border: 1.5px solid #e6c77a;
+      border-radius: 8px;
+      padding: 6px 14px;
+      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      color: #0f172a;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #475569;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .cp-start-btn:hover { background: #ffffff; }
+    .cp-start-btn:active { transform: translateY(1px); }
+
+    .cp-ready-hint {
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+      line-height: 1.3;
+    }
+
+    /* クレジット切れオーバーレイ */
+    .cp-empty-banner {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 14px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1.5px solid #94a3b8;
+      border-radius: 11px;
+      padding: 9px 12px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
       text-align: center;
       z-index: 4;
     }
@@ -326,56 +371,54 @@ function injectStyles() {
 
     .cp-empty-title {
       margin: 0;
-      font-size: 13px;
-      font-weight: 900;
-      color: #92400e;
+      font-size: 12px;
+      font-weight: 800;
+      color: #334155;
     }
 
-    /* 参考画像そのまま！下部アーケード操作バー [ L ] クレジット 00100 [ R ] */
+    /* 下部アーケード操作バー：[ L ] クレジット 00100 [ R ] */
     .cp-arcade-bar {
       display: grid;
-      grid-template-columns: 74px minmax(0, 1fr) 74px;
+      grid-template-columns: 66px minmax(0, 1fr) 66px;
       align-items: center;
-      gap: 8px;
-      background: linear-gradient(180deg, #e7dcbe 0%, #c8b689 55%, #9f8a5b 100%);
-      border: 2px solid #78663d;
-      border-radius: 14px;
-      padding: 6px 8px;
-      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.65), 0 4px 10px rgba(15, 23, 42, 0.18);
+      gap: 7px;
+      background: linear-gradient(180deg, #dfd5bb 0%, #bfa97c 58%, #988357 100%);
+      border: 1.5px solid #75633e;
+      border-radius: 12px;
+      padding: 5px 7px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
       min-width: 0;
     }
 
     .cp-lr-btn {
-      height: 52px;
+      height: 44px;
       border-radius: 999px;
-      border: 3px solid #78663d;
-      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f3ebd3 45%, #c8b482 100%);
-      box-shadow: 0 4px 0 #5c4d2d, 0 6px 12px rgba(15, 23, 42, 0.25), inset 0 2px 2px #ffffff;
+      border: 2px solid #75633e;
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #ede4cc 50%, #c3ae80 100%);
+      box-shadow: 0 3px 0 #594a2c, inset 0 1px 1px #ffffff;
       display: grid;
       place-items: center;
       cursor: pointer;
       touch-action: manipulation;
-      transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.1s ease;
+      transition: transform 0.06s ease, box-shadow 0.06s ease;
     }
 
     .cp-lr-btn span {
-      font-size: 28px;
+      font-size: 22px;
       font-weight: 900;
       line-height: 1;
       color: #ffffff;
-      -webkit-text-stroke: 2.2px #991b1b;
-      text-shadow: 0 2px 4px rgba(127, 29, 29, 0.55);
-      letter-spacing: 0.02em;
+      -webkit-text-stroke: 1.8px #881337;
+      text-shadow: 0 1px 2px rgba(15, 23, 42, 0.35);
     }
 
-    .cp-lr-btn:hover { filter: brightness(1.05); }
     .cp-lr-btn:active,
     .cp-lr-btn.is-pressed {
-      transform: translateY(3px);
-      box-shadow: 0 1px 0 #5c4d2d, inset 0 2px 6px rgba(15, 23, 42, 0.25);
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #594a2c;
     }
     .cp-lr-btn:disabled {
-      opacity: 0.5;
+      opacity: 0.45;
       cursor: not-allowed;
     }
 
@@ -384,191 +427,179 @@ function injectStyles() {
       align-items: center;
       justify-content: center;
       gap: 7px;
-      background: linear-gradient(180deg, #f3ebd3 0%, #dfd2b0 100%);
-      border: 2px solid #8c784c;
-      border-radius: 10px;
-      padding: 6px 8px;
+      background: linear-gradient(180deg, #ede5cf 0%, #d8caa5 100%);
+      border: 1.5px solid #8a764c;
+      border-radius: 9px;
+      padding: 4px 8px;
       min-width: 0;
     }
 
     .cp-credit-label {
-      font-size: 13px;
-      font-weight: 900;
+      font-size: 12px;
+      font-weight: 800;
       color: #1e293b;
       white-space: nowrap;
     }
 
     .cp-credit-digits {
-      background: #1e293b;
+      background: #0f172a;
       color: #f8fafc;
-      border: 2px solid #475569;
-      border-radius: 7px;
-      padding: 4px 10px;
+      border: 1.5px solid #475569;
+      border-radius: 6px;
+      padding: 3px 9px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 19px;
-      font-weight: 900;
+      font-size: 17px;
+      font-weight: 800;
       letter-spacing: 0.08em;
       font-variant-numeric: tabular-nums;
-      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55);
       white-space: nowrap;
+      transition: color 0.14s ease, border-color 0.14s ease;
     }
 
-    /* 補助アクション行（無料補充＋交互発射ヒント） */
+    .cp-credit-digits.is-gain {
+      color: #f6e7be;
+      border-color: #d4af37;
+    }
+
+    /* 補助操作行（ヒント＋控えめな無料補充 +30） */
     .cp-sub-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       min-width: 0;
     }
 
     .cp-hint-pill {
       flex: 1;
       min-width: 0;
-      font-size: 11.5px;
-      font-weight: 800;
-      color: #334155;
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
       background: #ffffff;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 11px;
-      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      padding: 5px 9px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .cp-refill-btn {
-      border: 2px solid #10b981;
-      border-radius: 12px;
-      padding: 7px 12px;
-      background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+      border: 1.5px solid #0f766e;
+      border-radius: 9px;
+      padding: 5px 10px;
+      background: #0f766e;
       color: #ffffff;
-      font-size: 12.5px;
-      font-weight: 900;
-      box-shadow: 0 3px 0 #047857;
+      font-size: 11.5px;
+      font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
-      transition: transform 0.08s ease, filter 0.12s ease;
+      transition: opacity 0.12s ease, background 0.12s ease;
     }
 
-    .cp-refill-btn:hover { filter: brightness(1.06); }
-    .cp-refill-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #047857; }
-    .cp-refill-btn.is-urgent {
-      animation: cpPulse 1.05s infinite ease-in-out;
-    }
-
-    @keyframes cpPulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.04); box-shadow: 0 3px 0 #047857, 0 0 16px rgba(16, 185, 129, 0.55); }
+    .cp-refill-btn:hover:not(:disabled) { background: #115e59; }
+    .cp-refill-btn:disabled {
+      background: #e2e8f0;
+      border-color: #cbd5e1;
+      color: #64748b;
+      cursor: not-allowed;
     }
 
     /* ---------------- 右カラム：ステータス＆ガイド＆カスタム設定 ---------------- */
     .cp-side-col {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       min-width: 0;
     }
 
     .cp-card {
       background: #ffffff;
-      border: 2px solid #bae6fd;
-      border-radius: 16px;
-      padding: 11px 12px;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 13px;
+      padding: 9px 11px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
     }
 
     .cp-stats-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 7px;
+      gap: 6px;
     }
 
     .cp-stat-box {
       background: #f8fafc;
-      border: 1.5px solid #e2e8f0;
-      border-radius: 11px;
-      padding: 7px 9px;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      padding: 6px 8px;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 1px;
     }
 
-    .cp-stat-box.is-won { background: #f0f9ff; border-color: #7dd3fc; }
-    .cp-stat-box.is-orb { background: #fefce8; border-color: #fde047; }
-
     .cp-stat-label {
-      font-size: 11px;
-      font-weight: 800;
+      font-size: 10.5px;
+      font-weight: 700;
       color: #64748b;
       white-space: nowrap;
     }
 
     .cp-stat-val {
-      font-size: 19px;
-      font-weight: 900;
+      font-size: 17px;
+      font-weight: 800;
       color: #0f172a;
       font-variant-numeric: tabular-nums;
       line-height: 1.2;
     }
 
-    .cp-stat-box.is-won .cp-stat-val { color: #0284c7; }
-    .cp-stat-box.is-orb .cp-stat-val { color: #a16207; }
-
     .cp-toolbar {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 6px;
-      margin-top: 8px;
+      margin-top: 7px;
     }
 
     .cp-tool-btn {
-      border: 1.5px solid #cbd5e1;
-      border-radius: 10px;
-      padding: 7px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 6px 6px;
       background: #ffffff;
       color: #1e293b;
-      font-size: 12px;
-      font-weight: 800;
+      font-size: 11.5px;
+      font-weight: 700;
       cursor: pointer;
-      box-shadow: 0 2px 0 #e2e8f0;
-      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+      transition: background 0.12s ease, border-color 0.12s ease;
     }
 
-    .cp-tool-btn:hover { background: #f0f9ff; border-color: #38bdf8; }
-    .cp-tool-btn:active { transform: translateY(1px); }
-    .cp-tool-btn.is-muted { background: #fff1f2; border-color: #fda4af; color: #be123c; }
-    .cp-tool-btn.is-tower {
-      background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
-      border-color: #f59e0b;
-      color: #92400e;
-    }
+    .cp-tool-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .cp-tool-btn.is-muted { background: #fff1f2; border-color: #fecdd3; color: #9f1239; }
 
     .cp-tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      margin-bottom: 9px;
+      gap: 5px;
+      margin-bottom: 8px;
       background: #f1f5f9;
-      padding: 4px;
-      border-radius: 11px;
+      padding: 3px;
+      border-radius: 9px;
     }
 
     .cp-tab-btn {
       border: none;
-      border-radius: 8px;
-      padding: 7px 8px;
+      border-radius: 7px;
+      padding: 6px 8px;
       background: transparent;
       color: #475569;
-      font-size: 12.5px;
-      font-weight: 900;
+      font-size: 12px;
+      font-weight: 800;
       cursor: pointer;
     }
 
     .cp-tab-btn.is-active {
       background: #ffffff;
-      color: #0284c7;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+      color: #0f172a;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
     }
 
     .cp-panel[hidden] { display: none; }
@@ -579,113 +610,114 @@ function injectStyles() {
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
 
     .cp-step {
       display: flex;
       align-items: flex-start;
-      gap: 8px;
+      gap: 7px;
       background: #f8fafc;
-      border: 1.5px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 6px 8px;
-      font-size: 11.8px;
-      line-height: 1.44;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11.2px;
+      line-height: 1.4;
       color: #334155;
     }
 
     .cp-step-num {
       flex: 0 0 auto;
-      width: 20px;
-      height: 20px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
-      background: #0ea5e9;
+      background: #334155;
       color: #ffffff;
-      font-weight: 900;
-      font-size: 11px;
+      font-weight: 800;
+      font-size: 10.5px;
       display: grid;
       place-items: center;
+      margin-top: 1px;
     }
 
     .cp-payout-title {
-      margin: 9px 0 5px;
-      font-size: 12px;
-      font-weight: 900;
+      margin: 8px 0 4px;
+      font-size: 11.5px;
+      font-weight: 800;
       color: #0f172a;
     }
 
     .cp-payout-grid {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 4px;
+      gap: 3px;
     }
 
     .cp-payout-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 11.2px;
-      font-weight: 800;
-      padding: 4px 8px;
-      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3.5px 7px;
+      border-radius: 7px;
       background: #f8fafc;
       border: 1px solid #e2e8f0;
     }
 
     .cp-keys-note {
-      margin: 8px 0 0;
-      padding: 7px 9px;
-      border-radius: 9px;
-      background: #f0f9ff;
-      border: 1px solid #bae6fd;
-      font-size: 11.2px;
-      color: #0369a1;
-      line-height: 1.45;
+      margin: 7px 0 0;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 10.8px;
+      color: #475569;
+      line-height: 1.4;
     }
 
     .cp-setting-list {
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
     }
 
     .cp-setting-row {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
 
     .cp-setting-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 12px;
-      font-weight: 800;
+      font-size: 11.5px;
+      font-weight: 700;
       color: #1e293b;
     }
 
     .cp-setting-val {
-      color: #0284c7;
-      font-weight: 900;
+      color: #0f172a;
+      font-weight: 800;
       font-variant-numeric: tabular-nums;
     }
 
     .cp-range {
       width: 100%;
-      accent-color: #0ea5e9;
+      accent-color: #334155;
       cursor: pointer;
     }
 
     .cp-select {
       width: 100%;
-      padding: 6px 9px;
-      border-radius: 9px;
-      border: 1.5px solid #cbd5e1;
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
       background: #ffffff;
       color: #0f172a;
-      font-size: 12.5px;
-      font-weight: 800;
+      font-size: 12px;
+      font-weight: 700;
     }
 
     .cp-check-row {
@@ -693,68 +725,43 @@ function injectStyles() {
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 7px 10px;
-      border-radius: 10px;
+      padding: 6px 9px;
+      border-radius: 8px;
       background: #f8fafc;
-      border: 1.5px solid #e2e8f0;
-      font-size: 12px;
-      font-weight: 800;
+      border: 1px solid #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 700;
       cursor: pointer;
     }
 
     .cp-check-row input {
-      width: 18px;
-      height: 18px;
-      accent-color: #0ea5e9;
+      width: 16px;
+      height: 16px;
+      accent-color: #334155;
       cursor: pointer;
     }
 
-    .cp-setting-actions {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 7px;
-    }
-
-    .cp-mod-tip {
-      margin: 0;
-      padding: 8px 9px;
-      border-radius: 10px;
-      background: #fffbeb;
-      border: 1.5px dashed #fbbf24;
-      font-size: 11.2px;
-      color: #78350f;
-      line-height: 1.45;
-    }
-
-    .cp-mod-tip code {
-      background: rgba(251, 191, 36, 0.28);
-      padding: 1px 4px;
-      border-radius: 4px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 10.8px;
-    }
-
     .cp-toast-inline {
-      font-size: 12px;
-      font-weight: 800;
-      color: #047857;
-      background: #d1fae5;
-      border: 1.5px solid #6ee7b7;
-      border-radius: 10px;
-      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1e293b;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      padding: 5px 9px;
       text-align: center;
     }
 
     .cp-toast-inline[hidden] { display: none; }
 
-    /* スマホ・タブレット縦画面レスポンシブ（390pxでも横はみ出しゼロ！） */
+    /* スマホ・タブレット縦画面レスポンシブ（390pxでも横はみ出しゼロ） */
     @media (max-width: 879px) {
       .cp-root {
-        padding: 6px 7px 20px;
+        padding: 6px 7px 18px;
       }
       .cp-layout {
         grid-template-columns: 1fr;
-        max-width: 460px;
+        max-width: 440px;
         gap: 9px;
       }
       .cp-stats-grid {
@@ -762,45 +769,27 @@ function injectStyles() {
         gap: 5px;
       }
       .cp-stat-box {
-        padding: 6px 4px;
+        padding: 5px 4px;
         text-align: center;
       }
-      .cp-stat-label { font-size: 10px; }
-      .cp-stat-val { font-size: 15.5px; }
-      .cp-reel { width: 33px; height: 32px; font-size: 18px; }
+      .cp-stat-label { font-size: 9.5px; }
+      .cp-stat-val { font-size: 14.5px; }
+      .cp-reel { width: 29px; height: 27px; font-size: 16px; }
     }
 
     @media (max-width: 430px) {
       .cp-arcade-bar {
-        grid-template-columns: 62px minmax(0, 1fr) 62px;
-        gap: 6px;
-        padding: 5px 6px;
-      }
-      .cp-lr-btn {
-        height: 46px;
-      }
-      .cp-lr-btn span {
-        font-size: 24px;
-      }
-      .cp-credit-panel {
-        padding: 5px 6px;
+        grid-template-columns: 58px minmax(0, 1fr) 58px;
         gap: 5px;
+        padding: 4px 6px;
       }
-      .cp-credit-label {
-        font-size: 11px;
-      }
-      .cp-credit-digits {
-        font-size: 16px;
-        padding: 3px 7px;
-      }
-      .cp-hint-pill {
-        font-size: 10.5px;
-        padding: 6px 8px;
-      }
-      .cp-refill-btn {
-        font-size: 11.5px;
-        padding: 6px 9px;
-      }
+      .cp-lr-btn { height: 42px; }
+      .cp-lr-btn span { font-size: 20px; }
+      .cp-credit-panel { padding: 4px 6px; gap: 5px; }
+      .cp-credit-label { font-size: 10.5px; }
+      .cp-credit-digits { font-size: 15px; padding: 2px 6px; }
+      .cp-hint-pill { font-size: 10px; padding: 5px 7px; }
+      .cp-refill-btn { font-size: 10.5px; padding: 5px 8px; }
     }
   `;
   document.head.appendChild(style);
@@ -829,25 +818,26 @@ export function mount(container, ctx = {}) {
   const sfx = createCoinSoundEngine(coreSound);
 
   // ==========================================================================
-  // ゲーム状態
+  // ゲーム状態（初期状態は静かな READY 待機状態）
   // ==========================================================================
   const settings = { ...DEFAULT_SETTINGS };
   let world = createPhysicsWorld();
   let sj = createSlotAndJackpot();
+  let isStarted = false;
 
   let medals = ECONOMY.INITIAL_MEDALS;
   let totalWon = 0;
   let towersCollapsed = 0;
   let leftCooldown = 0;
   let rightCooldown = 0;
+  let creditFlashTimer = 0;
   let bestScore = scoreApi.getBest(GAME_ID) || 0;
 
   const effects = { particles: [], popups: [] };
 
-  /** 押下状態（L/R ボタン・キーボード・ドラッグ狙い調整） */
   const hold = { leftBtn: false, rightBtn: false, space: false, aimUp: false, aimDown: false };
-  let draggingRailSide = null; // 'L' | 'R' | null
-  let canvasHoldSide = null; // 'L' | 'R' | null
+  let draggingRailSide = null;
+  let canvasHoldSide = null;
   let activeTab = 'guide';
   let inlineNoticeTimer = null;
   let destroyed = false;
@@ -861,9 +851,9 @@ export function mount(container, ctx = {}) {
   // ==========================================================================
   const payoutRowsHtml = SLOT_SYMBOLS.map((s) => {
     const extra = s.spawnTower === 'mega'
-      ? '＋MEGAタワー!'
+      ? '＋大型タワー'
       : s.spawnTower === 'bonus'
-        ? '＋タワー出現!'
+        ? '＋タワー'
         : '';
     return `
       <div class="cp-payout-item">
@@ -888,10 +878,10 @@ export function mount(container, ctx = {}) {
   container.innerHTML = `
     <div class="cp-root">
       <div class="cp-layout">
-        <!-- 左：本格アーケード筐体 -->
+        <!-- 左：コンパクトアーケード筐体 -->
         <section class="cp-cabinet-col" aria-label="アーケードコイン落とし筐体">
           <div class="cp-cabinet-frame">
-            <!-- 上部液晶パネル（スロット・保留・オーブ・JPゲージ） -->
+            <!-- 上部液晶ヘッダー -->
             <div class="cp-marquee" data-el="marquee">
               <div class="cp-slot-row">
                 <div class="cp-reels" data-el="reelsBox" aria-label="スロットリール">
@@ -900,17 +890,17 @@ export function mount(container, ctx = {}) {
                   <div class="cp-reel" data-reel="2">${SLOT_SYMBOLS[2].icon}</div>
                 </div>
                 <div class="cp-slot-info">
-                  <div class="cp-slot-status" data-el="slotStatus">🎯 LUCKY! を狙って L / R で発射！</div>
+                  <div class="cp-slot-status is-ready" data-el="slotStatus">待機中 — スタートまたは L / R で開始</div>
                   <div class="cp-mini-indicators">
                     <span class="cp-dots-group">保留 <span class="cp-dots-group" data-el="stockDots">${stockDotsHtml}</span></span>
-                    <span class="cp-dots-group">🟡オーブ <span class="cp-dots-group" data-el="orbDots">${orbDotsHtml}</span></span>
+                    <span class="cp-dots-group">オーブ <span class="cp-dots-group" data-el="orbDots">${orbDotsHtml}</span></span>
                   </div>
                 </div>
               </div>
 
               <div class="cp-jp-wrap">
                 <div class="cp-jp-head">
-                  <span>🌟 JACKPOT ゲージ</span>
+                  <span>JACKPOT ゲージ</span>
                   <span data-el="jpLabel">0 / ${settings.jpTarget} (JP 0回)</span>
                 </div>
                 <div class="cp-jp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${settings.jpTarget}" aria-valuenow="0" data-el="jpBar">
@@ -923,15 +913,21 @@ export function mount(container, ctx = {}) {
             <div class="cp-canvas-wrap">
               <canvas class="cp-canvas" data-el="canvas" aria-label="コイン落とし3D盤面"></canvas>
 
+              <div class="cp-ready-overlay" data-el="readyOverlay">
+                <span class="cp-ready-badge">READY</span>
+                <button type="button" class="cp-start-btn" data-el="startBtn">▶ スタート</button>
+                <span class="cp-ready-hint">L / R 投入でもそのまま開始できます</span>
+              </div>
+
               <div class="cp-empty-banner" data-el="emptyBanner" hidden>
-                <p class="cp-empty-title">🪙 クレジットがなくなったよ！無料で補充しよう</p>
-                <button type="button" class="cp-refill-btn is-urgent" data-action="refill">
-                  🎁 無料クレジット +${ECONOMY.REFILL_AMOUNT} をもらう
+                <p class="cp-empty-title">クレジットがなくなりました</p>
+                <button type="button" class="cp-refill-btn" data-action="refill">
+                  無料補充 +${ECONOMY.REFILL_AMOUNT}枚
                 </button>
               </div>
             </div>
 
-            <!-- 下部アーケード操作バー：[ L ]  クレジット 00100  [ R ] -->
+            <!-- 下部アーケード操作バー -->
             <div class="cp-arcade-bar" role="group" aria-label="左右メダル投入バー">
               <button type="button" class="cp-lr-btn" data-el="btnL" aria-label="左シューターからメダル投入 (L)">
                 <span>L</span>
@@ -946,41 +942,41 @@ export function mount(container, ctx = {}) {
             </div>
           </div>
 
-          <!-- 補助操作＆無料補充バー -->
+          <!-- 補助操作＆控えめな無料補充バー -->
           <div class="cp-sub-bar">
-            <span class="cp-hint-pill">💡 L/R長押しで連射！左右の矢印レール↕をドラッグで狙い調整</span>
-            <button type="button" class="cp-refill-btn" data-el="refillBtn" title="クレジットを無料補充">
-              🎁 無料補充 +${ECONOMY.REFILL_AMOUNT}
+            <span class="cp-hint-pill">左右矢印レール↕をドラッグで狙い調整 / L・Rで発射</span>
+            <button type="button" class="cp-refill-btn" data-el="refillBtn" title="残高${ECONOMY.REFILL_THRESHOLD}枚以下のときに補充できます">
+              無料補充 +${ECONOMY.REFILL_AMOUNT}
             </button>
           </div>
         </section>
 
-        <!-- 右：ステータス・遊び方ガイド・カスタム設定 -->
+        <!-- 右：ステータス・遊び方・カスタム設定 -->
         <aside class="cp-side-col" aria-label="ステータスと設定">
           <div class="cp-card">
             <div class="cp-stats-grid">
-              <div class="cp-stat-box is-won">
-                <span class="cp-stat-label">✨ 累計獲得</span>
+              <div class="cp-stat-box">
+                <span class="cp-stat-label">累計獲得</span>
                 <span class="cp-stat-val" data-el="wonVal">0</span>
               </div>
-              <div class="cp-stat-box is-orb">
-                <span class="cp-stat-label">🟡 オーブ</span>
+              <div class="cp-stat-box">
+                <span class="cp-stat-label">オーブ獲得</span>
                 <span class="cp-stat-val" data-el="orbVal">0</span>
               </div>
               <div class="cp-stat-box">
-                <span class="cp-stat-label">🗼 タワー崩壊</span>
+                <span class="cp-stat-label">タワー崩壊</span>
                 <span class="cp-stat-val" data-el="towerVal">0</span>
               </div>
               <div class="cp-stat-box">
-                <span class="cp-stat-label">🏆 今月ベスト</span>
+                <span class="cp-stat-label">今月ベスト</span>
                 <span class="cp-stat-val" data-el="bestVal">${bestScore}</span>
               </div>
             </div>
 
             <div class="cp-toolbar">
               <button type="button" class="cp-tool-btn" data-el="muteBtn">🔊 効果音ON</button>
-              <button type="button" class="cp-tool-btn" data-el="resetBtn">🔄 リセット</button>
-              <button type="button" class="cp-tool-btn" data-el="shareBtn">📣 シェア</button>
+              <button type="button" class="cp-tool-btn" data-el="resetBtn">リセット</button>
+              <button type="button" class="cp-tool-btn" data-el="shareBtn">シェア</button>
             </div>
           </div>
 
@@ -988,46 +984,43 @@ export function mount(container, ctx = {}) {
 
           <div class="cp-card">
             <div class="cp-tabs" role="tablist">
-              <button type="button" class="cp-tab-btn is-active" role="tab" aria-selected="true" data-tab="guide">📖 あそびかた</button>
-              <button type="button" class="cp-tab-btn" role="tab" aria-selected="false" data-tab="settings">⚙️ カスタム設定</button>
+              <button type="button" class="cp-tab-btn is-active" role="tab" aria-selected="true" data-tab="guide">あそびかた</button>
+              <button type="button" class="cp-tab-btn" role="tab" aria-selected="false" data-tab="settings">カスタム設定</button>
             </div>
 
-            <!-- 遊び方パネル -->
             <div class="cp-panel" data-panel="guide">
               <ol class="cp-steps">
                 <li class="cp-step">
                   <span class="cp-step-num">1</span>
-                  <span>下の <strong>[ L ] / [ R ]</strong>（または <strong>A・D / ←・→ / Space</strong>）で左右から銀メダルを発射！2段プッシャーで手前に落とすとクレジット獲得（左右の溝はアウト）。</span>
+                  <span><strong>スタート</strong>または <strong>[ L ] / [ R ]</strong> で開始。2段プッシャーで手前へ落としたメダルが獲得クレジットになります（左右の溝は OUT）。</span>
                 </li>
                 <li class="cp-step">
                   <span class="cp-step-num">2</span>
-                  <span>左右の矢印レールが上寄りのときに撃つと奥の<strong>「LUCKY!」リング</strong>に入りスロット回転！大当たりで<strong>中央メダルタワー</strong>が出現！</span>
+                  <span>左右の矢印レールを合わせて奥の<strong>LUCKY! リング</strong>へ通すとスロットが回転。当選で払い出し＆JPゲージが進みます。</span>
                 </li>
                 <li class="cp-step">
                   <span class="cp-step-num">3</span>
-                  <span>光る<strong>黄色いボール（オーブ）</strong>を手前へ落とすとボーナス抽選！3個集めると<strong>オーブ大抽選</strong>でMEGAタワーや大量JPチャージ！</span>
+                  <span>盤面奥の<strong>オーブ（2個）</strong>をじっくり押し落とすとボーナス＆JPゲージ上昇。3個集めるとオーブ抽選が発生します。</span>
                 </li>
                 <li class="cp-step">
                   <span class="cp-step-num">4</span>
-                  <span><strong>JACKPOTゲージ</strong>満タンで大迫力のジャックポット発動！大量払い出し＆MEGAタワー崩壊の雪崩を楽しもう！</span>
+                  <span>スロット当選とオーブ獲得を積み重ねて<strong>JACKPOT ゲージ</strong>を満たすと、大量払い出し＆メダルタワーが出現します。</span>
                 </li>
               </ol>
 
-              <p class="cp-payout-title">🎰 スロット役と特典</p>
+              <p class="cp-payout-title">スロット役と払い出し</p>
               <div class="cp-payout-grid">${payoutRowsHtml}</div>
 
               <p class="cp-keys-note">
-                <strong>操作ガイド：</strong><strong>L / R ボタン</strong>長押し連射・盤面左右タップ・左右矢印↕ドラッグで狙い調整<br />
-                キーボード：<strong>A / ← / L</strong>＝左発射、<strong>D / → / R</strong>＝右発射、<strong>Space</strong>＝交互発射、<strong>W / S</strong>＝狙い上下、<strong>M</strong>＝ミュート
+                <strong>キーボード：</strong>A / ← / L＝左発射、D / → / R＝右発射、Space＝交互発射、W / S＝狙い上下、M＝ミュート
               </p>
             </div>
 
-            <!-- 初心者向けカスタム設定パネル -->
             <div class="cp-panel" data-panel="settings" hidden>
               <div class="cp-setting-list">
                 <label class="cp-setting-row">
                   <span class="cp-setting-head">
-                    <span>⏩ プッシャー速度</span>
+                    <span>プッシャー速度</span>
                     <span class="cp-setting-val" data-el="speedVal">${settings.pusherSpeed.toFixed(1)}x</span>
                   </span>
                   <input type="range" class="cp-range" data-setting="pusherSpeed"
@@ -1036,7 +1029,7 @@ export function mount(container, ctx = {}) {
 
                 <label class="cp-setting-row">
                   <span class="cp-setting-head">
-                    <span>🌟 JP必要ゲージ量</span>
+                    <span>JP必要ゲージ量</span>
                     <span class="cp-setting-val" data-el="jpTargetVal">${settings.jpTarget}</span>
                   </span>
                   <input type="range" class="cp-range" data-setting="jpTarget"
@@ -1045,7 +1038,7 @@ export function mount(container, ctx = {}) {
 
                 <label class="cp-setting-row">
                   <span class="cp-setting-head">
-                    <span>🪙 JP払い出し枚数</span>
+                    <span>JP払い出し枚数</span>
                     <span class="cp-setting-val" data-el="jpPayoutVal">${settings.jpPayout}枚</span>
                   </span>
                   <input type="range" class="cp-range" data-setting="jpPayout"
@@ -1054,7 +1047,7 @@ export function mount(container, ctx = {}) {
 
                 <label class="cp-setting-row">
                   <span class="cp-setting-head">
-                    <span>🎰 スロット当たりやすさ</span>
+                    <span>スロット確率</span>
                   </span>
                   <select class="cp-select" data-setting="slotLuck">
                     ${luckOptionsHtml}
@@ -1062,19 +1055,11 @@ export function mount(container, ctx = {}) {
                 </label>
 
                 <label class="cp-check-row">
-                  <span>↕ 左右シューターの自動スイング</span>
+                  <span>左右シューターの自動スイング</span>
                   <input type="checkbox" data-setting="autoSwing" ${settings.autoSwing ? 'checked' : ''} />
                 </label>
 
-                <div class="cp-setting-actions">
-                  <button type="button" class="cp-tool-btn is-tower" data-el="testTowerBtn">🗼 タワー出現お試し</button>
-                  <button type="button" class="cp-tool-btn" data-el="resetSettingsBtn">↩️ 初期設定に戻す</button>
-                </div>
-
-                <p class="cp-mod-tip">
-                  <strong>🛠️ コード改造のヒント：</strong><br />
-                  <code>src/games/coin-pusher/config.js</code> の <code>TOWER.MEGA_COINS</code> や <code>ORB.TARGET_COUNT</code>、<code>PHYSICS.INITIAL_LOWER_COINS</code> を書き換えると自分だけのアーケード台に改造できます！
-                </p>
+                <button type="button" class="cp-tool-btn" data-el="resetSettingsBtn">初期設定に戻す</button>
               </div>
             </div>
           </div>
@@ -1083,7 +1068,6 @@ export function mount(container, ctx = {}) {
     </div>
   `;
 
-  // DOM 参照
   const q = (sel) => container.querySelector(sel);
   const dom = {
     marquee: q('[data-el="marquee"]'),
@@ -1096,6 +1080,8 @@ export function mount(container, ctx = {}) {
     jpBar: q('[data-el="jpBar"]'),
     jpFill: q('[data-el="jpFill"]'),
     canvas: q('[data-el="canvas"]'),
+    readyOverlay: q('[data-el="readyOverlay"]'),
+    startBtn: q('[data-el="startBtn"]'),
     emptyBanner: q('[data-el="emptyBanner"]'),
     btnL: q('[data-el="btnL"]'),
     btnR: q('[data-el="btnR"]'),
@@ -1113,7 +1099,6 @@ export function mount(container, ctx = {}) {
     speedVal: q('[data-el="speedVal"]'),
     jpTargetVal: q('[data-el="jpTargetVal"]'),
     jpPayoutVal: q('[data-el="jpPayoutVal"]'),
-    testTowerBtn: q('[data-el="testTowerBtn"]'),
     resetSettingsBtn: q('[data-el="resetSettingsBtn"]'),
     tabs: Array.from(container.querySelectorAll('[data-tab]')),
     panels: Array.from(container.querySelectorAll('[data-panel]')),
@@ -1122,7 +1107,6 @@ export function mount(container, ctx = {}) {
 
   const ctx2d = dom.canvas.getContext('2d');
 
-  // 高DPI対応
   function resizeCanvas() {
     if (!dom.canvas || !ctx2d) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1133,41 +1117,40 @@ export function mount(container, ctx = {}) {
   resizeCanvas();
 
   // ==========================================================================
-  // パーティクル・フロートポップアップ・通知
+  // 控えめなパーティクル・最大2個までのポップアップ・通知
   // ==========================================================================
-  function spawnParticles(sx, sy, count, palette, speedScale = 1) {
+  function spawnGlints(sx, sy, count, palette, speedScale = 0.7) {
     for (let i = 0; i < count; i++) {
-      if (effects.particles.length > 190) break;
+      if (effects.particles.length >= MAX_PARTICLES) break;
       const angle = Math.random() * Math.PI * 2;
-      const speed = (55 + Math.random() * 145) * speedScale;
-      const life = 0.45 + Math.random() * 0.55;
+      const speed = (32 + Math.random() * 68) * speedScale;
+      const life = 0.32 + Math.random() * 0.28;
       effects.particles.push({
         x: sx,
         y: sy,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 70 * speedScale,
-        size: 4 + Math.random() * 5,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 10,
+        vy: Math.sin(angle) * speed - 35 * speedScale,
+        size: 3 + Math.random() * 2.5,
         color: palette[i % palette.length],
-        shape: Math.random() < 0.6 ? 'rect' : 'dot',
         life,
         maxLife: life,
       });
     }
   }
 
-  function spawnPopup(sx, sy, text, color = '#d97706', size = 15) {
-    if (effects.popups.length > 26) effects.popups.shift();
+  function spawnPopup(sx, sy, text, color = '#f6e7be', size = 12) {
+    while (effects.popups.length >= MAX_POPUPS) {
+      effects.popups.shift();
+    }
     effects.popups.push({
-      x: sx,
-      y: sy,
-      vy: -44,
+      x: clamp(sx, 64, STAGE.WIDTH - 64),
+      y: clamp(sy, 72, STAGE.HEIGHT - 54),
+      vy: -28,
       text,
       color,
       size,
-      life: 1.05,
-      maxLife: 1.05,
+      life: 0.75,
+      maxLife: 0.75,
     });
   }
 
@@ -1179,7 +1162,7 @@ export function mount(container, ctx = {}) {
     inlineNoticeTimer = setTimeout(() => {
       if (dom.inlineNotice) dom.inlineNotice.hidden = true;
       inlineNoticeTimer = null;
-    }, 2800);
+    }, 2600);
   }
 
   // ==========================================================================
@@ -1195,14 +1178,20 @@ export function mount(container, ctx = {}) {
   }
 
   function syncHud() {
-    if (dom.creditDigits) dom.creditDigits.textContent = formatCredit(medals);
+    if (dom.creditDigits) {
+      dom.creditDigits.textContent = formatCredit(medals);
+      dom.creditDigits.classList.toggle('is-gain', creditFlashTimer > 0);
+    }
     if (dom.wonVal) dom.wonVal.textContent = totalWon.toLocaleString();
     if (dom.orbVal) dom.orbVal.textContent = sj.orbsCollected.toLocaleString();
     if (dom.towerVal) dom.towerVal.textContent = towersCollapsed.toLocaleString();
     if (dom.bestVal) dom.bestVal.textContent = bestScore.toLocaleString();
 
-    const isEmpty = medals <= 0 && world.payoutQueue.length === 0;
+    if (dom.readyOverlay) dom.readyOverlay.hidden = isStarted;
+
+    const isEmpty = isStarted && medals <= 0 && world.payoutQueue.length === 0;
     if (dom.emptyBanner) dom.emptyBanner.hidden = !isEmpty;
+
     if (dom.btnL) {
       dom.btnL.disabled = medals <= 0;
       dom.btnL.classList.toggle('is-pressed', hold.leftBtn || world.leftFlash > 0.1);
@@ -1211,9 +1200,14 @@ export function mount(container, ctx = {}) {
       dom.btnR.disabled = medals <= 0;
       dom.btnR.classList.toggle('is-pressed', hold.rightBtn || world.rightFlash > 0.1);
     }
-    if (dom.refillBtn) dom.refillBtn.classList.toggle('is-urgent', medals <= 10);
+    if (dom.refillBtn) {
+      const canRefill = medals <= ECONOMY.REFILL_THRESHOLD;
+      dom.refillBtn.disabled = !canRefill;
+      dom.refillBtn.title = canRefill
+        ? `クレジットを +${ECONOMY.REFILL_AMOUNT} 補充する`
+        : `残高${ECONOMY.REFILL_THRESHOLD}枚以下のときに補充できます`;
+    }
 
-    // JP ゲージ
     const jpTarget = settings.jpTarget;
     const jpPct = Math.min(100, Math.round((sj.jpGauge / jpTarget) * 100));
     if (dom.jpLabel) dom.jpLabel.textContent = `${Math.floor(sj.jpGauge)} / ${jpTarget} (JP ${sj.jpCount}回)`;
@@ -1224,7 +1218,6 @@ export function mount(container, ctx = {}) {
     }
     if (dom.marquee) dom.marquee.classList.toggle('is-fever', sj.jpCelebrationTimer > 0);
 
-    // スロット・保留・オーブドット
     for (let i = 0; i < 3; i++) {
       const sym = SLOT_SYMBOLS[sj.reels[i]] || SLOT_SYMBOLS[0];
       if (dom.reels[i]) {
@@ -1249,25 +1242,29 @@ export function mount(container, ctx = {}) {
     }
 
     if (dom.slotStatus) {
-      dom.slotStatus.classList.remove('is-win', 'is-reach');
-      if (sj.jpCelebrationTimer > 0) {
-        dom.slotStatus.textContent = '🎉 JACKPOT FEVER! 大量払い出し＆MEGAタワー!!';
+      dom.slotStatus.classList.remove('is-win', 'is-reach', 'is-ready');
+      if (!isStarted) {
+        dom.slotStatus.textContent = '待機中 — スタートまたは L / R で開始';
+        dom.slotStatus.classList.add('is-ready');
+      } else if (sj.jpCelebrationTimer > 0) {
+        dom.slotStatus.textContent = `JACKPOT 達成（${sj.jpCount}回目）— ${settings.jpPayout}枚払い出し中`;
+        dom.slotStatus.classList.add('is-win');
+      } else if (sj.headerEventTimer > 0 && sj.headerEventText) {
+        dom.slotStatus.textContent = sj.headerEventText;
         dom.slotStatus.classList.add('is-win');
       } else if (reachActive) {
-        dom.slotStatus.textContent = '🔥 リーチ！！揃うかドキドキ…！';
+        dom.slotStatus.textContent = 'リーチ！';
         dom.slotStatus.classList.add('is-reach');
       } else if (sj.isSpinning) {
-        dom.slotStatus.textContent = '🎰 スロット回転中…！';
+        dom.slotStatus.textContent = 'スロット回転中…';
       } else if (winActive) {
         const sym = sj.lastResult.symbol;
-        dom.slotStatus.textContent = `✨ ${sym.name}！+${sym.payout}枚 払い出し！`;
+        dom.slotStatus.textContent = `${sym.name}：+${sym.payout}枚 払い出し`;
         dom.slotStatus.classList.add('is-win');
       } else if (sj.resultTimer > 0 && sj.lastResult && !sj.lastResult.win) {
-        dom.slotStatus.textContent = sj.lastResult.isReach
-          ? `💦 おしいリーチ！JP +${sj.lastResult.jpGain}`
-          : `🪙 LUCKY! を狙って再チャレンジ！JP+${sj.lastResult.jpGain}`;
+        dom.slotStatus.textContent = sj.lastResult.isReach ? 'リーチハズレ（JP +1）' : 'ハズレ';
       } else {
-        dom.slotStatus.textContent = '🎯 LUCKY! を狙って L / R で発射！';
+        dom.slotStatus.textContent = 'LUCKY! を狙って L / R で発射';
       }
     }
   }
@@ -1289,41 +1286,39 @@ export function mount(container, ctx = {}) {
   }
 
   // ==========================================================================
-  // ゲームアクション（発射・タワー出現・JP・補充・リセット・シェア）
+  // ゲームアクション
   // ==========================================================================
-  function triggerTowerSpawn(sizeKind = 'bonus', title = '🗼 メダルタワー出現！') {
-    const coins = sizeKind === 'mega' ? TOWER.MEGA_COINS : TOWER.BONUS_COINS;
-    const res = spawnMedalTower(world, coins, sizeKind === 'mega' ? 'MEGAタワー' : 'ボーナスタワー');
-    sfx.playTowerEmerge();
-    const p = project(0, 0.56, 40);
-    spawnParticles(p.sx, p.sy, 26, ['#e2e8f0', '#fde047', '#38bdf8', '#f59e0b'], 1.2);
-    showCabinetBanner(
-      sj,
-      res.upgraded ? '🗼 メダルタワー増築パワーアップ！' : title,
-      `${res.tower.remainingCoins}枚の銀メダルタワーが中央からせり出す！`,
-      2.6
-    );
+  function ensureStarted() {
+    if (isStarted) return;
+    isStarted = true;
+    startPhysicsWorld(world);
+    syncHud();
   }
 
-  function handleJackpotGain(amount) {
-    const jpEvent = addJackpotGauge(sj, amount, settings);
+  function triggerTowerSpawn(sizeKind = 'bonus', headerLabel = 'メダルタワー出現') {
+    const coins = sizeKind === 'mega' ? TOWER.MEGA_COINS : TOWER.BONUS_COINS;
+    const res = spawnMedalTower(world, coins, sizeKind === 'mega' ? '大型タワー' : 'ボーナスタワー');
+    sfx.playTowerEmerge();
+    const p = project(0, 0.56, 36);
+    spawnGlints(p.sx, p.sy, 8, ['#e2e8f0', '#e6c77a'], 0.8);
+    showHeaderEvent(sj, res.upgraded ? `タワー増築（${res.tower.remainingCoins}枚）` : `${headerLabel}（${res.tower.remainingCoins}枚）`, 2.6);
+  }
+
+  function handleJackpotGain(amount, options = {}) {
+    const blocked = Boolean(options.blocked) || world.jpLockTimer > 0;
+    const jpEvent = addJackpotGauge(sj, amount, settings, { blocked });
     if (jpEvent.triggered) {
-      enqueuePayout(world, jpEvent.payout, jpEvent.starCoins);
-      spawnMedalTower(world, TOWER.MEGA_COINS, 'JP MEGAタワー');
+      enqueuePayout(world, jpEvent.payout, jpEvent.starCoins, { source: 'jp' });
+      spawnMedalTower(world, TOWER.MEGA_COINS, 'JPタワー');
       sfx.playJackpot();
-      sfx.playTowerEmerge();
-      spawnParticles(
-        STAGE.CENTER_X,
-        150,
-        60,
-        ['#fde047', '#f43f5e', '#38bdf8', '#34d399', '#a855f7', '#e2e8f0'],
-        1.5
-      );
-      showNotice(`🎉 ジャックポット達成（${jpEvent.jpCount}回目）！${jpEvent.payout}枚払い出し＆MEGAタワー出現！`);
+      spawnGlints(STAGE.CENTER_X, 120, 12, ['#e6c77a', '#f8fafc'], 0.9);
+      showHeaderEvent(sj, `JACKPOT 達成（${jpEvent.jpCount}回目）+${jpEvent.payout}枚`, 3.6);
+      showNotice(`JACKPOT 達成（${jpEvent.jpCount}回目）：${jpEvent.payout}枚払い出し＆タワー出現`);
     }
   }
 
   function tryShoot(side) {
+    ensureStarted();
     if (medals <= 0) return false;
     const isLeft = side === 'L';
     if (isLeft && leftCooldown > 0) return false;
@@ -1338,7 +1333,9 @@ export function mount(container, ctx = {}) {
 
     shootCoinFromSide(world, side, { kind: 'silver' });
     sfx.playShoot(side);
-    handleJackpotGain(ECONOMY.JP_GAIN_SHOOT);
+    if (ECONOMY.JP_GAIN_SHOOT > 0) {
+      handleJackpotGain(ECONOMY.JP_GAIN_SHOOT);
+    }
     syncHud();
     return true;
   }
@@ -1351,10 +1348,11 @@ export function mount(container, ctx = {}) {
   }
 
   function refillMedals() {
+    if (medals > ECONOMY.REFILL_THRESHOLD) return;
     medals += ECONOMY.REFILL_AMOUNT;
+    creditFlashTimer = 0.3;
     sfx.playRefill();
-    spawnPopup(STAGE.CENTER_X, 410, `🎁 +${ECONOMY.REFILL_AMOUNT} クレジット補充!`, '#059669', 16);
-    showNotice(`🎁 無料クレジットを +${ECONOMY.REFILL_AMOUNT} 補充しました！`);
+    showNotice(`クレジットを +${ECONOMY.REFILL_AMOUNT} 枚補充しました`);
     syncHud();
   }
 
@@ -1362,14 +1360,16 @@ export function mount(container, ctx = {}) {
     sfx.playClick();
     world = createPhysicsWorld();
     sj = createSlotAndJackpot();
+    isStarted = false;
     medals = ECONOMY.INITIAL_MEDALS;
     totalWon = 0;
     towersCollapsed = 0;
     leftCooldown = 0;
     rightCooldown = 0;
+    creditFlashTimer = 0;
     effects.particles.length = 0;
     effects.popups.length = 0;
-    showNotice('🔄 盤面・山盛りメダル・タワーを初期状態にリセットしました！');
+    showNotice('初期の待機状態にリセットしました');
     syncHud();
   }
 
@@ -1380,13 +1380,13 @@ export function mount(container, ctx = {}) {
       gameTitle: meta.title,
       scoreText: `${totalWon.toLocaleString()}枚 獲得`,
       rank: `${rank.grade} ${rank.label}`,
-      extra: `JP ${sj.jpCount}回 / タワー崩壊 ${towersCollapsed}回 / オーブ ${sj.orbsCollected}個`,
+      extra: `JP ${sj.jpCount}回 / オーブ ${sj.orbsCollected}個 / タワー崩壊 ${towersCollapsed}回`,
     });
-    showNotice(ok ? '📋 Discord用の結果をコピーしました！' : '⚠️ コピーに失敗しました');
+    showNotice(ok ? '結果をコピーしました' : 'コピーに失敗しました');
   }
 
   // ==========================================================================
-  // ポインター＆キーボード入力（L/Rボタン長押し・矢印レールドラッグ・盤面タップ）
+  // ポインター＆キーボード入力
   // ==========================================================================
   function getCanvasCoords(e) {
     const rect = dom.canvas.getBoundingClientRect();
@@ -1401,18 +1401,16 @@ export function mount(container, ctx = {}) {
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     const pos = getCanvasCoords(e);
 
-    // 左右の金色矢印ガイド付近（幅 68px 以内）を触ったら狙い調整ドラッグ！
-    const inRailY = pos.y >= RAIL_LAYOUT.TOP_Y - 16 && pos.y <= RAIL_LAYOUT.BOTTOM_Y + 16;
-    if (inRailY && pos.x <= 68) {
+    const inRailY = pos.y >= RAIL_LAYOUT.TOP_Y - 14 && pos.y <= RAIL_LAYOUT.BOTTOM_Y + 14;
+    if (inRailY && pos.x <= 64) {
       draggingRailSide = 'L';
       world.leftAim = screenYToAim(pos.y);
       tryShoot('L');
-    } else if (inRailY && pos.x >= STAGE.WIDTH - 68) {
+    } else if (inRailY && pos.x >= STAGE.WIDTH - 64) {
       draggingRailSide = 'R';
       world.rightAim = screenYToAim(pos.y);
       tryShoot('R');
     } else {
-      // 盤面の左半分タップで L、右半分タップで R 発射！
       const side = pos.x < STAGE.CENTER_X ? 'L' : 'R';
       canvasHoldSide = side;
       tryShoot(side);
@@ -1454,12 +1452,19 @@ export function mount(container, ctx = {}) {
       tryShoot(side);
     });
     btn.addEventListener('click', (e) => {
-      // キーボード Enter/Space でのボタンクリックにも対応（ポインター経由の二重発射は cooldown で防止）
       if (e.detail === 0) tryShoot(side);
     });
   }
   bindHoldButton(dom.btnL, 'L');
   bindHoldButton(dom.btnR, 'R');
+
+  if (dom.startBtn) {
+    dom.startBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx.playClick();
+      ensureStarted();
+    });
+  }
 
   function isEditableTarget(target) {
     if (!target || !target.tagName) return false;
@@ -1524,7 +1529,6 @@ export function mount(container, ctx = {}) {
   dom.resetBtn.addEventListener('click', resetGame);
   dom.shareBtn.addEventListener('click', handleShare);
 
-  // タブ切り替え
   dom.tabs.forEach((tabBtn) => {
     tabBtn.addEventListener('click', () => {
       activeTab = tabBtn.dataset.tab || 'guide';
@@ -1540,7 +1544,6 @@ export function mount(container, ctx = {}) {
     });
   });
 
-  // カスタム設定のリアルタイム反映
   dom.settingInputs.forEach((input) => {
     const handler = () => {
       const key = input.dataset.setting;
@@ -1558,24 +1561,26 @@ export function mount(container, ctx = {}) {
     input.addEventListener('change', handler);
   });
 
-  dom.testTowerBtn.addEventListener('click', () => {
-    triggerTowerSpawn('mega', '🗼 MEGAメダルタワー出現！');
-    showNotice('🗼 中央アーチからMEGAメダルタワーを出現させました！');
-  });
-
   dom.resetSettingsBtn.addEventListener('click', () => {
     Object.assign(settings, DEFAULT_SETTINGS);
     sfx.playClick();
     syncSettingsUI();
     syncHud();
-    showNotice('↩️ カスタム設定を初期値に戻しました');
+    showNotice('カスタム設定を初期値に戻しました');
   });
 
   // ==========================================================================
-  // メインゲームループ（固定ステップ物理 + 60fps 描画）
+  // メインゲームループ（待機状態では物理・効果音・イベントを一切動かさない）
   // ==========================================================================
   function updateFixed(dt) {
-    // 1) クールダウン＆長押し連射・手動狙い微調整
+    if (creditFlashTimer > 0) creditFlashTimer = Math.max(0, creditFlashTimer - dt);
+
+    const currentMuted = Boolean(coreSound.isMuted());
+    if (currentMuted !== lastSyncedMuted) syncMuteButton();
+
+    // 待機状態 (READY) ではプッシャー・落下・スロット・効果音を完全に停止
+    if (!isStarted) return;
+
     if (leftCooldown > 0) leftCooldown = Math.max(0, leftCooldown - dt);
     if (rightCooldown > 0) rightCooldown = Math.max(0, rightCooldown - dt);
 
@@ -1598,7 +1603,6 @@ export function mount(container, ctx = {}) {
       tryShootAlternate();
     }
 
-    // 2) 物理更新（手動ドラッグ中は自動スイングを一時停止）
     const physSettings = {
       ...settings,
       autoSwing: settings.autoSwing && !draggingRailSide && !hold.aimUp && !hold.aimDown,
@@ -1609,71 +1613,74 @@ export function mount(container, ctx = {}) {
     if (physEvents.payoutSpawned > 0) sfx.playShoot(Math.random() < 0.5 ? 'L' : 'R');
 
     // LUCKY! チャッカー入賞
-    for (const hit of physEvents.chackerHits) {
+    for (const _hit of physEvents.chackerHits) {
       sfx.playChacker();
-      spawnParticles(STAGE.CENTER_X, 58, 18, ['#fde047', '#f472b6', '#38bdf8', '#ffffff'], 1.0);
-      spawnPopup(STAGE.CENTER_X, 82, '🎯 LUCKY! SLOT!', '#ec4899', 15);
+      spawnGlints(STAGE.CENTER_X, 46, 5, ['#e6c77a', '#f8fafc'], 0.7);
       triggerChackerEntry(sj, settings);
       handleJackpotGain(ECONOMY.JP_GAIN_CHACKER);
     }
 
-    // 手前エッジからのメダル獲得
+    // 手前エッジからのメダル獲得（通常+1はクレジット表示のさりげないハイライトのみ）
     for (const win of physEvents.wonCoins) {
       medals += win.value;
       totalWon += win.value;
+      creditFlashTimer = 0.22;
       const isStar = win.kind === 'star';
-      const p = project(win.x, win.y, 4);
       sfx.playWinCoin(isStar);
-      spawnParticles(
-        p.sx,
-        p.sy,
-        isStar ? 14 : 6,
-        isStar ? ['#fde047', '#f97316', '#f43f5e'] : ['#f8fafc', '#cbd5e1', '#38bdf8'],
-        isStar ? 1.1 : 0.8
-      );
-      spawnPopup(p.sx, p.sy - 8, isStar ? `★+${win.value}` : `+${win.value}`, isStar ? '#ea580c' : '#0284c7', isStar ? 17 : 14);
-      handleJackpotGain(isStar ? ECONOMY.JP_GAIN_WIN_STAR : ECONOMY.JP_GAIN_WIN_COIN);
+
+      if (isStar) {
+        const p = project(win.x, win.y, 4);
+        spawnGlints(p.sx, p.sy, 4, ['#e6c77a', '#f8fafc'], 0.6);
+        spawnPopup(p.sx, p.sy - 12, `+${win.value}`, '#f6e7be', 12.5);
+        if (win.jpEligible && ECONOMY.JP_GAIN_WIN_STAR > 0) {
+          handleJackpotGain(ECONOMY.JP_GAIN_WIN_STAR);
+        }
+      } else if (win.jpEligible && ECONOMY.JP_GAIN_WIN_COIN > 0) {
+        handleJackpotGain(ECONOMY.JP_GAIN_WIN_COIN);
+      }
 
       const res = scoreApi.submit(GAME_ID, totalWon);
       if (res && Number.isFinite(res.best)) bestScore = res.best;
     }
 
-    // 左右アウト溝への落下
-    for (const out of physEvents.outCoins) {
+    // 左右アウト溝への落下（音のみ控えめに、画面テキストは出さない）
+    if (physEvents.outCoins.length > 0) {
       sfx.playOutCoin();
-      const p = project(out.x, out.y, 0);
-      spawnPopup(out.side === 'left' ? 24 : STAGE.WIDTH - 24, p.sy, 'OUT', '#94a3b8', 10.5);
     }
 
-    // 黄色いボール（オーブ）獲得＆ステップアップ／大抽選！
+    // 希少オーブ獲得
     for (const orbWin of physEvents.wonOrbs) {
-      const p = project(orbWin.x, orbWin.y, 10);
+      const p = project(orbWin.x, orbWin.y, 8);
       const orbRes = collectOrb(sj);
       sfx.playOrbWin(orbRes.triggeredChance);
-      spawnParticles(p.sx, p.sy, orbRes.triggeredChance ? 42 : 24, ['#fef08a', '#facc15', '#ffffff', '#38bdf8'], 1.3);
-      spawnPopup(p.sx, p.sy - 16, orbRes.triggeredChance ? '🟡 オーブ大抽選!!' : '🟡 オーブGET!', '#ca8a04', 17);
-      enqueuePayout(world, orbRes.payout, orbRes.starCoins);
+      spawnGlints(p.sx, p.sy, orbRes.triggeredChance ? 10 : 6, ['#e6c77a', '#f8fafc'], 0.8);
+      spawnPopup(p.sx, p.sy - 14, orbRes.triggeredChance ? 'オーブ抽選' : 'オーブ獲得', '#f6e7be', 12);
+      enqueuePayout(world, orbRes.payout, orbRes.starCoins, { source: 'orb' });
+      showHeaderEvent(sj, orbRes.label, 2.8);
       showNotice(orbRes.label);
       if (orbRes.spawnTower) {
-        triggerTowerSpawn(orbRes.spawnTower, orbRes.triggeredChance ? '🟡 オーブ大抽選 MEGAタワー！' : '🗼 オーブ特典 タワー出現！');
+        triggerTowerSpawn(orbRes.spawnTower, 'オーブ特典 タワー出現');
       }
-      handleJackpotGain(orbRes.jpGain);
+      // JP演出中・タワー崩壊由来のオーブ落下ではJPゲージを増やさない
+      if (orbWin.jpEligible) {
+        handleJackpotGain(orbRes.jpGain);
+      }
     }
 
-    // メダルタワー出現＆豪快崩壊イベント！
+    // メダルタワーイベント
     for (const te of physEvents.towerEvents) {
-      const p = project(te.x, te.y, 32);
       if (te.type === 'collapse_start') {
+        const p = project(te.x, te.y, 26);
         sfx.playTowerCollapse();
-        spawnParticles(p.sx, p.sy, 40, ['#ffffff', '#cbd5e1', '#fde047', '#38bdf8'], 1.4);
-        spawnPopup(p.sx, p.sy - 20, '💥 タワー大崩壊!!', '#ef4444', 19);
-        showNotice(`💥 メダルタワー（${te.coins}枚）が豪快に崩壊！雪崩チャンス！！`);
+        spawnGlints(p.sx, p.sy, 10, ['#e2e8f0', '#e6c77a'], 0.9);
+        showHeaderEvent(sj, `タワー崩壊（${te.coins}枚）`, 2.6);
+        showNotice(`メダルタワー（${te.coins}枚）が崩壊しました`);
       } else if (te.type === 'collapsed') {
         towersCollapsed += 1;
       }
     }
 
-    // 3) スロット＆JP更新
+    // スロット＆JP更新
     const slotEvents = stepSlotAndJackpot(sj, dt, settings);
     for (const reelIdx of slotEvents.reelStopped) sfx.playReelStop(reelIdx);
     if (slotEvents.reachStarted) sfx.playReach();
@@ -1681,30 +1688,19 @@ export function mount(container, ctx = {}) {
       const r = slotEvents.spinResult;
       if (r.win && r.symbol) {
         sfx.playSlotWin();
-        enqueuePayout(world, r.payout, r.starCoins);
-        spawnParticles(STAGE.CENTER_X, 95, 32, ['#fde047', r.symbol.color, '#38bdf8', '#ffffff'], 1.25);
-        spawnPopup(STAGE.CENTER_X, 118, `${r.symbol.icon} +${r.payout}枚 払い出し!`, r.symbol.color, 17);
+        enqueuePayout(world, r.payout, r.starCoins, { source: 'slot' });
+        spawnGlints(STAGE.CENTER_X, 76, 8, ['#e6c77a', '#f8fafc'], 0.8);
+        showHeaderEvent(sj, `${r.symbol.name}：+${r.payout}枚 払い出し`, 2.4);
         if (r.spawnTower) {
-          triggerTowerSpawn(r.spawnTower, `${r.symbol.icon} ${r.symbol.name} タワー出現！`);
+          triggerTowerSpawn(r.spawnTower, `${r.symbol.name} タワー出現`);
         }
         handleJackpotGain(r.jpGain);
-      } else {
+      } else if (r.jpGain > 0) {
         handleJackpotGain(r.jpGain);
       }
     }
 
-    // JPフィーバー中の紙吹雪演出
-    if (sj.jpCelebrationTimer > 0 && Math.random() < 0.38) {
-      spawnParticles(
-        60 + Math.random() * (STAGE.WIDTH - 120),
-        45,
-        2,
-        ['#fde047', '#f43f5e', '#38bdf8', '#34d399', '#e2e8f0'],
-        0.95
-      );
-    }
-
-    // 4) パーティクル＆ポップアップ更新
+    // パーティクル＆ポップアップ更新
     for (let i = effects.particles.length - 1; i >= 0; i--) {
       const pt = effects.particles[i];
       pt.life -= dt;
@@ -1712,10 +1708,9 @@ export function mount(container, ctx = {}) {
         effects.particles.splice(i, 1);
         continue;
       }
-      pt.vy += 260 * dt;
+      pt.vy += 180 * dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.rot += pt.vrot * dt;
     }
 
     for (let i = effects.popups.length - 1; i >= 0; i--) {
@@ -1726,11 +1721,8 @@ export function mount(container, ctx = {}) {
         continue;
       }
       pop.y += pop.vy * dt;
-      pop.vy *= 0.96;
+      pop.vy *= 0.95;
     }
-
-    const currentMuted = Boolean(coreSound.isMuted());
-    if (currentMuted !== lastSyncedMuted) syncMuteButton();
   }
 
   function frame(now) {
@@ -1746,7 +1738,7 @@ export function mount(container, ctx = {}) {
 
     syncHud();
     if (ctx2d) {
-      renderCabinet(ctx2d, world, sj, effects, { medals });
+      renderCabinet(ctx2d, world, sj, effects, { medals, started: isStarted });
     }
 
     rafId = window.requestAnimationFrame(frame);

@@ -3,11 +3,10 @@
  * コイン落とし！メダルパーク — スロット・オーブ抽選・ジャックポット管理 (slot.js)
  * ============================================================================
  *
- * 【このファイルの役割】
  * 1) 中央 LUCKY! チャッカー入賞時の保留ストック（最大5個）＆3リールスロット抽選
- * 2) リーチ演出・役ごとの払い出し＆メダルタワー出現フラグ
- * 3) 黄色いボール（オーブ）獲得時のステップアップ＆オーブ大抽選
- * 4) ジャックポットゲージ蓄積＆満タン発動（演出中の無限連鎖防止ガード付き）
+ * 2) ハズレを基本としたリアルな確率（標準22%）と希少な大当たり
+ * 3) オーブ獲得時のステップアップ（3個でオーブ抽選）
+ * 4) ジャックポットゲージ管理（JP演出中・払い出し中・タワー崩壊中は一切加算しない）
  */
 
 import {
@@ -36,9 +35,10 @@ export function createSlotAndJackpot() {
     stock: 0,
     pendingWinSymbol: null,
     lastResult: null,
+    spinCount: 0,
     winCount: 0,
 
-    /** 黄色いオーブのステップ進捗（ORB.TARGET_COUNT 個でオーブ大抽選！） */
+    /** オーブのステップ進捗（ORB.TARGET_COUNT 個でオーブ抽選） */
     orbStep: 0,
     orbsCollected: 0,
 
@@ -47,10 +47,9 @@ export function createSlotAndJackpot() {
     jpCount: 0,
     jpCelebrationTimer: 0,
 
-    /** タワー出現・オーブ大抽選などのお祝いバナー表示 */
-    bannerText: '',
-    bannerSub: '',
-    bannerTimer: 0,
+    /** 上部ヘッダー表示用の控えめなイベント通知（盤面は隠さない） */
+    headerEventText: '',
+    headerEventTimer: 0,
   };
 }
 
@@ -112,6 +111,7 @@ export function startNextSpin(sj, settings = DEFAULT_SETTINGS, rng = Math.random
     }
   }
 
+  sj.spinCount += 1;
   sj.targetReels = target;
   sj.pendingWinSymbol = winSymbol;
   sj.isReach = isReach;
@@ -123,16 +123,7 @@ export function startNextSpin(sj, settings = DEFAULT_SETTINGS, rng = Math.random
 }
 
 /**
- * 黄色いボール（オーブ）を1個獲得したときのステップアップ＆オーブ抽選処理
- * @returns {{
- *   orbStep: number,
- *   triggeredChance: boolean,
- *   payout: number,
- *   starCoins: number,
- *   jpGain: number,
- *   spawnTower: null | 'bonus' | 'mega',
- *   label: string,
- * }}
+ * 黄色いボール（オーブ）を1個獲得したときのステップアップ＆3個達成抽選
  */
 export function collectOrb(sj, rng = Math.random) {
   sj.orbsCollected += 1;
@@ -140,94 +131,80 @@ export function collectOrb(sj, rng = Math.random) {
 
   if (sj.orbStep >= ORB.TARGET_COUNT) {
     sj.orbStep = 0;
-    // 3個達成：オーブ大抽選（MEGAメダルタワー or 大量JPチャージ！）
     const roll = rng();
-    if (roll < 0.65) {
+    if (roll < 0.55) {
       return {
         orbStep: 0,
         triggeredChance: true,
-        payout: 14,
-        starCoins: 3,
-        jpGain: 30,
-        spawnTower: 'mega',
-        label: '🟡 オーブ大抽選！MEGAタワー出現！！',
+        payout: 10,
+        starCoins: 1,
+        jpGain: 18,
+        spawnTower: 'bonus',
+        label: 'オーブ3個達成：+10枚 ＆ タワー出現',
       };
     }
     return {
       orbStep: 0,
       triggeredChance: true,
-      payout: 20,
-      starCoins: 4,
-      jpGain: 45,
-      spawnTower: 'bonus',
-      label: '🟡 オーブ大抽選！JPスーパーチャージ！！',
+      payout: 12,
+      starCoins: 1,
+      jpGain: 24,
+      spawnTower: null,
+      label: 'オーブ3個達成：+12枚 ＆ JPチャージ',
     };
   }
 
-  // 通常のステップアップボーナス（1個目・2個目でも嬉しい特典！）
-  const roll = rng();
-  if (roll < 0.45) {
-    return {
-      orbStep: sj.orbStep,
-      triggeredChance: false,
-      payout: ORB.BONUS_COINS + 4,
-      starCoins: 1,
-      jpGain: ORB.JP_GAIN,
-      spawnTower: 'bonus',
-      label: `🟡 オーブGET(${sj.orbStep}/${ORB.TARGET_COUNT})！ミニタワー出現！`,
-    };
-  }
   return {
     orbStep: sj.orbStep,
     triggeredChance: false,
     payout: ORB.BONUS_COINS,
-    starCoins: 1,
-    jpGain: ORB.JP_GAIN + 6,
+    starCoins: 0,
+    jpGain: ORB.JP_GAIN,
     spawnTower: null,
-    label: `🟡 オーブGET(${sj.orbStep}/${ORB.TARGET_COUNT})！+${ORB.BONUS_COINS}枚＆JP UP!`,
+    label: `オーブ獲得 (${sj.orbStep}/${ORB.TARGET_COUNT})：+${ORB.BONUS_COINS}枚`,
   };
 }
 
 /**
- * 筐体上部の大きな演出バナーをセットする
+ * 上部ヘッダー枠内への短いイベント表示（盤面を覆わない）
  */
-export function showCabinetBanner(sj, text, sub = '', duration = 2.6) {
-  sj.bannerText = text;
-  sj.bannerSub = sub;
-  sj.bannerTimer = duration;
+export function showHeaderEvent(sj, text, duration = 2.4) {
+  sj.headerEventText = text;
+  sj.headerEventTimer = duration;
 }
 
 /**
  * ジャックポットゲージを加算し、満タンになったら発動イベントを返す
+ * JP演出中・JP払い出し中・タワー崩壊由来のイベントでは絶対に加算しない
  */
-export function addJackpotGauge(sj, amount, settings = DEFAULT_SETTINGS) {
-  const target = Math.max(20, Number(settings.jpTarget) || DEFAULT_SETTINGS.jpTarget);
+export function addJackpotGauge(sj, amount, settings = DEFAULT_SETTINGS, options = {}) {
+  const target = Math.max(40, Number(settings.jpTarget) || DEFAULT_SETTINGS.jpTarget);
   const payout = Math.max(10, Number(settings.jpPayout) || DEFAULT_SETTINGS.jpPayout);
-  const gain = Math.max(0, amount);
+  const gain = Math.max(0, Number(amount) || 0);
 
-  // JP演出中は無限ループ防止のため緩やかに蓄積し、再発動を抑制
-  if (sj.jpCelebrationTimer > 0) {
-    sj.jpGauge = Math.min(target * 0.25, sj.jpGauge + gain * 0.2);
+  if (gain <= 0 || sj.jpCelebrationTimer > 0 || options.blocked) {
     return {
       triggered: false,
       payout: 0,
       starCoins: 0,
       jpCount: sj.jpCount,
+      added: 0,
     };
   }
 
   sj.jpGauge += gain;
 
   if (sj.jpGauge >= target) {
-    sj.jpGauge = Math.min(target - 1, sj.jpGauge - target);
+    sj.jpGauge = 0;
     sj.jpCount += 1;
-    sj.jpCelebrationTimer = 4.4;
-    const starCoins = Math.max(3, Math.round(payout * 0.2));
+    sj.jpCelebrationTimer = 4.0;
+    const starCoins = Math.min(3, Math.max(1, Math.round(payout * 0.1)));
     return {
       triggered: true,
       payout,
       starCoins,
       jpCount: sj.jpCount,
+      added: gain,
     };
   }
 
@@ -236,6 +213,7 @@ export function addJackpotGauge(sj, amount, settings = DEFAULT_SETTINGS) {
     payout: 0,
     starCoins: 0,
     jpCount: sj.jpCount,
+    added: gain,
   };
 }
 
@@ -253,8 +231,8 @@ export function stepSlotAndJackpot(sj, dt, settings = DEFAULT_SETTINGS, rng = Ma
   if (sj.jpCelebrationTimer > 0) {
     sj.jpCelebrationTimer = Math.max(0, sj.jpCelebrationTimer - dt);
   }
-  if (sj.bannerTimer > 0) {
-    sj.bannerTimer = Math.max(0, sj.bannerTimer - dt);
+  if (sj.headerEventTimer > 0) {
+    sj.headerEventTimer = Math.max(0, sj.headerEventTimer - dt);
   }
 
   if (sj.isSpinning) {
@@ -271,13 +249,13 @@ export function stepSlotAndJackpot(sj, dt, settings = DEFAULT_SETTINGS, rng = Ma
       }
     }
 
-    if (sj.spinning[0] && sj.spinTimer >= 0.50) {
+    if (sj.spinning[0] && sj.spinTimer >= 0.48) {
       sj.spinning[0] = false;
       sj.reels[0] = sj.targetReels[0];
       events.reelStopped.push(0);
     }
 
-    if (sj.spinning[1] && sj.spinTimer >= 0.98) {
+    if (sj.spinning[1] && sj.spinTimer >= 0.94) {
       sj.spinning[1] = false;
       sj.reels[1] = sj.targetReels[1];
       events.reelStopped.push(1);
@@ -286,13 +264,13 @@ export function stepSlotAndJackpot(sj, dt, settings = DEFAULT_SETTINGS, rng = Ma
       }
     }
 
-    const stop3At = sj.isReach ? 1.95 : 1.46;
+    const stop3At = sj.isReach ? 1.80 : 1.38;
     if (sj.spinning[2] && sj.spinTimer >= stop3At) {
       sj.spinning[2] = false;
       sj.reels[2] = sj.targetReels[2];
       events.reelStopped.push(2);
       sj.isSpinning = false;
-      sj.resultTimer = sj.pendingWinSymbol ? 1.45 : 0.72;
+      sj.resultTimer = sj.pendingWinSymbol ? 1.35 : 0.65;
 
       if (sj.pendingWinSymbol) {
         const sym = sj.pendingWinSymbol;
