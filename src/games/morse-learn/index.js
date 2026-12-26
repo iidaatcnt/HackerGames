@@ -142,24 +142,46 @@ const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const NUM_CHARS = '0123456789'.split('');
 const ALL_CHARS = [...ALPHA_CHARS, ...NUM_CHARS];
 
-// 中学1年生で習う身近な英単語に限定（英語のテストっぽくならないよう超定番だけ！）
+// 中学1年生で習う身近な英単語をたっぷり収録（毎回ランダム出題で答えを覚えられない！）
 const COMP_WORDS_3 = [
-  'CAT', 'DOG', 'PEN', 'BAG', 'CUP', 'BOX', 'BUS', 'BED',
-  'CAR', 'HAT', 'SUN', 'RED', 'BIG', 'HOT', 'RUN', 'EAT',
-  'TEN', 'SIX', 'DAY', 'BOY',
-];
-
-const COMP_WORDS_3_NUM = [
-  'CAT1', 'DOG2', 'PEN3', 'BAG4', 'CUP5', 'BOX6', 'BUS7', 'CAR8',
-  'HAT9', 'SUN0', 'RED1', 'BIG2', 'HOT3', 'RUN4', 'TEN5', 'BOY6',
-  'DAY7', 'BED8', 'SIX9', 'EAT0',
+  'CAT', 'DOG', 'PEN', 'BAG', 'CUP', 'BOX', 'BUS', 'BED', 'CAR', 'HAT',
+  'SUN', 'RED', 'BIG', 'HOT', 'RUN', 'EAT', 'TEN', 'SIX', 'DAY', 'BOY',
+  'CAP', 'MAP', 'TOP', 'FUN', 'SKY', 'SEA', 'TEA', 'EGG', 'HAM', 'JAM',
+  'PIE', 'ICE', 'KEY', 'TOY', 'ZOO', 'PIG', 'COW', 'FOX', 'ANT', 'BEE',
+  'BAT', 'FLY', 'EYE', 'EAR', 'ARM', 'LEG', 'MAN', 'MOM', 'DAD', 'SON',
+  'OLD', 'NEW', 'BAD', 'SAD', 'DRY', 'WET', 'SIT', 'CUT', 'GET', 'BUY',
+  'SAY', 'SEE', 'TRY', 'USE', 'ONE', 'TWO',
 ];
 
 const COMP_WORDS_56 = [
-  'HELLO', 'APPLE', 'MUSIC', 'HAPPY', 'WATER', 'GREEN', 'BLACK', 'WHITE',
-  'CHAIR', 'TABLE', 'HOUSE', 'PIANO', 'LUNCH', 'STUDY', 'TIGER', 'SMILE',
-  'SCHOOL', 'FRIEND', 'SUMMER', 'WINTER', 'TENNIS', 'SOCCER', 'FAMILY', 'ORANGE',
+  'HELLO', 'APPLE', 'MUSIC', 'HAPPY', 'WATER', 'GREEN', 'BLACK', 'WHITE', 'BROWN', 'CHAIR',
+  'TABLE', 'HOUSE', 'PIANO', 'LUNCH', 'STUDY', 'TIGER', 'SMILE', 'BREAD', 'SALAD', 'DRINK',
+  'FRUIT', 'LEMON', 'PEACH', 'GRAPE', 'MELON', 'CANDY', 'PIZZA', 'CURRY', 'SUSHI', 'SPORT',
+  'DANCE', 'WATCH', 'CLOCK', 'PHONE', 'RADIO', 'TRAIN', 'PLANE', 'RIVER', 'BEACH', 'CLOUD',
+  'EARTH', 'WORLD', 'DREAM', 'SLEEP', 'WRITE', 'SPEAK', 'THINK', 'CLEAN', 'SMALL', 'SHORT',
+  'YOUNG', 'LIGHT', 'NIGHT', 'TODAY', 'SEVEN', 'EIGHT', 'THREE', 'FIRST', 'CLASS', 'SWEET',
+  'SCHOOL', 'FRIEND', 'SUMMER', 'WINTER', 'SPRING', 'AUTUMN', 'TENNIS', 'SOCCER', 'FAMILY', 'FATHER',
+  'MOTHER', 'SISTER', 'ANIMAL', 'RABBIT', 'MONKEY', 'FLOWER', 'GARDEN', 'ORANGE', 'YELLOW', 'PURPLE',
+  'COFFEE', 'BANANA', 'TOMATO', 'POTATO', 'DINNER', 'LETTER', 'PENCIL', 'ERASER', 'GUITAR', 'CAMERA',
+  'WINDOW', 'STREET', 'MARKET', 'DOCTOR', 'SINGER', 'PLAYER', 'SUNDAY', 'MONDAY', 'FRIDAY', 'AUGUST',
+  'ELEVEN', 'TWELVE',
 ];
+
+function buildRandom3NumPool(size = 32) {
+  const words = shuffle(COMP_WORDS_3);
+  const out = [];
+  const used = new Set();
+  for (let i = 0; i < words.length && out.length < size; i++) {
+    const w = words[i];
+    const d = String(Math.floor(Math.random() * 10));
+    const item = Math.random() < 0.7 ? `${w}${d}` : `${d}${w}`;
+    if (!used.has(item)) {
+      used.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
 
 const COMPREHENSIVE_LEVELS = [
   {
@@ -167,7 +189,7 @@ const COMPREHENSIVE_LEVELS = [
     name: 'Lv.1 第1段階',
     title: 'アルファベット1文字（A〜Z）',
     desc: 'まずはA〜Zの1文字ずつをランダムで聴き分けよう！',
-    pool: ALPHA_CHARS,
+    getPool: () => ALPHA_CHARS,
     count: 10,
     choiceCount: 4,
     recWpm: 10,
@@ -176,9 +198,9 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv2',
     name: 'Lv.2 第2段階',
-    title: '中1英単語・3文字（CAT / PEN など）',
-    desc: '中1で習う3文字の身近な英単語を連続して聴き取ろう！',
-    pool: COMP_WORDS_3,
+    title: '中1英単語・3文字（66語からランダム）',
+    desc: '中1で習う3文字の身近な英単語を毎回ランダムに出題！',
+    getPool: () => COMP_WORDS_3,
     count: 10,
     choiceCount: 4,
     recWpm: 10,
@@ -187,9 +209,9 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv3',
     name: 'Lv.3 第3段階',
-    title: '中1英単語3文字＋数字1文字',
-    desc: '身近な3文字英単語に数字が1文字まじる！英数字ミックス練習',
-    pool: COMP_WORDS_3_NUM,
+    title: '中1英単語3文字＋数字1文字（毎回ランダム生成）',
+    desc: '66語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
+    getPool: () => buildRandom3NumPool(32),
     count: 10,
     choiceCount: 4,
     recWpm: 15,
@@ -198,9 +220,9 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv4',
     name: 'Lv.4 第4段階',
-    title: '中1英単語・5〜6文字（APPLE / SCHOOL など）',
-    desc: '中1でおなじみの5〜6文字英単語をリズムで聴き取る仕上げ！',
-    pool: COMP_WORDS_56,
+    title: '中1英単語・5〜6文字（102語からランダム）',
+    desc: '中1でおなじみの5〜6文字英単語102語から毎回ランダム出題！',
+    getPool: () => COMP_WORDS_56,
     count: 10,
     choiceCount: 4,
     recWpm: 15,
@@ -1810,7 +1832,8 @@ export function mount(container, ctx = {}) {
     state.compLevelId = levelId;
     const lv = getCompLevel(levelId);
     state.wpm = lv.recWpm;
-    const questions = buildQuizQuestions(lv.pool, lv.count, lv.choiceCount);
+    const pool = typeof lv.getPool === 'function' ? lv.getPool() : lv.pool;
+    const questions = buildQuizQuestions(pool, lv.count, lv.choiceCount);
     state.quiz = {
       isComprehensive: true,
       stageId: null,
