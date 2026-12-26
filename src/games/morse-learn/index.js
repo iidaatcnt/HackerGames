@@ -142,22 +142,23 @@ const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const NUM_CHARS = '0123456789'.split('');
 const ALL_CHARS = [...ALPHA_CHARS, ...NUM_CHARS];
 
+// 中学1年生で習う身近な英単語に限定（英語のテストっぽくならないよう超定番だけ！）
 const COMP_WORDS_3 = [
-  'SOS', 'CAT', 'DOG', 'SUN', 'TOP', 'MAP', 'KEY', 'FUN',
-  'RED', 'BOX', 'CUP', 'PEN', 'BUS', 'HAT', 'SKY', 'RUN',
-  'BIG', 'HOT', 'DAY', 'CAR',
+  'CAT', 'DOG', 'PEN', 'BAG', 'CUP', 'BOX', 'BUS', 'BED',
+  'CAR', 'HAT', 'SUN', 'RED', 'BIG', 'HOT', 'RUN', 'EAT',
+  'TEN', 'SIX', 'DAY', 'BOY',
 ];
 
 const COMP_WORDS_3_NUM = [
-  'CAT1', 'DOG2', 'SUN3', 'MAP4', 'TOP5', 'KEY6', 'RED7', 'BOX8',
-  'SKY9', 'BUS0', 'FUN3', 'HAT5', 'RUN7', 'CUP2', 'PEN4', 'CAR8',
-  '7SEN', 'JA1A', 'JH3K', 'CQ7S',
+  'CAT1', 'DOG2', 'PEN3', 'BAG4', 'CUP5', 'BOX6', 'BUS7', 'CAR8',
+  'HAT9', 'SUN0', 'RED1', 'BIG2', 'HOT3', 'RUN4', 'TEN5', 'BOY6',
+  'DAY7', 'BED8', 'SIX9', 'EAT0',
 ];
 
 const COMP_WORDS_56 = [
-  'HELLO', 'MUSIC', 'APPLE', 'RADIO', 'MORSE', 'WORLD', 'DREAM', 'STAR',
-  'SCHOOL', 'FRIEND', 'PLANET', 'ROCKET', 'SUMMER', 'DRAGON', 'GARDEN', 'BRIDGE',
-  'FUTURE', 'ORANGE', 'SILVER', 'GUITAR',
+  'HELLO', 'APPLE', 'MUSIC', 'HAPPY', 'WATER', 'GREEN', 'BLACK', 'WHITE',
+  'CHAIR', 'TABLE', 'HOUSE', 'PIANO', 'LUNCH', 'STUDY', 'TIGER', 'SMILE',
+  'SCHOOL', 'FRIEND', 'SUMMER', 'WINTER', 'TENNIS', 'SOCCER', 'FAMILY', 'ORANGE',
 ];
 
 const COMPREHENSIVE_LEVELS = [
@@ -175,8 +176,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv2',
     name: 'Lv.2 第2段階',
-    title: '3文字の英単語（CAT / SOS など）',
-    desc: '短い3文字の英単語を連続して聴き取るステップ！',
+    title: '中1英単語・3文字（CAT / PEN など）',
+    desc: '中1で習う3文字の身近な英単語を連続して聴き取ろう！',
     pool: COMP_WORDS_3,
     count: 10,
     choiceCount: 4,
@@ -186,8 +187,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv3',
     name: 'Lv.3 第3段階',
-    title: '英字3文字＋数字1文字（4文字）',
-    desc: '英字3文字に数字が1文字まじる！コールサインへの橋渡し',
+    title: '中1英単語3文字＋数字1文字',
+    desc: '身近な3文字英単語に数字が1文字まじる！英数字ミックス練習',
     pool: COMP_WORDS_3_NUM,
     count: 10,
     choiceCount: 4,
@@ -197,8 +198,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv4',
     name: 'Lv.4 第4段階',
-    title: '5〜6文字の英単語（HELLO / ROCKET など）',
-    desc: '長めの英単語をリズムで聴き取る総合仕上げチャレンジ！',
+    title: '中1英単語・5〜6文字（APPLE / SCHOOL など）',
+    desc: '中1でおなじみの5〜6文字英単語をリズムで聴き取る仕上げ！',
     pool: COMP_WORDS_56,
     count: 10,
     choiceCount: 4,
