@@ -156,6 +156,9 @@ const COMP_WORDS_3 = [
   'WEB', 'APP', 'NET', 'CPU', 'RAM', 'USB', 'URL', 'PDF', 'PNG', 'ZIP',
   'API', 'CSS', 'SQL', 'GIT', 'BOT', 'BUG', 'LOG', 'BIT', 'MAC', 'IOS',
   'DEV', 'LAB', 'TAB', 'PIN', 'TAG', 'SIM', 'PRO',
+  // アニメ・ゲームキャラ名（3文字）
+  'REI', 'REM', 'ACE', 'LAW', 'MEW', 'YOR', 'RIN', 'KAI', 'SAN', 'ASH',
+  'GOH', 'RYO', 'KEN',
 ];
 
 const COMP_WORDS_56 = [
@@ -177,6 +180,13 @@ const COMP_WORDS_56 = [
   'SWITCH', 'SOCKET', 'KERNEL', 'MODULE', 'OBJECT', 'STRING', 'NUMBER', 'ARRAY', 'DEBUG', 'ROBOT',
   'DRONE', 'LASER', 'CYBER', 'EMAIL', 'MOUSE', 'AUDIO', 'VIDEO', 'IMAGE', 'STEAM', 'LINUX',
   'CHROME', 'SAFARI', 'IPHONE', 'VSCODE', 'SIGNAL',
+  // アニメ・ゲームキャラ名（5〜6文字）
+  'LUFFY', 'SANJI', 'USOPP', 'ROBIN', 'BROOK', 'SHANKS', 'FRANKY', 'NARUTO', 'SASUKE', 'SAKURA',
+  'CONAN', 'NEZUKO', 'SHINJI', 'ASUKA', 'TOTORO', 'GOHAN', 'VEGETA', 'TRUNKS', 'BULMA', 'KIRITO',
+  'ASUNA', 'BAKUGO', 'SHOTO', 'MIKASA', 'ARMIN', 'ICHIGO', 'RUKIA', 'LUPIN', 'JIGEN', 'FUJIKO',
+  'NOBITA', 'SUNEO', 'EEVEE', 'MEWTWO', 'GENGAR', 'KIRBY', 'MARIO', 'LUIGI', 'ZELDA', 'SONIC',
+  'YOSHI', 'STEVE', 'HIMMEL', 'STARK', 'DENJI', 'POWER', 'MAKIMA', 'MEGUMI', 'NOBARA', 'SUKUNA',
+  'BOCCHI', 'HINATA', 'OIKAWA', 'ISAGI',
 ];
 
 function buildRandom3NumPool(size = 32) {
@@ -210,8 +220,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv2',
     name: 'Lv.2 第2段階',
-    title: '中1英単語＆IT用語・3文字（93語）',
-    desc: 'CAT・PENやWEB・CPU・APPなど3文字をランダム出題！',
+    title: '中1英単語・IT・アニメ3文字（106語）',
+    desc: 'CAT・WEB・ACE・MEWなど3文字を毎回ランダム出題！',
     getPool: () => COMP_WORDS_3,
     count: 10,
     choiceCount: 4,
@@ -222,7 +232,7 @@ const COMPREHENSIVE_LEVELS = [
     id: 'lv3',
     name: 'Lv.3 第3段階',
     title: '3文字単語＋数字1文字（毎回ランダム生成）',
-    desc: '93語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
+    desc: '106語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
     getPool: () => buildRandom3NumPool(32),
     count: 10,
     choiceCount: 4,
@@ -232,8 +242,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv4',
     name: 'Lv.4 第4段階',
-    title: '中1英単語＆IT用語・5〜6文字（147語）',
-    desc: 'APPLE・SCHOOLやGOOGLE・PYTHON・GITHUBまで147語から出題！',
+    title: '中1英単語・IT・アニメ5〜6文字（201語）',
+    desc: 'APPLE・GOOGLE・LUFFY・CONAN・NARUTOなど201語から出題！',
     getPool: () => COMP_WORDS_56,
     count: 10,
     choiceCount: 4,
