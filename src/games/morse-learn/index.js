@@ -786,18 +786,62 @@ const STYLES = `
   grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
   gap: 10px;
 }
+.mlrn-card-grid.is-compact {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
 .mlrn-char-card {
   border: 2px solid #e2e8f0;
   background: #ffffff;
-  border-radius: 18px;
-  padding: 14px 10px;
+  border-radius: 16px;
+  padding: 12px 8px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
   transition: all 0.16s ease;
   box-shadow: 0 4px 10px rgba(15, 23, 42, 0.04);
+}
+.mlrn-card-grid.is-compact .mlrn-char-card {
+  padding: 8px 6px;
+  gap: 4px;
+  border-radius: 13px;
+}
+.mlrn-char-card .mlrn-morse-bars {
+  gap: 4px;
+  max-width: 100%;
+  justify-content: center;
+}
+.mlrn-char-card .mlrn-dit {
+  width: 9px;
+  height: 9px;
+}
+.mlrn-char-card .mlrn-dah {
+  width: 19px;
+  height: 9px;
+}
+.mlrn-card-grid.is-compact .mlrn-char-big {
+  font-size: 26px;
+}
+.mlrn-card-grid.is-compact .mlrn-char-dots {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.mlrn-card-grid.is-compact .mlrn-char-kana {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 680px) {
+  .mlrn-card-grid.is-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .mlrn-char-card:hover {
   transform: translateY(-2px);
@@ -844,31 +888,31 @@ const STYLES = `
 .mlrn-spotlight {
   background: linear-gradient(135deg, #f0f9ff 0%, #fffbeb 100%);
   border: 2px solid #bae6fd;
-  border-radius: 18px;
-  padding: 14px 16px;
+  border-radius: 16px;
+  padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 .mlrn-spotlight-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   flex: 1;
   min-width: 220px;
 }
 .mlrn-spotlight-badge {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   background: #ffffff;
   border: 2px solid #38bdf8;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30px;
+  font-size: 26px;
   font-weight: 900;
   color: #0284c7;
   flex-shrink: 0;
@@ -2166,7 +2210,7 @@ export function mount(container, ctx = {}) {
         <button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="tab" data-tab="quiz">🎯 覚えたらテストへ →</button>
       </div>
 
-      <div class="mlrn-card-grid">
+      <div class="mlrn-card-grid${stage.chars.length >= 8 ? ' is-compact' : ''}">
         ${cardsHtml}
       </div>
     `;
