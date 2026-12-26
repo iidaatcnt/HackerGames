@@ -156,9 +156,10 @@ const COMP_WORDS_3 = [
   'WEB', 'APP', 'NET', 'CPU', 'RAM', 'USB', 'URL', 'PDF', 'PNG', 'ZIP',
   'API', 'CSS', 'SQL', 'GIT', 'BOT', 'BUG', 'LOG', 'BIT', 'MAC', 'IOS',
   'DEV', 'LAB', 'TAB', 'PIN', 'TAG', 'SIM', 'PRO',
-  // アニメ・ゲームキャラ名（3文字）
+  // アニメ・ゲームキャラ名＆日常ワード（3文字）
   'REI', 'REM', 'ACE', 'LAW', 'MEW', 'YOR', 'RIN', 'KAI', 'SAN', 'ASH',
-  'GOH', 'RYO', 'KEN',
+  'GOH', 'RYO', 'KEN', 'EVA', 'UFO', 'SOS', 'BBQ', 'GUM', 'SOY', 'ATM',
+  'GPS', 'LED', 'DVD', 'ANA', 'JAL', 'NHK',
 ];
 
 const COMP_WORDS_56 = [
@@ -174,19 +175,24 @@ const COMP_WORDS_56 = [
   'COFFEE', 'BANANA', 'TOMATO', 'POTATO', 'DINNER', 'LETTER', 'PENCIL', 'ERASER', 'GUITAR', 'CAMERA',
   'WINDOW', 'STREET', 'MARKET', 'DOCTOR', 'SINGER', 'PLAYER', 'SUNDAY', 'MONDAY', 'FRIDAY', 'AUGUST',
   'ELEVEN', 'TWELVE',
+  // 日常の食べ物・飲み物・身近なことば（5〜6文字）
+  'COCOA', 'RAMEN', 'GYOZA', 'MOCHI', 'CHOCO', 'DONUT', 'CREPE', 'PASTA', 'STEAK', 'JUICE',
+  'LATTE', 'MOCHA', 'MANGO', 'BERRY', 'BACON', 'TOAST', 'BENTO', 'SUGAR', 'HONEY', 'CHEESE',
+  'BUTTER', 'COOKIE', 'WAFFLE', 'MATCHA', 'BURGER', 'NOODLE', 'YOGURT', 'PEPPER', 'ONION', 'KIMONO',
+  'ONSEN', 'NINJA', 'KARATE', 'TOKYO', 'OSAKA', 'KYOTO', 'NAGOYA',
   // IT・プログラミング用語（5〜6文字）
   'GOOGLE', 'PYTHON', 'CODING', 'GITHUB', 'SERVER', 'ROUTER', 'CLIENT', 'SCRIPT', 'LAPTOP', 'TABLET',
   'SCREEN', 'CURSOR', 'BUTTON', 'PIXEL', 'BINARY', 'MEMORY', 'FOLDER', 'UPLOAD', 'SEARCH', 'STREAM',
   'SWITCH', 'SOCKET', 'KERNEL', 'MODULE', 'OBJECT', 'STRING', 'NUMBER', 'ARRAY', 'DEBUG', 'ROBOT',
   'DRONE', 'LASER', 'CYBER', 'EMAIL', 'MOUSE', 'AUDIO', 'VIDEO', 'IMAGE', 'STEAM', 'LINUX',
   'CHROME', 'SAFARI', 'IPHONE', 'VSCODE', 'SIGNAL',
-  // アニメ・ゲームキャラ名（5〜6文字）
-  'LUFFY', 'SANJI', 'USOPP', 'ROBIN', 'BROOK', 'SHANKS', 'FRANKY', 'NARUTO', 'SASUKE', 'SAKURA',
-  'CONAN', 'NEZUKO', 'SHINJI', 'ASUKA', 'TOTORO', 'GOHAN', 'VEGETA', 'TRUNKS', 'BULMA', 'KIRITO',
-  'ASUNA', 'BAKUGO', 'SHOTO', 'MIKASA', 'ARMIN', 'ICHIGO', 'RUKIA', 'LUPIN', 'JIGEN', 'FUJIKO',
-  'NOBITA', 'SUNEO', 'EEVEE', 'MEWTWO', 'GENGAR', 'KIRBY', 'MARIO', 'LUIGI', 'ZELDA', 'SONIC',
-  'YOSHI', 'STEVE', 'HIMMEL', 'STARK', 'DENJI', 'POWER', 'MAKIMA', 'MEGUMI', 'NOBARA', 'SUKUNA',
-  'BOCCHI', 'HINATA', 'OIKAWA', 'ISAGI',
+  // アニメ・ゲーム・特撮キャラ名（5〜6文字）
+  'GUNDAM', 'AMURO', 'GOEMON', 'GAMERA', 'ANPAN', 'LUFFY', 'SANJI', 'USOPP', 'ROBIN', 'BROOK',
+  'SHANKS', 'FRANKY', 'NARUTO', 'SASUKE', 'SAKURA', 'CONAN', 'NEZUKO', 'SHINJI', 'ASUKA', 'TOTORO',
+  'GOHAN', 'VEGETA', 'TRUNKS', 'BULMA', 'KIRITO', 'ASUNA', 'BAKUGO', 'SHOTO', 'MIKASA', 'ARMIN',
+  'ICHIGO', 'RUKIA', 'LUPIN', 'JIGEN', 'FUJIKO', 'NOBITA', 'SUNEO', 'EEVEE', 'MEWTWO', 'GENGAR',
+  'KIRBY', 'MARIO', 'LUIGI', 'ZELDA', 'SONIC', 'YOSHI', 'STEVE', 'HIMMEL', 'STARK', 'DENJI',
+  'POWER', 'MAKIMA', 'MEGUMI', 'NOBARA', 'SUKUNA', 'BOCCHI', 'HINATA', 'OIKAWA', 'ISAGI',
 ];
 
 function buildRandom3NumPool(size = 32) {
@@ -220,8 +226,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv2',
     name: 'Lv.2 第2段階',
-    title: '中1英単語・IT・アニメ3文字（106語）',
-    desc: 'CAT・WEB・ACE・MEWなど3文字を毎回ランダム出題！',
+    title: '日常・IT・アニメ3文字（119語）',
+    desc: 'CAT・WEB・UFO・EVA・ACEなど身近な3文字をランダム出題！',
     getPool: () => COMP_WORDS_3,
     count: 10,
     choiceCount: 4,
@@ -232,7 +238,7 @@ const COMPREHENSIVE_LEVELS = [
     id: 'lv3',
     name: 'Lv.3 第3段階',
     title: '3文字単語＋数字1文字（毎回ランダム生成）',
-    desc: '106語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
+    desc: '119語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
     getPool: () => buildRandom3NumPool(32),
     count: 10,
     choiceCount: 4,
@@ -242,8 +248,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv4',
     name: 'Lv.4 第4段階',
-    title: '中1英単語・IT・アニメ5〜6文字（201語）',
-    desc: 'APPLE・GOOGLE・LUFFY・CONAN・NARUTOなど201語から出題！',
+    title: '日常・食べ物・IT・アニメ5〜6文字（243語）',
+    desc: 'COCOA・RAMEN・GOOGLE・MARIO・LUPIN・GUNDAMなど243語から出題！',
     getPool: () => COMP_WORDS_56,
     count: 10,
     choiceCount: 4,
