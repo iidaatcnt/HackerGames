@@ -142,52 +142,90 @@ const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const NUM_CHARS = '0123456789'.split('');
 const ALL_CHARS = [...ALPHA_CHARS, ...NUM_CHARS];
 
+const COMP_WORDS_3 = [
+  'SOS', 'CAT', 'DOG', 'SUN', 'TOP', 'MAP', 'KEY', 'FUN',
+  'RED', 'BOX', 'CUP', 'PEN', 'BUS', 'HAT', 'SKY', 'RUN',
+  'BIG', 'HOT', 'DAY', 'CAR',
+];
+
+const COMP_WORDS_3_NUM = [
+  'CAT1', 'DOG2', 'SUN3', 'MAP4', 'TOP5', 'KEY6', 'RED7', 'BOX8',
+  'SKY9', 'BUS0', 'FUN3', 'HAT5', 'RUN7', 'CUP2', 'PEN4', 'CAR8',
+  '7SEN', 'JA1A', 'JH3K', 'CQ7S',
+];
+
+const COMP_WORDS_56 = [
+  'HELLO', 'MUSIC', 'APPLE', 'RADIO', 'MORSE', 'WORLD', 'DREAM', 'STAR',
+  'SCHOOL', 'FRIEND', 'PLANET', 'ROCKET', 'SUMMER', 'DRAGON', 'GARDEN', 'BRIDGE',
+  'FUTURE', 'ORANGE', 'SILVER', 'GUITAR',
+];
+
 const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv1',
-    name: 'Lv.1 ゆっくり',
-    title: '5 WPM（約25文字/分）・A〜Z 全26文字',
-    desc: 'かつての3アマ実技ペース！まずはゆっくり全26文字に慣れよう',
-    chars: ALPHA_CHARS,
+    name: 'Lv.1 第1段階',
+    title: 'アルファベット1文字（A〜Z）',
+    desc: 'まずはA〜Zの1文字ずつをランダムで聴き分けよう！',
+    pool: ALPHA_CHARS,
     count: 10,
     choiceCount: 4,
-    recWpm: 5,
+    recWpm: 10,
     color: '#10b981',
   },
   {
     id: 'lv2',
-    name: 'Lv.2 ふつう',
-    title: '10 WPM（約50文字/分）・A〜Z 全26文字',
-    desc: 'かつての2アマ実技ペース！テンポよくA〜Zを聴き分けよう',
-    chars: ALPHA_CHARS,
-    count: 12,
+    name: 'Lv.2 第2段階',
+    title: '3文字の英単語（CAT / SOS など）',
+    desc: '短い3文字の英単語を連続して聴き取るステップ！',
+    pool: COMP_WORDS_3,
+    count: 10,
     choiceCount: 4,
     recWpm: 10,
     color: '#0ea5e9',
   },
   {
     id: 'lv3',
-    name: 'Lv.3 はやめ',
-    title: '15 WPM（約75文字/分）・英数字 全36文字',
-    desc: 'かつての1アマ超えペース！A〜Z＋数字0〜9をまとめてテスト',
-    chars: ALL_CHARS,
-    count: 12,
+    name: 'Lv.3 第3段階',
+    title: '英字3文字＋数字1文字（4文字）',
+    desc: '英字3文字に数字が1文字まじる！コールサインへの橋渡し',
+    pool: COMP_WORDS_3_NUM,
+    count: 10,
     choiceCount: 4,
     recWpm: 15,
     color: '#8b5cf6',
   },
   {
     id: 'lv4',
-    name: 'Lv.4 マスター',
-    title: '20 WPM（約100文字/分）・英数字 全36文字（6択）',
-    desc: '上級交信・プロ級の高速CW！6択で挑む最終チャレンジ',
-    chars: ALL_CHARS,
-    count: 15,
-    choiceCount: 6,
-    recWpm: 20,
+    name: 'Lv.4 第4段階',
+    title: '5〜6文字の英単語（HELLO / ROCKET など）',
+    desc: '長めの英単語をリズムで聴き取る総合仕上げチャレンジ！',
+    pool: COMP_WORDS_56,
+    count: 10,
+    choiceCount: 4,
+    recWpm: 15,
     color: '#f59e0b',
   },
 ];
+
+function textToMorseCode(text) {
+  return String(text || '')
+    .toUpperCase()
+    .split('')
+    .map((ch) => (MORSE_DICT[ch] ? MORSE_DICT[ch].code : ''))
+    .filter(Boolean)
+    .join(' ');
+}
+
+function formatBreakdown(text) {
+  return String(text || '')
+    .toUpperCase()
+    .split('')
+    .map((ch) => {
+      const it = MORSE_DICT[ch];
+      return it ? `${ch}(${formatMorseDots(it.code)})` : ch;
+    })
+    .join(' ');
+}
 
 function escapeHtml(str) {
   return String(str)
@@ -229,12 +267,17 @@ function buildTimeline(code, wpm) {
   let cursor = 0;
   for (let i = 0; i < code.length; i++) {
     const ch = code[i];
+    if (ch === ' ') {
+      // 文字間スペース（初心者でも聴き分けやすいよう少しゆったり4.5ユニット相当）
+      cursor += unitSec * 3.5;
+      continue;
+    }
     if (ch !== '.' && ch !== '-') continue;
     const isDash = ch === '-';
     const durSec = isDash ? unitSec * 3 : unitSec * 1;
     segments.push({ index: i, startSec: cursor, durSec, isDash });
     cursor += durSec;
-    if (i < code.length - 1) {
+    if (i < code.length - 1 && code[i + 1] !== ' ') {
       cursor += unitSec * 1;
     }
   }
@@ -1766,7 +1809,7 @@ export function mount(container, ctx = {}) {
     state.compLevelId = levelId;
     const lv = getCompLevel(levelId);
     state.wpm = lv.recWpm;
-    const questions = buildQuizQuestions(lv.chars, lv.count, lv.choiceCount);
+    const questions = buildQuizQuestions(lv.pool, lv.count, lv.choiceCount);
     state.quiz = {
       isComprehensive: true,
       stageId: null,
@@ -1793,9 +1836,10 @@ export function mount(container, ctx = {}) {
   function playCurrentQuizAudio() {
     const q = state.quiz;
     if (!q || q.finished) return;
-    const item = MORSE_DICT[q.questions[q.index].target];
-    if (!item) return;
-    playMorseCode(item.code, state.wpm);
+    const target = q.questions[q.index].target;
+    const code = textToMorseCode(target);
+    if (!code) return;
+    playMorseCode(code, state.wpm);
   }
 
   function answerQuiz(choiceChar) {
@@ -2214,7 +2258,10 @@ export function mount(container, ctx = {}) {
               ${q.missed
                 .map((ch) => {
                   const it = MORSE_DICT[ch];
-                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${ch}">🔊 ${escapeHtml(ch)} (${escapeHtml(formatMorseDots(it.code))}) ${escapeHtml(it.gocho || '')}</button>`;
+                  const label = it
+                    ? `${ch} (${formatMorseDots(it.code)}) ${it.gocho || ''}`
+                    : `${ch}：${formatBreakdown(ch)}`;
+                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${escapeHtml(ch)}">🔊 ${escapeHtml(label)}</button>`;
                 })
                 .join('')}
             </div>
@@ -2254,16 +2301,17 @@ export function mount(container, ctx = {}) {
     }
 
     const current = q.questions[q.index];
-    const targetItem = MORSE_DICT[current.target];
+    const targetText = current.target;
+    const targetItem = MORSE_DICT[targetText] || null;
     const choicesHtml = current.choices
       .map((ch, idx) => {
         let cls = 'mlrn-choice-btn';
         if (q.answered) {
-          if (ch === current.target) cls += ' is-correct';
+          if (ch === targetText) cls += ' is-correct';
           else if (ch === q.selectedChoice) cls += ' is-wrong';
         }
         return `
-          <button type="button" class="${cls}" data-action="quiz-answer" data-char="${ch}" ${q.answered ? 'disabled' : ''}>
+          <button type="button" class="${cls}" data-action="quiz-answer" data-char="${escapeHtml(ch)}" ${q.answered ? 'disabled' : ''}>
             <span class="mlrn-choice-key">${idx + 1}</span>
             <span>${escapeHtml(ch)}</span>
           </button>
@@ -2274,13 +2322,24 @@ export function mount(container, ctx = {}) {
     const maxKey = current.choices.length;
     let feedbackHtml = `<span style="color:#64748b;font-size:13px;">音とLEDの光を聴いて当てよう！（1〜${maxKey}キー / Rで再生）</span>`;
     if (q.answered) {
-      const gochoBadge = targetItem.gocho
-        ? ` <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;">💡 ${escapeHtml(targetItem.gocho)}</span>`
-        : '';
-      feedbackHtml = q.lastCorrect
-        ? `<span class="mlrn-quiz-feedback is-ok">⭕ 正解！ ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）${gochoBadge}</span>`
-        : `<span class="mlrn-quiz-feedback is-ng">❌ 正解は ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）${gochoBadge}</span>`;
+      if (targetItem) {
+        const gochoBadge = targetItem.gocho
+          ? ` <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;">💡 ${escapeHtml(targetItem.gocho)}</span>`
+          : '';
+        feedbackHtml = q.lastCorrect
+          ? `<span class="mlrn-quiz-feedback is-ok">⭕ 正解！ ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）${gochoBadge}</span>`
+          : `<span class="mlrn-quiz-feedback is-ng">❌ 正解は ${escapeHtml(targetItem.char)} = ${escapeHtml(formatMorseDots(targetItem.code))}（${escapeHtml(targetItem.kana)}）${gochoBadge}</span>`;
+      } else {
+        const bd = formatBreakdown(targetText);
+        feedbackHtml = q.lastCorrect
+          ? `<span class="mlrn-quiz-feedback is-ok">⭕ 正解！ ${escapeHtml(targetText)} ＝ ${escapeHtml(bd)}</span>`
+          : `<span class="mlrn-quiz-feedback is-ng">❌ 正解は ${escapeHtml(targetText)} ＝ ${escapeHtml(bd)}</span>`;
+      }
     }
+
+    const promptText = targetText.length > 1
+      ? '📡 いま流れたモールス信号はどの単語・コード？'
+      : '📡 いま流れたモールス信号はどの文字？';
 
     return `
       <div class="mlrn-quiz-box">
@@ -2291,7 +2350,7 @@ export function mount(container, ctx = {}) {
         </div>
 
         <div class="mlrn-quiz-stage">
-          <div class="mlrn-quiz-prompt">📡 いま流れたモールス信号はどの文字？</div>
+          <div class="mlrn-quiz-prompt">${promptText}</div>
           <div class="mlrn-quiz-mid-row">
             <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
             <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">🔊 もう1回聴く (R)</button>
@@ -2354,7 +2413,10 @@ export function mount(container, ctx = {}) {
               ${q.missed
                 .map((ch) => {
                   const it = MORSE_DICT[ch];
-                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${ch}">🔊 ${escapeHtml(ch)} (${escapeHtml(formatMorseDots(it.code))}) ${escapeHtml(it.gocho || '')}</button>`;
+                  const label = it
+                    ? `${ch} (${formatMorseDots(it.code)}) ${it.gocho || ''}`
+                    : `${ch}：${formatBreakdown(ch)}`;
+                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${escapeHtml(ch)}">🔊 ${escapeHtml(label)}</button>`;
                 })
                 .join('')}
             </div>
@@ -2534,9 +2596,9 @@ export function mount(container, ctx = {}) {
         >
           <div class="mlrn-stage-head">
             <span>🏆 総合テスト</span>
-            ${compClearedCount > 0 ? `<span>✅${compClearedCount}/4</span>` : '<span class="mlrn-stage-opt">速度UP</span>'}
+            ${compClearedCount > 0 ? `<span>✅${compClearedCount}/4</span>` : '<span class="mlrn-stage-opt">4段階</span>'}
           </div>
-          <div class="mlrn-stage-chars">5〜20 WPM</div>
+          <div class="mlrn-stage-chars">1文字→単語</div>
         </button>
       `;
 
@@ -2580,7 +2642,7 @@ export function mount(container, ctx = {}) {
                 <h2>
                   ${
                     state.tab === 'comp'
-                      ? `<span style="color:#f59e0b;">🏆 総合テスト</span><span>スピード段階チャレンジ（5〜20 WPM）</span>`
+                      ? `<span style="color:#f59e0b;">🏆 総合テスト</span><span>1文字 → 3文字単語 → 数字まじり → 長い英単語</span>`
                       : `<span style="color:${stage.color};">${escapeHtml(stage.name)}</span><span>${escapeHtml(stage.title)}</span>${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}`
                   }
                 </h2>
@@ -2679,8 +2741,8 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'preview-char') {
-      const it = MORSE_DICT[btn.dataset.char];
-      if (it) playMorseCode(it.code, state.wpm);
+      const code = textToMorseCode(btn.dataset.char);
+      if (code) playMorseCode(code, state.wpm);
       return;
     }
     if (action === 'share') {
