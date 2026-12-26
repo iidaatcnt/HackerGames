@@ -46,6 +46,7 @@ import * as ohmCircuitLab from './ohm-circuit-lab/index.js';
 import * as snakeDash from './snake-dash/index.js';
 import * as morseTyping from './morse-typing/index.js';
 import * as coinPusher from './coin-pusher/index.js';
+import * as fieldGoalNfl from './field-goal-nfl/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -91,6 +92,7 @@ export const games = [
   snakeDash,
   morseTyping,
   coinPusher,
+  fieldGoalNfl,
 ];
 
 /**
