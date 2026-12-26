@@ -142,8 +142,9 @@ const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const NUM_CHARS = '0123456789'.split('');
 const ALL_CHARS = [...ALPHA_CHARS, ...NUM_CHARS];
 
-// 中学1年生で習う身近な英単語をたっぷり収録（毎回ランダム出題で答えを覚えられない！）
+// 中学1年生で習う身近な英単語＋プログラミング教室でおなじみのIT用語をたっぷり収録！
 const COMP_WORDS_3 = [
+  // 中1基本英単語
   'CAT', 'DOG', 'PEN', 'BAG', 'CUP', 'BOX', 'BUS', 'BED', 'CAR', 'HAT',
   'SUN', 'RED', 'BIG', 'HOT', 'RUN', 'EAT', 'TEN', 'SIX', 'DAY', 'BOY',
   'CAP', 'MAP', 'TOP', 'FUN', 'SKY', 'SEA', 'TEA', 'EGG', 'HAM', 'JAM',
@@ -151,9 +152,14 @@ const COMP_WORDS_3 = [
   'BAT', 'FLY', 'EYE', 'EAR', 'ARM', 'LEG', 'MAN', 'MOM', 'DAD', 'SON',
   'OLD', 'NEW', 'BAD', 'SAD', 'DRY', 'WET', 'SIT', 'CUT', 'GET', 'BUY',
   'SAY', 'SEE', 'TRY', 'USE', 'ONE', 'TWO',
+  // IT・プログラミング用語（3文字）
+  'WEB', 'APP', 'NET', 'CPU', 'RAM', 'USB', 'URL', 'PDF', 'PNG', 'ZIP',
+  'API', 'CSS', 'SQL', 'GIT', 'BOT', 'BUG', 'LOG', 'BIT', 'MAC', 'IOS',
+  'DEV', 'LAB', 'TAB', 'PIN', 'TAG', 'SIM', 'PRO',
 ];
 
 const COMP_WORDS_56 = [
+  // 中1基本英単語（5〜6文字）
   'HELLO', 'APPLE', 'MUSIC', 'HAPPY', 'WATER', 'GREEN', 'BLACK', 'WHITE', 'BROWN', 'CHAIR',
   'TABLE', 'HOUSE', 'PIANO', 'LUNCH', 'STUDY', 'TIGER', 'SMILE', 'BREAD', 'SALAD', 'DRINK',
   'FRUIT', 'LEMON', 'PEACH', 'GRAPE', 'MELON', 'CANDY', 'PIZZA', 'CURRY', 'SUSHI', 'SPORT',
@@ -165,6 +171,12 @@ const COMP_WORDS_56 = [
   'COFFEE', 'BANANA', 'TOMATO', 'POTATO', 'DINNER', 'LETTER', 'PENCIL', 'ERASER', 'GUITAR', 'CAMERA',
   'WINDOW', 'STREET', 'MARKET', 'DOCTOR', 'SINGER', 'PLAYER', 'SUNDAY', 'MONDAY', 'FRIDAY', 'AUGUST',
   'ELEVEN', 'TWELVE',
+  // IT・プログラミング用語（5〜6文字）
+  'GOOGLE', 'PYTHON', 'CODING', 'GITHUB', 'SERVER', 'ROUTER', 'CLIENT', 'SCRIPT', 'LAPTOP', 'TABLET',
+  'SCREEN', 'CURSOR', 'BUTTON', 'PIXEL', 'BINARY', 'MEMORY', 'FOLDER', 'UPLOAD', 'SEARCH', 'STREAM',
+  'SWITCH', 'SOCKET', 'KERNEL', 'MODULE', 'OBJECT', 'STRING', 'NUMBER', 'ARRAY', 'DEBUG', 'ROBOT',
+  'DRONE', 'LASER', 'CYBER', 'EMAIL', 'MOUSE', 'AUDIO', 'VIDEO', 'IMAGE', 'STEAM', 'LINUX',
+  'CHROME', 'SAFARI', 'IPHONE', 'VSCODE', 'SIGNAL',
 ];
 
 function buildRandom3NumPool(size = 32) {
@@ -198,8 +210,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv2',
     name: 'Lv.2 第2段階',
-    title: '中1英単語・3文字（66語からランダム）',
-    desc: '中1で習う3文字の身近な英単語を毎回ランダムに出題！',
+    title: '中1英単語＆IT用語・3文字（93語）',
+    desc: 'CAT・PENやWEB・CPU・APPなど3文字をランダム出題！',
     getPool: () => COMP_WORDS_3,
     count: 10,
     choiceCount: 4,
@@ -209,8 +221,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv3',
     name: 'Lv.3 第3段階',
-    title: '中1英単語3文字＋数字1文字（毎回ランダム生成）',
-    desc: '66語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
+    title: '3文字単語＋数字1文字（毎回ランダム生成）',
+    desc: '93語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
     getPool: () => buildRandom3NumPool(32),
     count: 10,
     choiceCount: 4,
@@ -220,8 +232,8 @@ const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv4',
     name: 'Lv.4 第4段階',
-    title: '中1英単語・5〜6文字（102語からランダム）',
-    desc: '中1でおなじみの5〜6文字英単語102語から毎回ランダム出題！',
+    title: '中1英単語＆IT用語・5〜6文字（147語）',
+    desc: 'APPLE・SCHOOLやGOOGLE・PYTHON・GITHUBまで147語から出題！',
     getPool: () => COMP_WORDS_56,
     count: 10,
     choiceCount: 4,
