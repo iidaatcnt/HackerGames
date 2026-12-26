@@ -146,11 +146,63 @@ const STAGES = [
   {
     id: 6,
     name: 'Stage 6',
-    title: '数字チャレンジ（任意）',
-    subtitle: 'すべて5符号！規則的な法則で0〜9もラクラク',
+    title: '数字チャレンジ（3アマ出題）',
+    subtitle: 'すべて5符号！3アマ試験（法規）にも出る0〜9を法則でマスター',
     chars: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
     color: '#06b6d4',
     optional: true,
+    badge: '3アマ',
+  },
+];
+
+const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const NUM_CHARS = '0123456789'.split('');
+const ALL_CHARS = [...ALPHA_CHARS, ...NUM_CHARS];
+
+const COMPREHENSIVE_LEVELS = [
+  {
+    id: 'lv1',
+    name: 'Lv.1 初級',
+    title: '前半まとめ（13文字）',
+    desc: 'Stage 1〜3の基本13文字をランダム出題',
+    chars: ['E', 'T', 'A', 'N', 'I', 'M', 'S', 'O', 'R', 'K', 'U', 'D', 'W'],
+    count: 10,
+    choiceCount: 4,
+    recWpm: 10,
+    color: '#10b981',
+  },
+  {
+    id: 'lv2',
+    name: 'Lv.2 中級',
+    title: 'A〜Z 全26文字',
+    desc: 'アルファベット全26文字の総合テスト',
+    chars: ALPHA_CHARS,
+    count: 12,
+    choiceCount: 4,
+    recWpm: 15,
+    color: '#0ea5e9',
+  },
+  {
+    id: 'lv3',
+    name: 'Lv.3 上級',
+    title: '3アマ範囲（英数字36文字・6択）',
+    desc: 'A〜Z＋数字0〜9の全36文字を6択で実戦演習',
+    chars: ALL_CHARS,
+    count: 15,
+    choiceCount: 6,
+    recWpm: 15,
+    color: '#8b5cf6',
+  },
+  {
+    id: 'lv4',
+    name: 'Lv.4 マスター',
+    title: '高速20 WPM（英数字36文字・6択）',
+    desc: '20 WPMの高速CWで全36文字に挑む最終試験！',
+    chars: ALL_CHARS,
+    count: 15,
+    choiceCount: 6,
+    recWpm: 20,
+    color: '#f59e0b',
   },
 ];
 
@@ -209,15 +261,17 @@ function buildTimeline(code, wpm) {
 function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { cleared: {}, bestQuiz: {}, keyedChars: {} };
+    if (!raw) return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {} };
     const parsed = JSON.parse(raw);
     return {
       cleared: parsed && typeof parsed.cleared === 'object' && parsed.cleared ? parsed.cleared : {},
       bestQuiz: parsed && typeof parsed.bestQuiz === 'object' && parsed.bestQuiz ? parsed.bestQuiz : {},
       keyedChars: parsed && typeof parsed.keyedChars === 'object' && parsed.keyedChars ? parsed.keyedChars : {},
+      compCleared: parsed && typeof parsed.compCleared === 'object' && parsed.compCleared ? parsed.compCleared : {},
+      compBest: parsed && typeof parsed.compBest === 'object' && parsed.compBest ? parsed.compBest : {},
     };
   } catch (_) {
-    return { cleared: {}, bestQuiz: {}, keyedChars: {} };
+    return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {} };
   }
 }
 
@@ -229,7 +283,7 @@ function saveProgress(progress) {
   }
 }
 
-function buildQuizQuestions(stageChars, count = QUIZ_LENGTH) {
+function buildQuizQuestions(stageChars, count = QUIZ_LENGTH, choiceCount = 4) {
   const pool = [];
   let bag = shuffle(stageChars);
   let lastChar = null;
@@ -243,7 +297,7 @@ function buildQuizQuestions(stageChars, count = QUIZ_LENGTH) {
     }
     const target = bag.shift();
     lastChar = target;
-    const others = shuffle(stageChars.filter((c) => c !== target)).slice(0, 3);
+    const others = shuffle(stageChars.filter((c) => c !== target)).slice(0, Math.max(3, choiceCount - 1));
     const choices = shuffle([target, ...others]);
     pool.push({
       target,
@@ -1268,6 +1322,68 @@ const STYLES = `
   z-index: 999;
   pointer-events: none;
 }
+.mlrn-comp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mlrn-comp-card {
+  text-align: left;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mlrn-comp-card:hover {
+  border-color: var(--lv-color, #0ea5e9);
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+.mlrn-comp-card.is-active {
+  border-color: var(--lv-color, #0ea5e9);
+  background: #f0f9ff;
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.14);
+}
+.mlrn-comp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 900;
+}
+.mlrn-comp-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-comp-desc {
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.4;
+}
+.mlrn-comp-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+  margin-top: 2px;
+}
+.mlrn-choices.is-six {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 600px) {
+  .mlrn-comp-grid { grid-template-columns: 1fr; }
+  .mlrn-choices.is-six { grid-template-columns: repeat(2, 1fr); }
+}
 `;
 
 export function mount(container, ctx = {}) {
@@ -1457,7 +1573,8 @@ export function mount(container, ctx = {}) {
   // =========================================================
   const state = {
     stageId: 1,
-    tab: 'learn', // 'learn' | 'quiz' | 'key'
+    tab: 'learn', // 'learn' | 'quiz' | 'key' | 'comp'
+    compLevelId: 'lv1',
     wpm: 10,
     progress: loadProgress(),
     selectedChar: 'E',
@@ -1582,15 +1699,52 @@ export function mount(container, ctx = {}) {
   }
 
   // =========================================================
-  // Tab 2: Mini Quiz Logic (8 Questions)
+  // Tab 2 & Tab 4: Mini Quiz & Comprehensive Test Logic
   // =========================================================
+  function getCompLevel(levelId = state.compLevelId) {
+    return COMPREHENSIVE_LEVELS.find((l) => l.id === levelId) || COMPREHENSIVE_LEVELS[0];
+  }
+
   function startQuiz() {
     stopScheduledCw();
     stopLiveKeyTone();
     const stage = getStage();
-    const questions = buildQuizQuestions(stage.chars, QUIZ_LENGTH);
+    const questions = buildQuizQuestions(stage.chars, QUIZ_LENGTH, 4);
     state.quiz = {
+      isComprehensive: false,
       stageId: stage.id,
+      levelId: null,
+      choiceCount: 4,
+      questions,
+      index: 0,
+      correct: 0,
+      combo: 0,
+      maxCombo: 0,
+      score: 0,
+      answered: false,
+      lastCorrect: false,
+      selectedChoice: null,
+      missed: [],
+      finished: false,
+      clearAchieved: false,
+      submitRes: null,
+    };
+    render();
+    safeTimeout(() => playCurrentQuizAudio(), 260);
+  }
+
+  function startComprehensive(levelId = state.compLevelId) {
+    stopScheduledCw();
+    stopLiveKeyTone();
+    state.compLevelId = levelId;
+    const lv = getCompLevel(levelId);
+    state.wpm = lv.recWpm;
+    const questions = buildQuizQuestions(lv.chars, lv.count, lv.choiceCount);
+    state.quiz = {
+      isComprehensive: true,
+      stageId: null,
+      levelId: lv.id,
+      choiceCount: lv.choiceCount,
       questions,
       index: 0,
       correct: 0,
@@ -1645,7 +1799,7 @@ export function mount(container, ctx = {}) {
     render();
 
     safeTimeout(() => {
-      if (!state.quiz || state.quiz !== q || state.tab !== 'quiz') return;
+      if (!state.quiz || state.quiz !== q || (state.tab !== 'quiz' && state.tab !== 'comp')) return;
       if (q.index + 1 < q.questions.length) {
         q.index += 1;
         q.answered = false;
@@ -1667,15 +1821,27 @@ export function mount(container, ctx = {}) {
     const isCleared = accuracy >= CLEAR_THRESHOLD;
     q.clearAchieved = isCleared;
 
-    if (isCleared) {
-      q.score += accuracy === 1 ? 500 : 300;
-      state.progress.cleared[q.stageId] = true;
+    if (q.isComprehensive && q.levelId) {
+      if (isCleared) {
+        q.score += accuracy === 1 ? 700 : 400;
+        state.progress.compCleared[q.levelId] = true;
+      }
+      const prevBest = state.progress.compBest[q.levelId] || 0;
+      if (q.correct > prevBest) {
+        state.progress.compBest[q.levelId] = q.correct;
+      }
+      saveProgress(state.progress);
+    } else {
+      if (isCleared) {
+        q.score += accuracy === 1 ? 500 : 300;
+        state.progress.cleared[q.stageId] = true;
+      }
+      const prevBest = state.progress.bestQuiz[q.stageId] || 0;
+      if (q.correct > prevBest) {
+        state.progress.bestQuiz[q.stageId] = q.correct;
+      }
+      saveProgress(state.progress);
     }
-    const prevBest = state.progress.bestQuiz[q.stageId] || 0;
-    if (q.correct > prevBest) {
-      state.progress.bestQuiz[q.stageId] = q.correct;
-    }
-    saveProgress(state.progress);
 
     // Stage mastery bonus
     const totalCleared = Object.keys(state.progress.cleared).filter((k) => state.progress.cleared[k]).length;
@@ -1874,6 +2040,9 @@ export function mount(container, ctx = {}) {
 
     if (state.tab === 'quiz') {
       startQuiz();
+    } else if (state.tab === 'comp') {
+      state.tab = 'learn';
+      render();
     } else {
       render();
     }
@@ -1891,6 +2060,9 @@ export function mount(container, ctx = {}) {
 
     if (tab === 'quiz') {
       startQuiz();
+    } else if (tab === 'comp') {
+      state.quiz = null;
+      render();
     } else if (tab === 'key') {
       const stage = getStage();
       if (!stage.chars.includes(state.keyTarget)) {
@@ -2043,6 +2215,11 @@ export function mount(container, ctx = {}) {
                 ? `<button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="next-stage" data-stage="${nextStage.id}">🚀 ${escapeHtml(nextStage.name)}へ進む</button>`
                 : ''
             }
+            ${
+              stage.id >= 5
+                ? `<button type="button" class="mlrn-btn mlrn-btn-primary" data-action="tab" data-tab="comp">🏆 総合テストへ挑戦</button>`
+                : ''
+            }
             <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="share">📋 Discord結果をコピー</button>
           </div>
         </div>
@@ -2067,7 +2244,8 @@ export function mount(container, ctx = {}) {
       })
       .join('');
 
-    let feedbackHtml = '<span style="color:#64748b;font-size:13px;">音とLEDの光を聴いて当てよう！（1〜4キー / Rで再生）</span>';
+    const maxKey = current.choices.length;
+    let feedbackHtml = `<span style="color:#64748b;font-size:13px;">音とLEDの光を聴いて当てよう！（1〜${maxKey}キー / Rで再生）</span>`;
     if (q.answered) {
       const gochoBadge = targetItem.gocho
         ? ` <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;">💡 ${escapeHtml(targetItem.gocho)}</span>`
@@ -2094,10 +2272,101 @@ export function mount(container, ctx = {}) {
           <div class="mlrn-quiz-feedback">${feedbackHtml}</div>
         </div>
 
-        <div class="mlrn-choices">
+        <div class="mlrn-choices${current.choices.length > 4 ? ' is-six' : ''}">
           ${choicesHtml}
         </div>
       </div>
+    `;
+  }
+
+  function renderCompTab() {
+    const q = state.quiz && state.quiz.isComprehensive ? state.quiz : null;
+    const lv = getCompLevel(q ? q.levelId : state.compLevelId);
+
+    if (!q) {
+      const cardsHtml = COMPREHENSIVE_LEVELS.map((item) => {
+        const cleared = Boolean(state.progress.compCleared?.[item.id]);
+        const best = state.progress.compBest?.[item.id] || 0;
+        const active = item.id === state.compLevelId;
+        return `
+          <button type="button" class="mlrn-comp-card${active ? ' is-active' : ''}" style="--lv-color:${item.color};" data-action="start-comp" data-level="${item.id}">
+            <div class="mlrn-comp-head">
+              <span style="color:${item.color};">${escapeHtml(item.name)}</span>
+              <span>${cleared ? '✅ クリア済' : '▶ 挑戦する'}</span>
+            </div>
+            <div class="mlrn-comp-title">${escapeHtml(item.title)}</div>
+            <div class="mlrn-comp-desc">${escapeHtml(item.desc)}</div>
+            <div class="mlrn-comp-meta">
+              <span>📝 全${item.count}問（${item.choiceCount}択）</span>
+              <span>⚡ ${item.recWpm} WPM</span>
+              ${best > 0 ? `<span>🏆 最高 ${best}/${item.count}</span>` : ''}
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div>
+          <div style="font-size:12.5px;font-weight:800;color:#475569;margin-bottom:8px;">
+            🏆 段階的にレベルアップ！アマチュア無線3級（法規）の出題範囲（A〜Z＋数字0〜9）まで総仕上げできます。
+          </div>
+          <div class="mlrn-comp-grid">${cardsHtml}</div>
+        </div>
+      `;
+    }
+
+    if (q.finished) {
+      const pct = Math.round((q.correct / q.questions.length) * 100);
+      const curIdx = COMPREHENSIVE_LEVELS.findIndex((l) => l.id === lv.id);
+      const nextLv = curIdx >= 0 ? COMPREHENSIVE_LEVELS[curIdx + 1] : null;
+      const missHtml = q.missed.length
+        ? `
+          <div class="mlrn-miss-list">
+            <div class="mlrn-miss-title">復習しよう（タップで音を聴けるよ）</div>
+            <div class="mlrn-miss-chips">
+              ${q.missed
+                .map((ch) => {
+                  const it = MORSE_DICT[ch];
+                  return `<button type="button" class="mlrn-miss-chip" data-action="preview-char" data-char="${ch}">🔊 ${escapeHtml(ch)} (${escapeHtml(formatMorseDots(it.code))}) ${escapeHtml(it.gocho || '')}</button>`;
+                })
+                .join('')}
+            </div>
+          </div>
+        `
+        : '';
+
+      return `
+        <div class="mlrn-result-card">
+          <div class="mlrn-result-badge ${q.clearAchieved ? 'is-clear' : 'is-retry'}">
+            ${q.clearAchieved ? `🎉 ${escapeHtml(lv.name)} クリア！（80%以上達成）` : `あと少し！80%以上で ${escapeHtml(lv.name)} クリア！`}
+          </div>
+          <div class="mlrn-result-score">${q.correct} / ${q.questions.length} 正解（${pct}%）</div>
+          <div class="mlrn-result-meta">
+            <span>🏆 獲得スコア：${q.score} 点</span>
+            <span>🔥 最大コンボ：${q.maxCombo}</span>
+            <span>⚡ ${state.wpm} WPM</span>
+          </div>
+          ${missHtml}
+          <div class="mlrn-result-actions">
+            <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="start-comp" data-level="${lv.id}">🔁 もう1回（${escapeHtml(lv.name)}）</button>
+            ${
+              nextLv
+                ? `<button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="start-comp" data-level="${nextLv.id}">🚀 ${escapeHtml(nextLv.name)}へ進む</button>`
+                : ''
+            }
+            <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="comp-menu">📋 レベル選択に戻る</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Active comprehensive quiz question (reuses renderQuizTab's clean UI!)
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;font-weight:800;color:#475569;">
+        <span style="color:${lv.color};">🏆 ${escapeHtml(lv.name)}：${escapeHtml(lv.title)}（${state.wpm} WPM）</span>
+        <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:3px 9px;font-size:11px;" data-action="comp-menu">← レベル選択</button>
+      </div>
+      ${renderQuizTab(getStage())}
     `;
   }
 
@@ -2219,7 +2488,7 @@ export function mount(container, ctx = {}) {
         >
           <div class="mlrn-stage-head">
             <span>${escapeHtml(s.name)}</span>
-            ${cleared ? '<span>✅</span>' : s.optional ? '<span class="mlrn-stage-opt">任意</span>' : ''}
+            ${cleared ? '<span>✅</span>' : s.badge ? `<span class="mlrn-stage-opt">${escapeHtml(s.badge)}</span>` : s.optional ? '<span class="mlrn-stage-opt">任意</span>' : ''}
           </div>
           <div class="mlrn-stage-chars">${escapeHtml(preview)}</div>
         </button>
@@ -2229,6 +2498,7 @@ export function mount(container, ctx = {}) {
     let tabBodyHtml = '';
     if (state.tab === 'learn') tabBodyHtml = renderLearnTab(stage);
     else if (state.tab === 'quiz') tabBodyHtml = renderQuizTab(stage);
+    else if (state.tab === 'comp') tabBodyHtml = renderCompTab();
     else tabBodyHtml = renderKeyTab(stage);
 
     container.innerHTML = `
@@ -2277,6 +2547,9 @@ export function mount(container, ctx = {}) {
                 </button>
                 <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'key' ? ' is-active' : ''}" data-action="tab" data-tab="key">
                   <span>🎹</span><span>③ 電鍵</span>
+                </button>
+                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'comp' ? ' is-active' : ''}" data-action="tab" data-tab="comp">
+                  <span>🏆</span><span>④ 総合</span>
                 </button>
               </div>
             </div>
@@ -2341,6 +2614,20 @@ export function mount(container, ctx = {}) {
     if (action === 'restart-quiz') {
       playSfx('click');
       startQuiz();
+      return;
+    }
+    if (action === 'start-comp') {
+      playSfx('click');
+      state.tab = 'comp';
+      startComprehensive(btn.dataset.level || state.compLevelId);
+      return;
+    }
+    if (action === 'comp-menu') {
+      stopScheduledCw();
+      playSfx('click');
+      state.tab = 'comp';
+      state.quiz = null;
+      render();
       return;
     }
     if (action === 'preview-char') {
@@ -2422,7 +2709,7 @@ export function mount(container, ctx = {}) {
         if (it) playMorseCode(it.code, state.wpm);
         return;
       }
-    } else if (state.tab === 'quiz') {
+    } else if (state.tab === 'quiz' || state.tab === 'comp') {
       const q = state.quiz;
       if (q && !q.finished) {
         if (e.key === 'r' || e.key === 'R') {
@@ -2431,7 +2718,8 @@ export function mount(container, ctx = {}) {
           return;
         }
         const num = Number(e.key);
-        if (num >= 1 && num <= 4 && !q.answered) {
+        const maxChoice = q.questions[q.index].choices.length;
+        if (num >= 1 && num <= maxChoice && !q.answered) {
           const ch = q.questions[q.index].choices[num - 1];
           if (ch) {
             e.preventDefault();
