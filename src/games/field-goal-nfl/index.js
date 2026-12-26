@@ -2,26 +2,24 @@
  * HackerGames スポーツ・アクション
  * 『NFL フィールドゴール・クラッチ』
  *
- * 風・距離・ハッシュ位置・蹴る強さ・ディフェンスのブロック圧力を読み切って
- * 決勝フィールドゴールを叩き込む、NFLファン垂涎の本格キックゲーム！
+ * 鳥瞰図（SkyCam）で距離と風を一望 → キッカー目線へ滑らかに降りてくる本格NFL演出！
+ * ロングスナッパー → 片膝ホルダーがボールを押さえる → 味方OL vs 敵DLの攻防の中で蹴り抜く！
  * - 外部ライブラリ・外部画像ゼロ（Vanilla JS + Canvas 2D + Web Audio API + Scoped CSS `fgn-`）
- * - 3Dパースのスタジアム描画（ヤードライン / ハッシュマーク / Y字ゴールポスト / 揺れる風リボン / 突進するディフェンス）
- * - 実寸比NFL物理演算（クロスバー10ft=3.33yd / ポスト幅18.5ft=6.17yd / 重力 / 横風・向かい風・追い風 / DOINKバー直撃判定）
- * - 2モード：
- *   1) 🏆 10本クラッチ試合（28ydチップショット〜65yd記録級サヨナラキック、雪・強風スタジアム、ブロック圧力アップ）
- *   2) 🎯 フリー練習（距離20〜66yd / 風速 / ハッシュ位置 / ディフェンス有無を自由に設定）
- * - PC（←/→エイム + Spaceキック + P一時停止）＆ スマホ（画面ドラッグ + タップボタン）完全両対応
+ * - 3Dカメラ補間（鳥瞰図 SkyCam ⇄ キッカー目線、いつでもVキー/ボタンで俯瞰確認可能）
+ * - 実寸比NFL物理演算（クロスバー10ft=3.33yd / ポスト幅18.5ft=6.17yd / 重力 / 横風・向かい風・追い風 / DOINKバー直撃）
+ * - ホルダー（片膝キャッチ＆押さえ）・ロングスナップ飛行・キッカー助走・味方OL vs 敵DL・審判シグナル
+ * - 2モード：🏆 10本クラッチ試合（28yd〜64ydサヨナラ決勝） / 🎯 フリー練習
  */
 
 export const meta = {
   id: 'field-goal-nfl',
   title: 'NFL フィールドゴール・クラッチ',
-  subtitle: '風・距離・ハッシュ・突進ディフェンスを読み切れ！DOINKもある本格NFLキック',
+  subtitle: '鳥瞰図で距離と風を読み、ホルダーが押さえたボールを叩き込め！DOINKもある本格NFLキック',
   category: 'action',
   grade: ['all'],
   playTime: 'short',
   tags: ['アメフト', 'NFL', 'スポーツ', 'アクション'],
-  controls: '←/→で狙い・Space/タップでキック',
+  controls: '←/→で狙い・Space/タップでキック・Vで鳥瞰図',
   accent: '#15803d',
   emoji: '🏈',
   concierge: {
@@ -37,10 +35,10 @@ const W = 680;
 const H = 430;
 
 // NFL公式規格（ヤード単位）
-const GRAVITY = 10.72; // 9.8 m/s^2 in yards/s^2
-const CROSSBAR_Y = 3.33; // 10 feet
-const UPRIGHT_HALF_W = 3.08; // 18.5 feet / 2
-const UPRIGHT_TOP_Y = 11.67; // 35 feet
+const GRAVITY = 10.72;
+const CROSSBAR_Y = 3.33;
+const UPRIGHT_HALF_W = 3.08;
+const UPRIGHT_TOP_Y = 11.67;
 const LOS_Z = 7.0; // スクリメージラインはホルダーの7ヤード前方
 
 const STADIUMS = {
@@ -50,10 +48,9 @@ const STADIUMS = {
   snow: { name: 'FROZEN TUNDRA', skyTop: '#475569', skyBot: '#cbd5e1', crowd: '#334155', turfA: '#1e7a46', turfB: '#19693c', snow: true },
 };
 
-// 10本クラッチチャレンジのシナリオ
 const CLUTCH_SCENARIOS = [
-  { kick: 1, label: '1Q 08:12', dist: 28, hash: 0, windX: 2, windZ: 0, rushSec: 4.4, defLevel: 1, stadium: 'sunny', note: 'まずはウォーミングアップ！落ち着いて決めよう' },
-  { kick: 2, label: '1Q 02:45', dist: 34, hash: -2.2, windX: -5, windZ: 0, rushSec: 4.1, defLevel: 1, stadium: 'sunny', note: '左ハッシュ＋左からの風。やや右を狙おう' },
+  { kick: 1, label: '1Q 08:12', dist: 28, hash: 0, windX: 2, windZ: 0, rushSec: 4.5, defLevel: 1, stadium: 'sunny', note: 'まずはウォーミングアップ！落ち着いて決めよう' },
+  { kick: 2, label: '1Q 02:45', dist: 34, hash: -2.2, windX: -5, windZ: 0, rushSec: 4.2, defLevel: 1, stadium: 'sunny', note: '左ハッシュ＋左からの風。やや右を狙おう' },
   { kick: 3, label: '2Q 09:30', dist: 39, hash: 2.2, windX: 7, windZ: 2, rushSec: 3.9, defLevel: 2, stadium: 'sunny', note: '右へ流れる7MPHの横風！左寄りに狙いを補正' },
   { kick: 4, label: '2Q 00:04', dist: 44, hash: 0, windX: -9, windZ: -4, rushSec: 3.6, defLevel: 2, stadium: 'night', note: '前半終了間際！向かい風なので強めに蹴ろう' },
   { kick: 5, label: '3Q 06:18', dist: 48, hash: -2.4, windX: 11, windZ: 0, rushSec: 3.4, defLevel: 2, stadium: 'windy', note: '強風スタジアム突入！リボンをよく見て狙え' },
@@ -63,6 +60,10 @@ const CLUTCH_SCENARIOS = [
   { kick: 9, label: '4Q 00:24', dist: 60, hash: 2.2, windX: 15, windZ: 6, rushSec: 2.75, defLevel: 4, stadium: 'night', note: '60ヤード級の超ロング！追い風を味方につけろ' },
   { kick: 10, label: '4Q 00:03', dist: 64, hash: 0, windX: -11, windZ: 8, rushSec: 2.65, defLevel: 4, stadium: 'night', note: '🔥 サヨナラ決勝64yd！決めればNFLの伝説だ！' },
 ];
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 function injectStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -142,7 +143,7 @@ function injectStyles() {
 
     .fgn-main {
       display: grid;
-      grid-template-columns: 1fr 228px;
+      grid-template-columns: 1fr 232px;
       gap: 10px;
       align-items: start;
     }
@@ -199,7 +200,7 @@ function injectStyles() {
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
     }
     .fgn-box {
       background: rgba(30, 41, 59, 0.8);
@@ -228,12 +229,12 @@ function injectStyles() {
 
     .fgn-kick-btn {
       width: 100%;
-      height: 58px;
+      height: 56px;
       border: none;
       border-radius: 13px;
       background: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
       color: #ffffff;
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 900;
       cursor: pointer;
       box-shadow: 0 5px 0 #14532d, 0 8px 18px rgba(22, 163, 74, 0.35);
@@ -331,7 +332,6 @@ export function mount(container, ctx = {}) {
   };
   const shareApi = ctx.share || { copyResult: async () => false };
 
-  // Web Audio for authentic kick thump & metallic DOINK!
   let audioCtx = null;
   function playKickSfx(kind) {
     try {
@@ -344,20 +344,31 @@ export function mount(container, ctx = {}) {
       if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
       const now = audioCtx.currentTime;
 
-      if (kind === 'thump') {
+      if (kind === 'snap') {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.08);
+        g.gain.setValueAtTime(0.22, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      } else if (kind === 'thump') {
         const osc = audioCtx.createOscillator();
         const g = audioCtx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(145, now);
-        osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-        g.gain.setValueAtTime(0.35, now);
+        osc.frequency.exponentialRampToValueAtTime(40, now + 0.14);
+        g.gain.setValueAtTime(0.38, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
         osc.connect(g);
         g.connect(audioCtx.destination);
         osc.start(now);
         osc.stop(now + 0.17);
       } else if (kind === 'doink') {
-        // Metallic upright CLANG!
         [410, 622, 985].forEach((freq, i) => {
           const osc = audioCtx.createOscillator();
           const g = audioCtx.createGain();
@@ -388,8 +399,9 @@ export function mount(container, ctx = {}) {
 
   // State
   let gameMode = 'clutch'; // 'clutch' | 'practice'
-  let phase = 'intro'; // 'intro' | 'aim' | 'power' | 'accuracy' | 'flight' | 'result' | 'summary'
-  let kickIdx = 0; // 0..9 in clutch
+  // phase: 'intro' | 'overview' | 'aim' | 'power' | 'accuracy' | 'flight' | 'result' | 'summary'
+  let phase = 'intro';
+  let kickIdx = 0;
   let totalScore = 0;
   let madeCount = 0;
   let streak = 0;
@@ -398,44 +410,47 @@ export function mount(container, ctx = {}) {
   let paused = false;
   let destroyed = false;
 
-  // Practice custom settings
+  // Camera state: camT = 0 (Bird's-Eye SkyCam) -> 1 (Kicker's Eye)
+  let camT = 0;
+  let overviewTimer = 0;
+  let manualBirdEye = false; // Vキー / ボタンでいつでも鳥瞰図チェック
+
   const practice = {
     dist: 42,
     windX: 8,
     windZ: 0,
-    hash: 0, // -2.4, 0, 2.4
+    hash: 0,
     defOn: true,
     stadium: 'sunny',
   };
 
-  // Active kick parameters
   let cur = {
     label: '1Q 08:12',
     dist: 28,
     hash: 0,
     windX: 2,
     windZ: 0,
-    rushSec: 4.4,
+    rushSec: 4.5,
     defLevel: 1,
     stadium: 'sunny',
     note: '',
   };
 
-  // Player controls & meters
-  let aimDeg = 0; // -22..+22 degrees
-  let meterPower = 0; // 0..1
+  let aimDeg = 0;
+  let meterPower = 0;
   let meterPowerDir = 1;
   let lockedPower = 0;
-  let meterAcc = 0; // -1..+1 (0 is sweet spot)
+  let meterAcc = -1;
   let meterAccDir = 1;
   let lockedAcc = 0;
-  let rushElapsed = 0; // seconds since snap
+  let rushElapsed = 0;
+  let snapAnim = 0; // 0 (at LS) -> 1 (held by Holder!)
+  let kickerStep = 0; // 0 (ready behind) -> 1 (follow-through at ball!)
 
-  // Ball 3D physics
-  let ball = null; // { x, y, z, vx, vy, vz, spin, trail: [], doinked, doinkGood, blocked }
-  let defenders = []; // [{ x, z, baseX, jumpY, speed }]
-  let resultInfo = null; // { good, title, sub, pts, doink }
-  let resultTimer = 0;
+  let ball = null;
+  let blockers = []; // 味方オフェンスライン (OL)
+  let defenders = []; // 相手ディフェンスライン (DL)
+  let resultInfo = null;
   let shakeTime = 0;
   let snowflakes = Array.from({ length: 48 }, () => ({
     x: Math.random() * W,
@@ -444,7 +459,7 @@ export function mount(container, ctx = {}) {
     s: 20 + Math.random() * 45,
   }));
 
-  let aimHoldDir = 0; // -1 | 0 | 1
+  let aimHoldDir = 0;
   let rafId = null;
   let lastNow = performance.now();
   const cleanupFns = [];
@@ -454,7 +469,7 @@ export function mount(container, ctx = {}) {
   container.innerHTML = '';
   container.appendChild(root);
 
-  function setupKickFromCurrent() {
+  function setupKickFromCurrent(skipOverview = false) {
     if (gameMode === 'clutch') {
       const sc = CLUTCH_SCENARIOS[kickIdx] || CLUTCH_SCENARIOS[0];
       cur = { ...sc };
@@ -465,14 +480,13 @@ export function mount(container, ctx = {}) {
         hash: practice.hash,
         windX: practice.windX,
         windZ: practice.windZ,
-        rushSec: practice.defOn ? 3.5 : 99,
+        rushSec: practice.defOn ? 3.6 : 99,
         defLevel: practice.defOn ? 2 : 0,
         stadium: practice.stadium,
         note: '距離・風・ハッシュを自由に変えて練習しよう！',
       };
     }
 
-    // Default aim slightly towards goalpost center from hash
     aimDeg = Number((-cur.hash * 0.9).toFixed(1));
     meterPower = 0;
     meterPowerDir = 1;
@@ -481,13 +495,16 @@ export function mount(container, ctx = {}) {
     meterAccDir = 1;
     lockedAcc = 0;
     rushElapsed = 0;
+    snapAnim = 0;
+    kickerStep = 0;
     resultInfo = null;
-    resultTimer = 0;
+    manualBirdEye = false;
 
+    // 最初はロングスナッパー（LOS_Z）の手元にボールがある！
     ball = {
       x: cur.hash,
-      y: 0.25,
-      z: 0,
+      y: 0.45,
+      z: LOS_Z - 0.3,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -498,20 +515,36 @@ export function mount(container, ctx = {}) {
       checkedGoal: false,
     };
 
-    // 5 defensive linemen + edge rushers lined up across LOS_Z
+    // 味方オフェンスライン（ロングスナッパー＋ガード＆タックル 5人）
+    blockers = [-3.0, -1.5, 0, 1.5, 3.0].map((bx, idx) => ({
+      x: cur.hash + bx,
+      z: LOS_Z - 0.35,
+      isCenter: idx === 2,
+    }));
+
+    // 相手ディフェンスライン＆エッジラッシャー（5人）
     defenders = [];
     if (cur.defLevel > 0) {
-      const xs = [-4.2, -2.0, 0, 2.0, 4.2];
-      xs.forEach((bx, idx) => {
+      [-4.1, -2.0, 0, 2.0, 4.1].forEach((bx, idx) => {
         const isEdge = idx === 0 || idx === 4;
         defenders.push({
           x: cur.hash + bx,
-          z: LOS_Z,
+          z: LOS_Z + 0.6,
           baseX: cur.hash + bx,
           jumpY: 0,
           speed: (isEdge ? 1.25 : 0.85) * (0.8 + cur.defLevel * 0.14),
         });
       });
+    }
+
+    if (skipOverview) {
+      camT = 1;
+      overviewTimer = 99;
+      phase = 'aim';
+    } else {
+      camT = 0;
+      overviewTimer = 0;
+      phase = 'overview';
     }
   }
 
@@ -524,8 +557,7 @@ export function mount(container, ctx = {}) {
     maxStreak = 0;
     isNewRec = false;
     paused = false;
-    setupKickFromCurrent();
-    phase = 'aim';
+    setupKickFromCurrent(false);
     sound.play('click');
     syncUi();
   }
@@ -533,8 +565,7 @@ export function mount(container, ctx = {}) {
   function startPracticeMode() {
     gameMode = 'practice';
     paused = false;
-    setupKickFromCurrent();
-    phase = 'aim';
+    setupKickFromCurrent(false);
     sound.play('click');
     syncUi();
   }
@@ -545,13 +576,24 @@ export function mount(container, ctx = {}) {
       startClutchGame();
       return;
     }
+    if (phase === 'overview') {
+      // Skip directly to kicker's eye!
+      camT = 1;
+      phase = 'aim';
+      syncUi();
+      return;
+    }
     if (phase === 'aim') {
-      // Snap the ball! Start power meter + defense rush
+      manualBirdEye = false;
+      camT = 1;
+      // スナップ開始！ロングスナッパーからホルダーへボールが飛ぶ
       phase = 'power';
       meterPower = 0;
       meterPowerDir = 1;
       rushElapsed = 0;
-      sound.play('click');
+      snapAnim = 0;
+      kickerStep = 0;
+      playKickSfx('snap');
       syncUi();
       return;
     }
@@ -580,16 +622,20 @@ export function mount(container, ctx = {}) {
 
   function launchBall() {
     phase = 'flight';
+    snapAnim = 1;
+    kickerStep = 1;
+    ball.x = cur.hash;
+    ball.y = 0.28;
+    ball.z = 0;
     playKickSfx('thump');
 
-    // Launch speed scaled by power: 100% power -> 29.2 yd/s (clears 66yd+)
+    // Madden風の「MAXパワー欲張り罠」：97%を超えると少しブレが増える
+    const overPowerPenalty = lockedPower > 0.97 ? (Math.random() - 0.5) * 4.5 : 0;
+
     const v0 = 16.5 + lockedPower * 12.7;
-    // Slight loft reduction if power is super low
     const elevDeg = 35.5 + lockedPower * 2.5;
     const elevRad = (elevDeg * Math.PI) / 180;
-
-    // Accuracy miss hooks/slices the kick angle
-    const accPenaltyDeg = lockedAcc * 8.5;
+    const accPenaltyDeg = lockedAcc * 8.5 + overPowerPenalty;
     const totalYawRad = ((aimDeg + accPenaltyDeg) * Math.PI) / 180;
 
     const vHoriz = v0 * Math.cos(elevRad);
@@ -598,12 +644,10 @@ export function mount(container, ctx = {}) {
     ball.vy = v0 * Math.sin(elevRad);
     ball.trail = [{ x: ball.x, y: ball.y, z: ball.z }];
 
-    // Trigger defender jump!
     defenders.forEach((d) => {
-      d.jumpY = 1.0;
+      d.jumpY = 1.05;
     });
 
-    // Check immediate block if rush was dangerously late or power too low
     const rushRatio = rushElapsed / cur.rushSec;
     if (cur.defLevel > 0 && rushRatio >= 0.96) {
       triggerBlocked();
@@ -626,7 +670,6 @@ export function mount(container, ctx = {}) {
   function setKickResult(good, title, sub, pts, doink) {
     resultInfo = { good, title, sub, pts, doink };
     phase = 'result';
-    resultTimer = 0;
 
     if (gameMode === 'clutch') {
       if (good) {
@@ -647,15 +690,13 @@ export function mount(container, ctx = {}) {
 
   function nextKickOrSummary() {
     if (gameMode === 'practice') {
-      setupKickFromCurrent();
-      phase = 'aim';
+      setupKickFromCurrent(false);
       syncUi();
       return;
     }
     if (kickIdx + 1 < CLUTCH_SCENARIOS.length) {
       kickIdx += 1;
-      setupKickFromCurrent();
-      phase = 'aim';
+      setupKickFromCurrent(false);
       syncUi();
     } else {
       phase = 'summary';
@@ -667,7 +708,6 @@ export function mount(container, ctx = {}) {
   }
 
   function updatePhysics(dt) {
-    // Snowflakes
     if (STADIUMS[cur.stadium]?.snow) {
       snowflakes.forEach((f) => {
         f.y += f.s * dt;
@@ -680,56 +720,88 @@ export function mount(container, ctx = {}) {
 
     if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
 
-    // Continuous aim adjustment when holding arrow keys
-    if (phase === 'aim' && aimHoldDir !== 0) {
-      aimDeg = Math.max(-22, Math.min(22, aimDeg + aimHoldDir * 24 * dt));
+    // 鳥瞰図（SkyCam）→ キッカー目線への自動カメラ降下（約1.9秒）
+    if (phase === 'overview') {
+      overviewTimer += dt;
+      // 0.0〜0.85s: 鳥瞰図で距離と風をじっくり見せる / 0.85〜1.95s: キッカー目線へ滑らかに降りる
+      if (overviewTimer <= 0.85) {
+        camT = 0;
+      } else if (overviewTimer < 1.95) {
+        camT = easeInOutCubic((overviewTimer - 0.85) / 1.1);
+      } else {
+        camT = 1;
+        phase = 'aim';
+        syncUi();
+      }
+      return;
     }
 
-    // Power & Accuracy meter sweeps + Defense Rush
+    // エイム中の手動鳥瞰図トグルのスムーズ補間
+    if (phase === 'aim') {
+      const targetCam = manualBirdEye ? 0 : 1;
+      camT += (targetCam - camT) * Math.min(1, dt * 8);
+      if (aimHoldDir !== 0) {
+        aimDeg = Math.max(-22, Math.min(22, aimDeg + aimHoldDir * 24 * dt));
+      }
+    } else if (phase !== 'intro') {
+      camT += (1 - camT) * Math.min(1, dt * 10);
+    }
+
+    // スナップ〜パワー＆ミート計測＋OL/DLの攻防
     if (phase === 'power' || phase === 'accuracy') {
       rushElapsed += dt;
-      // Move defenders toward holder
+      // ロングスナップ飛行（0.28秒でスナッパーからホルダーの手元へ！）
+      snapAnim = Math.min(1, rushElapsed / 0.28);
+      if (ball) {
+        const s = easeInOutCubic(snapAnim);
+        ball.x = cur.hash;
+        ball.z = (LOS_Z - 0.3) * (1 - s);
+        ball.y = 0.28 + Math.sin(s * Math.PI) * 0.75;
+      }
+
+      // キッカーがゆっくり助走開始
+      kickerStep = Math.min(0.85, rushElapsed / Math.max(1.2, cur.rushSec * 0.6));
+
+      // OLが踏ん張りつつ少し押され、DLが突進してくる
       const rushFrac = Math.min(1, rushElapsed / cur.rushSec);
+      blockers.forEach((ol) => {
+        ol.z = Math.max(3.6, LOS_Z - 0.35 - rushFrac * 1.9);
+      });
       defenders.forEach((d) => {
-        const targetZ = Math.max(1.8, LOS_Z - rushFrac * (LOS_Z - 2.0) * d.speed);
+        const targetZ = Math.max(1.8, (LOS_Z + 0.6) - rushFrac * (LOS_Z - 1.4) * d.speed);
         d.z = targetZ;
-        // Pinch slightly toward ball
         d.x += (cur.hash - d.x) * Math.min(1, dt * 0.55 * d.speed);
       });
 
       if (cur.defLevel > 0 && rushElapsed >= cur.rushSec) {
-        // Sacked / Blocked before kick!
         phase = 'flight';
-        ball.z = 2.0;
-        ball.y = 1.2;
+        ball.z = 1.8;
+        ball.y = 1.1;
         triggerBlocked();
         return;
       }
 
       if (phase === 'power') {
-        const pSpeed = 1.35 + cur.defLevel * 0.14;
+        const pSpeed = 1.32 + cur.defLevel * 0.13;
         meterPower += meterPowerDir * pSpeed * dt;
         if (meterPower >= 1) { meterPower = 1; meterPowerDir = -1; }
         if (meterPower <= 0.08) { meterPower = 0.08; meterPowerDir = 1; }
       } else if (phase === 'accuracy') {
-        const aSpeed = 2.15 + cur.defLevel * 0.25;
+        const aSpeed = 2.05 + cur.defLevel * 0.24;
         meterAcc += meterAccDir * aSpeed * dt;
         if (meterAcc >= 1) { meterAcc = 1; meterAccDir = -1; }
         if (meterAcc <= -1) { meterAcc = -1; meterAccDir = 1; }
       }
     }
 
-    // Flight physics
+    // ボールの3Dフライト物理
     if (phase === 'flight' || (phase === 'result' && ball && ball.y > 0.25)) {
       const prevX = ball.x;
       const prevY = ball.y;
       const prevZ = ball.z;
 
-      const windAx = cur.windX * 0.14;
-      const windAz = cur.windZ * 0.08;
-
-      ball.vx += windAx * dt;
-      ball.vz += windAz * dt;
+      ball.vx += cur.windX * 0.14 * dt;
+      ball.vz += cur.windZ * 0.08 * dt;
       ball.vy -= GRAVITY * dt;
 
       ball.x += ball.vx * dt;
@@ -737,11 +809,11 @@ export function mount(container, ctx = {}) {
       ball.z += ball.vz * dt;
       ball.spin += dt * 16;
 
-      if (ball.trail.length < 48) {
+      if (ball.trail.length < 52) {
         ball.trail.push({ x: ball.x, y: ball.y, z: ball.z });
       }
 
-      // Check defense jump block near defenders
+      // ジャンプブロック判定
       if (!ball.blocked && !ball.checkedGoal && cur.defLevel > 0) {
         for (const d of defenders) {
           const dz = Math.abs(ball.z - d.z);
@@ -754,7 +826,7 @@ export function mount(container, ctx = {}) {
         }
       }
 
-      // Check goalpost plane crossing (z = cur.dist)
+      // ゴールポスト通過判定
       if (!ball.blocked && !ball.checkedGoal && prevZ < cur.dist && ball.z >= cur.dist) {
         ball.checkedGoal = true;
         const frac = (cur.dist - prevZ) / Math.max(0.0001, ball.z - prevZ);
@@ -804,7 +876,6 @@ export function mount(container, ctx = {}) {
         }
       }
 
-      // Ball hits ground before goalpost
       if (ball.y <= 0.25) {
         ball.y = 0.25;
         ball.vy = 0;
@@ -816,29 +887,99 @@ export function mount(container, ctx = {}) {
         }
       }
     }
-
-    if (phase === 'result') {
-      resultTimer += dt;
-    }
   }
 
-  // 3D -> 2D perspective projection
-  // Camera is behind the ball at (camX = cur.hash * 0.45, camY = 3.2, camZ = -9.5)
-  function project(x, y, z) {
-    const camX = cur.hash * 0.45;
-    const camY = 3.2;
-    const camZ = -9.5;
-    const relX = x - camX;
-    const relY = y - camY;
-    const relZ = Math.max(0.8, z - camZ);
-    const fov = 520;
-    const scale = fov / relZ;
-    const horizonY = 175;
+  // 3D -> 2D カメラ投影（camT=0: 鳥瞰図 SkyCam / camT=1: キッカー目線）
+  function getCamera() {
+    const birdY = 20 + cur.dist * 0.24;
+    const birdZ = -20 - cur.dist * 0.16;
+    const birdX = cur.hash * 0.2;
+    const birdPitch = 0.50;
+
+    const kickY = 3.2;
+    const kickZ = -10.0;
+    const kickX = cur.hash * 0.45;
+    const kickPitch = 0.05;
+
+    const t = Math.max(0, Math.min(1, camT));
     return {
-      sx: W / 2 + relX * scale,
-      sy: horizonY - relY * scale,
-      scale,
+      x: birdX + (kickX - birdX) * t,
+      y: birdY + (kickY - birdY) * t,
+      z: birdZ + (kickZ - birdZ) * t,
+      pitch: birdPitch + (kickPitch - birdPitch) * t,
     };
+  }
+
+  function project(x, y, z) {
+    const cam = getCamera();
+    const dx = x - cam.x;
+    const dy = y - cam.y;
+    const dz = z - cam.z;
+    const cosP = Math.cos(cam.pitch);
+    const sinP = Math.sin(cam.pitch);
+    const ry = dy * cosP + dz * sinP;
+    const rz = -dy * sinP + dz * cosP;
+    const safeRz = Math.max(0.8, rz);
+    const fov = 530;
+    const scale = fov / safeRz;
+    return {
+      sx: W / 2 + dx * scale,
+      sy: H * 0.43 - ry * scale,
+      scale,
+      rz,
+    };
+  }
+
+  function drawPlayerSprite(c, x, z, heightYd, jerseyColor, helmetColor, pose = 'stand') {
+    const foot = project(x, 0, z);
+    const head = project(x, heightYd, z);
+    const hPx = Math.max(10, foot.sy - head.sy);
+    const wPx = hPx * 0.5;
+
+    // Shadow
+    c.fillStyle = 'rgba(0,0,0,0.28)';
+    c.beginPath();
+    c.ellipse(foot.sx, foot.sy, wPx * 0.55, Math.max(2.5, wPx * 0.18), 0, 0, Math.PI * 2);
+    c.fill();
+
+    // Jersey
+    c.fillStyle = jerseyColor;
+    c.beginPath();
+    c.roundRect(head.sx - wPx * 0.5, head.sy + hPx * 0.24, wPx, hPx * 0.54, 4);
+    c.fill();
+
+    // Helmet
+    c.fillStyle = helmetColor;
+    c.beginPath();
+    c.arc(head.sx, head.sy + hPx * 0.16, wPx * 0.34, 0, Math.PI * 2);
+    c.fill();
+
+    if (pose === 'jump') {
+      c.strokeStyle = '#fecaca';
+      c.lineWidth = Math.max(1.8, wPx * 0.14);
+      c.beginPath();
+      c.moveTo(head.sx - wPx * 0.38, head.sy + hPx * 0.3);
+      c.lineTo(head.sx - wPx * 0.52, head.sy - hPx * 0.25);
+      c.moveTo(head.sx + wPx * 0.38, head.sy + hPx * 0.3);
+      c.lineTo(head.sx + wPx * 0.52, head.sy - hPx * 0.25);
+      c.stroke();
+    } else if (pose === 'hold') {
+      // 片膝ホルダーがボールを押さえる腕！
+      c.strokeStyle = '#fde68a';
+      c.lineWidth = Math.max(2, wPx * 0.15);
+      c.beginPath();
+      c.moveTo(head.sx + wPx * 0.3, head.sy + hPx * 0.45);
+      c.lineTo(head.sx + wPx * 0.85, foot.sy - hPx * 0.15);
+      c.stroke();
+    } else if (pose === 'kick') {
+      // 蹴り抜いた右足
+      c.strokeStyle = '#f8fafc';
+      c.lineWidth = Math.max(2, wPx * 0.16);
+      c.beginPath();
+      c.moveTo(head.sx + wPx * 0.12, foot.sy - hPx * 0.25);
+      c.lineTo(head.sx + wPx * 0.65, foot.sy - hPx * 0.48);
+      c.stroke();
+    }
   }
 
   function drawScene(now) {
@@ -860,44 +1001,30 @@ export function mount(container, ctx = {}) {
       c.translate((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
     }
 
-    // 1. Sky gradient
-    const sky = c.createLinearGradient(0, 0, 0, 185);
+    // 1. Sky + Stadium backdrop
+    const horizon = project(0, 0, cur.dist + 30);
+    const skyH = Math.max(60, Math.min(220, horizon.sy + 14));
+    const sky = c.createLinearGradient(0, 0, 0, skyH);
     sky.addColorStop(0, st.skyTop);
     sky.addColorStop(1, st.skyBot);
     c.fillStyle = sky;
-    c.fillRect(0, 0, W, 185);
+    c.fillRect(0, 0, W, H);
 
-    // Stadium stands & lights
+    // Stands behind endzone
     c.fillStyle = st.crowd;
-    c.fillRect(0, 128, W, 58);
-    // Crowd dots
+    c.fillRect(0, Math.max(20, skyH - 52), W, 62);
     for (let i = 0; i < 90; i++) {
-      const cx = ((i * 73) % W);
-      const cy = 136 + ((i * 29) % 42);
+      const cx = (i * 73) % W;
+      const cy = Math.max(24, skyH - 46) + ((i * 29) % 44);
       c.fillStyle = i % 3 === 0 ? '#facc15' : i % 3 === 1 ? '#ef4444' : '#cbd5e1';
-      c.globalAlpha = 0.35;
+      c.globalAlpha = 0.32;
       c.fillRect(cx, cy, 3, 3);
     }
     c.globalAlpha = 1;
 
-    // Stadium floodlights
-    [95, 240, 440, 585].forEach((lx) => {
-      c.fillStyle = '#334155';
-      c.fillRect(lx - 3, 76, 6, 54);
-      c.fillStyle = '#fef9c3';
-      c.fillRect(lx - 16, 66, 32, 12);
-      c.save();
-      c.globalAlpha = 0.14;
-      c.fillStyle = '#fef08a';
-      c.beginPath();
-      c.arc(lx, 72, 34, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
-    });
-
-    // 2. Turf stripes (from z = -5 to z = cur.dist + 18)
+    // 2. Turf stripes & yard numbers
     const maxZ = cur.dist + 16;
-    for (let z = -4; z < maxZ; z += 5) {
+    for (let z = -8; z < maxZ; z += 5) {
       const z1 = z;
       const z2 = Math.min(maxZ, z + 5);
       const p1L = project(-26, 0, z1);
@@ -906,11 +1033,7 @@ export function mount(container, ctx = {}) {
       const p2R = project(26, 0, z2);
 
       const isEndzone = z1 >= cur.dist - 10;
-      if (isEndzone) {
-        c.fillStyle = '#1e3a8a';
-      } else {
-        c.fillStyle = Math.floor((z + 4) / 5) % 2 === 0 ? st.turfA : st.turfB;
-      }
+      c.fillStyle = isEndzone ? '#1e3a8a' : (Math.floor((z + 10) / 5) % 2 === 0 ? st.turfA : st.turfB);
       c.beginPath();
       c.moveTo(p1L.sx, p1L.sy);
       c.lineTo(p1R.sx, p1R.sy);
@@ -919,18 +1042,30 @@ export function mount(container, ctx = {}) {
       c.closePath();
       c.fill();
 
-      // White yard line
       c.strokeStyle = 'rgba(255,255,255,0.55)';
       c.lineWidth = Math.max(1, p1L.scale * 0.05);
       c.beginPath();
       c.moveTo(p1L.sx, p1L.sy);
       c.lineTo(p1R.sx, p1R.sy);
       c.stroke();
+
+      // ヤード数字（10ヤード刻み、鳥瞰図で超カッコいい！）
+      const ydFromGoal = Math.round(cur.dist - 10 - z1);
+      if (!isEndzone && ydFromGoal >= 10 && ydFromGoal <= 50 && ydFromGoal % 10 === 0) {
+        const nL = project(-13, 0, z1);
+        const nR = project(13, 0, z1);
+        c.fillStyle = 'rgba(255,255,255,0.38)';
+        c.font = `900 ${Math.max(9, Math.round(nL.scale * 1.15))}px system-ui, sans-serif`;
+        c.textAlign = 'center';
+        c.fillText(String(ydFromGoal), nL.sx, nL.sy - 2);
+        c.fillText(String(ydFromGoal), nR.sx, nR.sy - 2);
+        c.textAlign = 'left';
+      }
     }
 
     // Hash marks
     c.strokeStyle = 'rgba(255,255,255,0.45)';
-    for (let z = 0; z < cur.dist - 10; z += 2) {
+    for (let z = -2; z < cur.dist - 10; z += 2) {
       [-3.1, 3.1].forEach((hx) => {
         const a = project(hx - 0.35, 0, z);
         const b = project(hx + 0.35, 0, z);
@@ -942,11 +1077,11 @@ export function mount(container, ctx = {}) {
       });
     }
 
-    // Line of scrimmage (blue broadcast line at LOS_Z!)
+    // Line of Scrimmage (blue broadcast line at LOS_Z)
     {
       const l1 = project(-18, 0, LOS_Z);
       const l2 = project(18, 0, LOS_Z);
-      c.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+      c.strokeStyle = 'rgba(56, 189, 248, 0.85)';
       c.lineWidth = 3;
       c.beginPath();
       c.moveTo(l1.sx, l1.sy);
@@ -954,7 +1089,58 @@ export function mount(container, ctx = {}) {
       c.stroke();
     }
 
-    // 3. Goalpost (NFL Yellow Y-shape at z = cur.dist)
+    // 鳥瞰図（SkyCam）の距離ガイドライン & 風の流れ矢印
+    if (camT < 0.75) {
+      const alpha = Math.max(0, 1 - camT * 1.35);
+      c.save();
+      c.globalAlpha = alpha;
+      const pBall = project(cur.hash, 0.15, 0);
+      const pGoal = project(0, 0.15, cur.dist);
+      c.strokeStyle = '#facc15';
+      c.lineWidth = 3;
+      c.setLineDash([10, 7]);
+      c.beginPath();
+      c.moveTo(pBall.sx, pBall.sy);
+      c.lineTo(pGoal.sx, pGoal.sy);
+      c.stroke();
+      c.setLineDash([]);
+
+      // Distance badge in the middle of the field!
+      const midX = (pBall.sx + pGoal.sx) / 2;
+      const midY = (pBall.sy + pGoal.sy) / 2;
+      c.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      c.beginPath();
+      c.roundRect(midX - 66, midY - 18, 132, 32, 999);
+      c.fill();
+      c.strokeStyle = '#facc15';
+      c.lineWidth = 2;
+      c.stroke();
+      c.fillStyle = '#fde047';
+      c.font = '900 15px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.fillText(`📏 ${cur.dist} YARDS`, midX, midY + 3);
+      c.textAlign = 'left';
+
+      // Animated wind streaks across the field in bird's-eye view
+      if (Math.abs(cur.windX) >= 2) {
+        const wDir = Math.sign(cur.windX);
+        c.strokeStyle = 'rgba(125, 211, 252, 0.7)';
+        c.lineWidth = 2.5;
+        for (let i = 0; i < 4; i++) {
+          const zRow = cur.dist * (0.25 + i * 0.18);
+          const drift = ((now * 0.015 * cur.windX + i * 7) % 16) - 8;
+          const wa = project(drift - wDir * 2.5, 1.2, zRow);
+          const wb = project(drift + wDir * 2.5, 1.2, zRow);
+          c.beginPath();
+          c.moveTo(wa.sx, wa.sy);
+          c.lineTo(wb.sx, wb.sy);
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+
+    // 3. Goalpost (Yellow Y-shape) + Wind Ribbons
     const gpBase = project(0, 0, cur.dist);
     const gpNeck = project(0, CROSSBAR_Y, cur.dist);
     const gpLeftBot = project(-UPRIGHT_HALF_W, CROSSBAR_Y, cur.dist);
@@ -966,8 +1152,6 @@ export function mount(container, ctx = {}) {
     c.strokeStyle = '#facc15';
     c.lineCap = 'round';
     c.lineWidth = postW;
-
-    // Stem + Crossbar + Uprights
     c.beginPath();
     c.moveTo(gpBase.sx, gpBase.sy);
     c.lineTo(gpNeck.sx, gpNeck.sy);
@@ -979,30 +1163,57 @@ export function mount(container, ctx = {}) {
     c.lineTo(gpRightTop.sx, gpRightTop.sy);
     c.stroke();
 
-    // Goalpost Wind Ribbons (fluttering in wind!)
+    // Wind Ribbons
     [gpLeftTop, gpRightTop].forEach((pt, idx) => {
-      const len = Math.max(14, Math.min(34, 12 + Math.abs(cur.windX) * 1.4));
+      const len = Math.max(12, Math.min(34, 12 + Math.abs(cur.windX) * 1.4));
       const dirX = cur.windX === 0 ? 0.15 : Math.sign(cur.windX);
       const wave = Math.sin(now * 0.012 + idx * 1.3) * (3 + Math.abs(cur.windX) * 0.25);
       c.strokeStyle = '#f97316';
       c.lineWidth = 3;
       c.beginPath();
       c.moveTo(pt.sx, pt.sy);
-      c.quadraticCurveTo(
-        pt.sx + dirX * len * 0.5,
-        pt.sy + wave,
-        pt.sx + dirX * len,
-        pt.sy + 4 + wave * 0.8
-      );
+      c.quadraticCurveTo(pt.sx + dirX * len * 0.5, pt.sy + wave, pt.sx + dirX * len, pt.sy + 4 + wave * 0.8);
       c.stroke();
     });
 
-    // 4. Aiming Guide Arrow (only during aim/power/accuracy)
+    // 審判（Referee under goalpost — raises both arms on IT'S GOOD!）
+    {
+      const refPt = project(-1.4, 0, cur.dist - 0.5);
+      const refTop = project(-1.4, 1.9, cur.dist - 0.5);
+      const rh = Math.max(9, refPt.sy - refTop.sy);
+      c.fillStyle = '#ffffff';
+      c.fillRect(refTop.sx - rh * 0.22, refTop.sy + rh * 0.25, rh * 0.44, rh * 0.5);
+      c.fillStyle = '#0f172a';
+      c.fillRect(refTop.sx - rh * 0.12, refTop.sy + rh * 0.25, rh * 0.08, rh * 0.5);
+      c.fillRect(refTop.sx + rh * 0.05, refTop.sy + rh * 0.25, rh * 0.08, rh * 0.5);
+      c.beginPath();
+      c.arc(refTop.sx, refTop.sy + rh * 0.16, rh * 0.14, 0, Math.PI * 2);
+      c.fill();
+      if (phase === 'result' && resultInfo) {
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = Math.max(1.5, rh * 0.1);
+        c.beginPath();
+        if (resultInfo.good) {
+          // 両手を真っ直ぐ上へ（IT'S GOOD!）
+          c.moveTo(refTop.sx - rh * 0.2, refTop.sy + rh * 0.3);
+          c.lineTo(refTop.sx - rh * 0.28, refTop.sy - rh * 0.35);
+          c.moveTo(refTop.sx + rh * 0.2, refTop.sy + rh * 0.3);
+          c.lineTo(refTop.sx + rh * 0.28, refTop.sy - rh * 0.35);
+        } else {
+          // 腕を横に振る（NO GOOD）
+          c.moveTo(refTop.sx - rh * 0.45, refTop.sy + rh * 0.35);
+          c.lineTo(refTop.sx + rh * 0.45, refTop.sy + rh * 0.35);
+        }
+        c.stroke();
+      }
+    }
+
+    // 4. Aiming Guide Arrow (during aim/power/accuracy)
     if (phase === 'aim' || phase === 'power' || phase === 'accuracy') {
       const yawRad = (aimDeg * Math.PI) / 180;
       const aimLen = 14;
-      const aStart = project(cur.hash, 0.2, 0.5);
-      const aEnd = project(cur.hash + Math.sin(yawRad) * aimLen, 0.2, 0.5 + Math.cos(yawRad) * aimLen);
+      const aStart = project(cur.hash, 0.2, 0.4);
+      const aEnd = project(cur.hash + Math.sin(yawRad) * aimLen, 0.2, 0.4 + Math.cos(yawRad) * aimLen);
       c.save();
       c.strokeStyle = 'rgba(250, 204, 21, 0.9)';
       c.lineWidth = 4;
@@ -1019,53 +1230,35 @@ export function mount(container, ctx = {}) {
       c.restore();
     }
 
-    // 5. Defenders (rushing line!)
+    // 5. Defenders (Red DL) & Offense Blockers (Blue OL) — draw far-to-near!
     defenders.forEach((d) => {
-      const jumpOff = d.jumpY > 0 ? Math.min(1.1, d.jumpY) : 0;
-      const foot = project(d.x, 0, d.z);
-      const head = project(d.x, 2.0 + jumpOff, d.z);
-      const hPx = Math.max(14, foot.sy - head.sy);
-      const wPx = hPx * 0.52;
-
-      // Shadow
-      c.fillStyle = 'rgba(0,0,0,0.28)';
-      c.beginPath();
-      c.ellipse(foot.sx, foot.sy, wPx * 0.55, Math.max(3, wPx * 0.18), 0, 0, Math.PI * 2);
-      c.fill();
-
-      // Jersey (red defense!)
-      c.fillStyle = '#dc2626';
-      c.beginPath();
-      c.roundRect(head.sx - wPx * 0.5, head.sy + hPx * 0.24, wPx, hPx * 0.55, 5);
-      c.fill();
-
-      // Helmet
-      c.fillStyle = '#f8fafc';
-      c.beginPath();
-      c.arc(head.sx, head.sy + hPx * 0.16, wPx * 0.34, 0, Math.PI * 2);
-      c.fill();
-
-      // Raised hands when jumping / rushing
-      if (phase === 'power' || phase === 'accuracy' || phase === 'flight' || phase === 'result') {
-        c.strokeStyle = '#fecaca';
-        c.lineWidth = Math.max(2, wPx * 0.14);
-        c.beginPath();
-        c.moveTo(head.sx - wPx * 0.38, head.sy + hPx * 0.3);
-        c.lineTo(head.sx - wPx * 0.52, head.sy - hPx * 0.22);
-        c.moveTo(head.sx + wPx * 0.38, head.sy + hPx * 0.3);
-        c.lineTo(head.sx + wPx * 0.52, head.sy - hPx * 0.22);
-        c.stroke();
-      }
+      const jumpOff = d.jumpY > 0 ? Math.min(1.0, d.jumpY) : 0;
+      const pose = (phase === 'power' || phase === 'accuracy' || phase === 'flight' || phase === 'result') ? 'jump' : 'stand';
+      drawPlayerSprite(c, d.x, d.z, 2.0 + jumpOff, '#dc2626', '#f8fafc', pose);
     });
 
-    // 6. Ball Trail & Football
+    blockers.forEach((ol) => {
+      drawPlayerSprite(c, ol.x, ol.z, 1.9, '#2563eb', '#facc15', 'stand');
+    });
+
+    // 6. ホルダー（Holder：ボールの左横に片膝をついてボールを押さえる！）
+    drawPlayerSprite(c, cur.hash - 0.85, -0.05, 1.28, '#1d4ed8', '#facc15', 'hold');
+
+    // 7. キッカー（Kicker：斜め後ろから助走して蹴り込む！）
+    {
+      const kx = cur.hash - 1.35 + kickerStep * 1.1;
+      const kz = -3.1 + kickerStep * 2.85;
+      drawPlayerSprite(c, kx, kz, 1.95, '#1d4ed8', '#facc15', phase === 'flight' || phase === 'result' ? 'kick' : 'stand');
+    }
+
+    // 8. Ball Trail & Football
     if (ball) {
       if (ball.trail.length > 1) {
         c.save();
         for (let i = 1; i < ball.trail.length; i++) {
           const p0 = project(ball.trail[i - 1].x, ball.trail[i - 1].y, ball.trail[i - 1].z);
           const p1 = project(ball.trail[i].x, ball.trail[i].y, ball.trail[i].z);
-          c.strokeStyle = `rgba(254, 240, 138, ${(i / ball.trail.length) * 0.7})`;
+          c.strokeStyle = `rgba(254, 240, 138, ${(i / ball.trail.length) * 0.72})`;
           c.lineWidth = Math.max(1.5, p1.scale * 0.12);
           c.beginPath();
           c.moveTo(p0.sx, p0.sy);
@@ -1075,17 +1268,15 @@ export function mount(container, ctx = {}) {
         c.restore();
       }
 
-      // Ground shadow
       const sh = project(ball.x, 0.02, ball.z);
       const bPt = project(ball.x, ball.y, ball.z);
-      const bRad = Math.max(3.5, Math.min(18, bPt.scale * 0.34));
+      const bRad = Math.max(3.5, Math.min(17, bPt.scale * 0.34));
 
       c.fillStyle = 'rgba(0,0,0,0.32)';
       c.beginPath();
       c.ellipse(sh.sx, sh.sy, bRad * 0.9, bRad * 0.36, 0, 0, Math.PI * 2);
       c.fill();
 
-      // Football oval + white laces
       c.save();
       c.translate(bPt.sx, bPt.sy);
       c.rotate(phase === 'flight' ? Math.sin(ball.spin) * 0.35 : 0);
@@ -1096,7 +1287,6 @@ export function mount(container, ctx = {}) {
       c.ellipse(0, 0, bRad * 0.72, bRad * 1.05, 0, 0, Math.PI * 2);
       c.fill();
       c.stroke();
-      // Laces
       c.strokeStyle = '#ffffff';
       c.lineWidth = Math.max(1, bRad * 0.14);
       c.beginPath();
@@ -1106,7 +1296,7 @@ export function mount(container, ctx = {}) {
       c.restore();
     }
 
-    // 7. Snow overlay
+    // 9. Snow overlay
     if (st.snow) {
       c.fillStyle = 'rgba(255,255,255,0.75)';
       snowflakes.forEach((f) => {
@@ -1116,11 +1306,10 @@ export function mount(container, ctx = {}) {
       });
     }
 
-    // 8. Broadcast HUD (Top-left: Distance & Wind, Top-right: Defense Rush Bar)
-    // Wind & Distance Scorebug
-    c.fillStyle = 'rgba(15, 23, 42, 0.84)';
+    // 10. Broadcast HUD
+    c.fillStyle = 'rgba(15, 23, 42, 0.86)';
     c.beginPath();
-    c.roundRect(12, 10, 236, 52, 10);
+    c.roundRect(12, 10, 248, 52, 10);
     c.fill();
     c.strokeStyle = 'rgba(148, 163, 184, 0.4)';
     c.lineWidth = 1;
@@ -1128,18 +1317,19 @@ export function mount(container, ctx = {}) {
 
     c.fillStyle = '#facc15';
     c.font = '900 11px system-ui, sans-serif';
-    c.fillText(`${cur.label}  |  ${st.name}`, 22, 27);
+    const camTag = camT < 0.5 ? '🦅 SKYCAM' : '🏈 KICKER CAM';
+    c.fillText(`${cur.label}  |  ${st.name}  [${camTag}]`, 20, 27);
 
     const windArrow = cur.windX > 0 ? '→' : cur.windX < 0 ? '←' : '•';
     const windZTxt = cur.windZ > 0 ? `追い風+${cur.windZ}` : cur.windZ < 0 ? `向かい風${cur.windZ}` : '';
     c.fillStyle = '#ffffff';
     c.font = '900 15px system-ui, sans-serif';
-    c.fillText(`${cur.dist} YDS`, 22, 49);
+    c.fillText(`${cur.dist} YDS`, 20, 49);
     c.fillStyle = '#38bdf8';
     c.font = '800 12.5px system-ui, sans-serif';
-    c.fillText(`🌬️ ${Math.abs(cur.windX)}MPH ${windArrow} ${windZTxt}`, 94, 49);
+    c.fillText(`🌬️ ${Math.abs(cur.windX)}MPH ${windArrow} ${windZTxt}`, 92, 49);
 
-    // Defense Rush Meter (top-right during power/accuracy)
+    // Defense Rush Meter
     if (cur.defLevel > 0 && (phase === 'power' || phase === 'accuracy')) {
       const rushRatio = Math.min(1, rushElapsed / cur.rushSec);
       c.fillStyle = 'rgba(15, 23, 42, 0.86)';
@@ -1155,11 +1345,11 @@ export function mount(container, ctx = {}) {
       c.fillRect(W - 184, 33, 160 * rushRatio, 9);
     }
 
-    // 9. Power & Accuracy Kick Meter (Bottom center of canvas)
-    if (phase === 'power' || phase === 'accuracy' || phase === 'aim') {
-      const mx = W / 2 - 170;
+    // 11. Bottom Kick Meter / SkyCam caption
+    if (phase === 'overview' || phase === 'aim' || phase === 'power' || phase === 'accuracy') {
+      const mx = W / 2 - 176;
       const my = H - 56;
-      const mw = 340;
+      const mw = 352;
       const mh = 42;
 
       c.fillStyle = 'rgba(15, 23, 42, 0.88)';
@@ -1170,53 +1360,55 @@ export function mount(container, ctx = {}) {
       c.lineWidth = 1.5;
       c.stroke();
 
-      if (phase === 'aim') {
-        c.fillStyle = '#e2e8f0';
+      if (phase === 'overview') {
+        c.fillStyle = '#fde047';
         c.font = '800 13px system-ui, sans-serif';
         c.textAlign = 'center';
-        c.fillText('← / →（またはドラッグ）で狙いを決めて Space / キック！', W / 2, my + 26);
+        c.fillText(`🦅 鳥瞰図で距離（${cur.dist}yd）と風を確認中...`, W / 2, my + 26);
+        c.textAlign = 'left';
+      } else if (phase === 'aim') {
+        c.fillStyle = '#e2e8f0';
+        c.font = '800 12.5px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.fillText('← / → で狙いを合わせて Space でスナップ！（Vで鳥瞰図）', W / 2, my + 26);
         c.textAlign = 'left';
       } else if (phase === 'power') {
-        // Power bar
         const bx = mx + 14;
         const bw = mw - 28;
         c.fillStyle = '#1e293b';
         c.fillRect(bx, my + 18, bw, 14);
         const grad = c.createLinearGradient(bx, 0, bx + bw, 0);
         grad.addColorStop(0, '#38bdf8');
-        grad.addColorStop(0.65, '#22c55e');
+        grad.addColorStop(0.68, '#22c55e');
         grad.addColorStop(0.92, '#facc15');
         grad.addColorStop(1, '#ef4444');
         c.fillStyle = grad;
         c.fillRect(bx, my + 18, bw * meterPower, 14);
         c.fillStyle = '#fde68a';
         c.font = '900 11px system-ui, sans-serif';
-        c.fillText(`⚡ POWER（蹴る強さ）：${Math.round(meterPower * 100)}%`, bx, my + 13);
+        c.fillText(`⚡ POWER（蹴る強さ）：${Math.round(meterPower * 100)}%（赤MAXはブレ注意！）`, bx, my + 13);
       } else if (phase === 'accuracy') {
-        // Accuracy bar with green sweet spot in the center!
         const bx = mx + 14;
         const bw = mw - 28;
         c.fillStyle = '#1e293b';
         c.fillRect(bx, my + 18, bw, 14);
-        // Sweet spot zone
         const sw = bw * 0.22;
         c.fillStyle = '#22c55e';
         c.fillRect(bx + bw / 2 - sw / 2, my + 18, sw, 14);
-        // Marker
         const markerX = bx + ((meterAcc + 1) / 2) * bw;
         c.fillStyle = '#ffffff';
         c.fillRect(markerX - 3, my + 14, 6, 22);
         c.fillStyle = '#7dd3fc';
         c.font = '900 11px system-ui, sans-serif';
-        c.fillText(`🎯 ACCURACY（ミート） — 中央の緑で止めろ！ (POWER ${Math.round(lockedPower * 100)}%)`, bx, my + 13);
+        c.fillText(`🎯 ACCURACY（ミート） — 緑で止めろ！ (POWER ${Math.round(lockedPower * 100)}%)`, bx, my + 13);
       }
     }
 
-    // 10. Result Banner on canvas
+    // 12. Result Banner
     if (phase === 'result' && resultInfo) {
       c.fillStyle = resultInfo.good ? 'rgba(21, 128, 61, 0.92)' : 'rgba(185, 28, 28, 0.92)';
       c.beginPath();
-      c.roundRect(W / 2 - 210, 82, 420, 74, 14);
+      c.roundRect(W / 2 - 210, 78, 420, 74, 14);
       c.fill();
       c.strokeStyle = resultInfo.good ? '#86efac' : '#fca5a5';
       c.lineWidth = 2;
@@ -1225,10 +1417,10 @@ export function mount(container, ctx = {}) {
       c.fillStyle = '#ffffff';
       c.textAlign = 'center';
       c.font = '900 22px system-ui, sans-serif';
-      c.fillText(resultInfo.title, W / 2, 114);
+      c.fillText(resultInfo.title, W / 2, 110);
       c.font = '700 13px system-ui, sans-serif';
       c.fillStyle = '#f8fafc';
-      c.fillText(resultInfo.sub, W / 2, 139);
+      c.fillText(resultInfo.sub, W / 2, 135);
       c.textAlign = 'left';
     }
 
@@ -1239,6 +1431,7 @@ export function mount(container, ctx = {}) {
     const scoreEl = root.querySelector('[data-el="score"]');
     const progEl = root.querySelector('[data-el="prog"]');
     const kickBtn = root.querySelector('[data-el="kickBtn"]');
+    const birdBtn = root.querySelector('[data-el="birdBtn"]');
     const infoDist = root.querySelector('[data-el="infoDist"]');
     const infoSub = root.querySelector('[data-el="infoSub"]');
     const noteEl = root.querySelector('[data-el="note"]');
@@ -1264,15 +1457,20 @@ export function mount(container, ctx = {}) {
     }
     if (noteEl) noteEl.textContent = cur.note || '';
     if (pracBox) pracBox.style.display = gameMode === 'practice' ? 'block' : 'none';
+    if (pauseBtn) pauseBtn.textContent = paused ? '▶ 再開 (P)' : '⏸ 一時停止 (P)';
 
-    if (pauseBtn) {
-      pauseBtn.textContent = paused ? '▶ 再開 (P)' : '⏸ 一時停止 (P)';
+    if (birdBtn) {
+      birdBtn.disabled = phase !== 'aim' || paused;
+      birdBtn.classList.toggle('active', manualBirdEye);
+      birdBtn.textContent = manualBirdEye ? '🏈 キッカー目線へ (V)' : '🦅 鳥瞰図で距離を見る (V)';
     }
 
     if (kickBtn) {
       kickBtn.classList.remove('is-power', 'is-acc');
       kickBtn.disabled = phase === 'flight' || paused;
-      if (phase === 'aim' || phase === 'intro') {
+      if (phase === 'overview') {
+        kickBtn.textContent = '🏈 キッカー目線へスキップ';
+      } else if (phase === 'aim' || phase === 'intro') {
         kickBtn.textContent = '🏈 スナップ＆キック (Space)';
       } else if (phase === 'power') {
         kickBtn.classList.add('is-power');
@@ -1299,9 +1497,9 @@ export function mount(container, ctx = {}) {
           <span class="fgn-pill green">🏈 NFL CLUTCH KICKING</span>
           <h2>NFL フィールドゴール・クラッチ</h2>
           <p>
-            <b>① 左右で狙う</b>（風リボンとハッシュ位置を読もう）<br>
-            <b>② Space / ボタンで強さ決定</b>（ディフェンスが突進！）<br>
-            <b>③ 緑のゾーンでミート決定</b>してバーの間をぶち抜け！
+            <b>🦅 まず鳥瞰図で距離と風を確認</b> → キッカー目線へ！<br>
+            <b>① 左右で狙う</b> → <b>② スナップ！</b>（ホルダーがボールを押さえる）<br>
+            <b>③ 強さ＆緑のミート決定</b>でバーの間をぶち抜け！
           </p>
           <button type="button" class="fgn-btn-primary" data-action="start-clutch">🏆 10本クラッチ試合スタート</button>
           <button type="button" class="fgn-btn-secondary" style="width:100%;" data-action="start-practice">🎯 フリー練習で試す</button>
@@ -1377,6 +1575,7 @@ export function mount(container, ctx = {}) {
             </div>
 
             <button type="button" class="fgn-kick-btn" data-el="kickBtn">🏈 スナップ＆キック (Space)</button>
+            <button type="button" class="fgn-btn-sm" style="width:100%;" data-el="birdBtn">🦅 鳥瞰図で距離を見る (V)</button>
 
             <div class="fgn-box">
               <div class="fgn-box-title">狙い調整（← / → または画面ドラッグ）</div>
@@ -1424,12 +1623,20 @@ export function mount(container, ctx = {}) {
       syncUi();
     });
 
+    root.querySelector('[data-el="birdBtn"]')?.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      if (phase === 'aim' && !paused) {
+        manualBirdEye = !manualBirdEye;
+        sound.play('click');
+        syncUi();
+      }
+    });
+
     root.querySelector('[data-el="kickBtn"]')?.addEventListener('click', (e) => {
       e.currentTarget.blur();
       advanceKickAction();
     });
 
-    // Aim buttons
     root.querySelectorAll('[data-aim]').forEach((b) => {
       const dir = Number(b.dataset.aim);
       if (dir === 0) {
@@ -1447,7 +1654,6 @@ export function mount(container, ctx = {}) {
       }
     });
 
-    // Practice sliders & toggles
     root.querySelectorAll('[data-prac]').forEach((inp) => {
       inp.addEventListener('input', () => {
         const key = inp.dataset.prac;
@@ -1457,8 +1663,7 @@ export function mount(container, ctx = {}) {
         if (dv) dv.textContent = String(practice.dist);
         if (wv) wv.textContent = String(practice.windX);
         if (gameMode === 'practice') {
-          setupKickFromCurrent();
-          phase = 'aim';
+          setupKickFromCurrent(true);
           syncUi();
         }
       });
@@ -1470,8 +1675,7 @@ export function mount(container, ctx = {}) {
         practice.hash = Number(b.dataset.phash);
         root.querySelectorAll('[data-phash]').forEach((x) => x.classList.toggle('active', x === b));
         if (gameMode === 'practice') {
-          setupKickFromCurrent();
-          phase = 'aim';
+          setupKickFromCurrent(true);
           syncUi();
         }
       });
@@ -1484,13 +1688,11 @@ export function mount(container, ctx = {}) {
       b.classList.toggle('active', practice.defOn);
       b.textContent = practice.defOn ? '🛡️ ディフェンス：ON' : '🛡️ ディフェンス：OFF';
       if (gameMode === 'practice') {
-        setupKickFromCurrent();
-        phase = 'aim';
+        setupKickFromCurrent(true);
         syncUi();
       }
     });
 
-    // Canvas drag-to-aim
     const canvas = root.querySelector('[data-el="canvas"]');
     let dragging = false;
     let lastX = 0;
@@ -1498,7 +1700,7 @@ export function mount(container, ctx = {}) {
       if (phase === 'aim') {
         dragging = true;
         lastX = e.clientX;
-      } else if (phase === 'power' || phase === 'accuracy' || phase === 'result') {
+      } else if (phase === 'overview' || phase === 'power' || phase === 'accuracy' || phase === 'result') {
         advanceKickAction();
       }
     });
@@ -1520,6 +1722,15 @@ export function mount(container, ctx = {}) {
       e.preventDefault();
       paused = !paused;
       syncUi();
+      return;
+    }
+    if (e.key === 'v' || e.key === 'V') {
+      e.preventDefault();
+      if (phase === 'aim' && !paused) {
+        manualBirdEye = !manualBirdEye;
+        sound.play('click');
+        syncUi();
+      }
       return;
     }
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
@@ -1558,7 +1769,9 @@ export function mount(container, ctx = {}) {
     rafId = requestAnimationFrame(loop);
   }
 
-  setupKickFromCurrent();
+  setupKickFromCurrent(false);
+  phase = 'intro';
+  camT = 0; // タイトル背景も鳥瞰図でカッコよく見せる！
   buildDom();
   syncUi();
   window.addEventListener('keydown', onKeyDown);
