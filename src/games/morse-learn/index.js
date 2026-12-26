@@ -41,9 +41,10 @@ const QUIZ_LENGTH = 8;
 const CLEAR_THRESHOLD = 0.8; // 80%以上（7/8以上）でステージクリア
 
 const WPM_OPTIONS = [
-  { wpm: 10, label: '10 WPM', desc: 'ゆっくり' },
-  { wpm: 15, label: '15 WPM', desc: '標準' },
-  { wpm: 20, label: '20 WPM', desc: 'はやめ' },
+  { wpm: 5, label: '5 WPM', desc: '超ゆっくり(25字/分)' },
+  { wpm: 10, label: '10 WPM', desc: 'ゆっくり(50字/分)' },
+  { wpm: 15, label: '15 WPM', desc: '標準(75字/分)' },
+  { wpm: 20, label: '20 WPM', desc: 'はやめ(100字/分)' },
 ];
 
 /**
@@ -95,63 +96,45 @@ const MORSE_DICT = {
 };
 
 /**
- * 6ステージの段階学習カリキュラム
+ * 4ステップ + 総合テストの均等カリキュラム（A〜Zを9・9・8文字の3段階で無理なく習得！）
  */
 const STAGES = [
   {
     id: 1,
-    name: 'Stage 1',
-    title: '超基本の4文字',
-    subtitle: 'まずは1〜2符号だけでリズムをつかもう！',
-    chars: ['E', 'T', 'A', 'N'],
+    name: 'Step 1',
+    title: '基本の9文字',
+    subtitle: 'E・T・A・NからSOSのS・Oまで、テンポよく9文字をマスター！',
+    chars: ['E', 'T', 'A', 'N', 'I', 'M', 'S', 'O', 'R'],
     color: '#0ea5e9',
     optional: false,
   },
   {
     id: 2,
-    name: 'Stage 2',
-    title: '短点だけ・長点だけ',
-    subtitle: 'SOSの「S」「O」もここでマスター！',
-    chars: ['I', 'M', 'S', 'O'],
+    name: 'Step 2',
+    title: '中盤の9文字',
+    subtitle: '逆パターン同士（UとD、GとW）や「運命のV」など楽しいリズム！',
+    chars: ['K', 'U', 'D', 'W', 'G', 'H', 'V', 'F', 'L'],
     color: '#10b981',
     optional: false,
   },
   {
     id: 3,
-    name: 'Stage 3',
-    title: '3符号のリズム隊',
-    subtitle: '逆パターン同士（RとK、UとD）をセットで覚えよう',
-    chars: ['R', 'K', 'U', 'D', 'W'],
-    color: '#f59e0b',
-    optional: false,
-  },
-  {
-    id: 4,
-    name: 'Stage 4',
-    title: '定番4符号＆運命のV',
-    subtitle: 'ベートーヴェン「運命」のVなど楽しいリズム！',
-    chars: ['G', 'H', 'V', 'F', 'L'],
+    name: 'Step 3',
+    title: '仕上げの8文字（A〜Z完成）',
+    subtitle: '残りの8文字を覚えてアルファベット26文字をコンプリート！',
+    chars: ['B', 'C', 'J', 'P', 'Q', 'X', 'Y', 'Z'],
     color: '#8b5cf6',
     optional: false,
   },
   {
-    id: 5,
-    name: 'Stage 5',
-    title: 'A〜Z 完全制覇！',
-    subtitle: '残りの8文字をクリアしてアルファベット卒業！',
-    chars: ['B', 'C', 'J', 'P', 'Q', 'X', 'Y', 'Z'],
-    color: '#ec4899',
-    optional: false,
-  },
-  {
-    id: 6,
-    name: 'Stage 6',
-    title: '数字チャレンジ（3アマ出題）',
-    subtitle: 'すべて5符号！3アマ試験（法規）にも出る0〜9を法則でマスター',
+    id: 4,
+    name: 'Step 4',
+    title: '数字チャレンジ（0〜9）',
+    subtitle: 'すべて5符号！規則的な法則で0〜9もラクラク',
     chars: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
     color: '#06b6d4',
     optional: true,
-    badge: '3アマ',
+    badge: '数字',
   },
 ];
 
@@ -162,42 +145,42 @@ const ALL_CHARS = [...ALPHA_CHARS, ...NUM_CHARS];
 const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv1',
-    name: 'Lv.1 初級',
-    title: '前半まとめ（13文字）',
-    desc: 'Stage 1〜3の基本13文字をランダム出題',
-    chars: ['E', 'T', 'A', 'N', 'I', 'M', 'S', 'O', 'R', 'K', 'U', 'D', 'W'],
+    name: 'Lv.1 ゆっくり',
+    title: '5 WPM（約25文字/分）・A〜Z 全26文字',
+    desc: 'かつての3アマ実技ペース！まずはゆっくり全26文字に慣れよう',
+    chars: ALPHA_CHARS,
     count: 10,
     choiceCount: 4,
-    recWpm: 10,
+    recWpm: 5,
     color: '#10b981',
   },
   {
     id: 'lv2',
-    name: 'Lv.2 中級',
-    title: 'A〜Z 全26文字',
-    desc: 'アルファベット全26文字の総合テスト',
+    name: 'Lv.2 ふつう',
+    title: '10 WPM（約50文字/分）・A〜Z 全26文字',
+    desc: 'かつての2アマ実技ペース！テンポよくA〜Zを聴き分けよう',
     chars: ALPHA_CHARS,
     count: 12,
     choiceCount: 4,
-    recWpm: 15,
+    recWpm: 10,
     color: '#0ea5e9',
   },
   {
     id: 'lv3',
-    name: 'Lv.3 上級',
-    title: '3アマ範囲（英数字36文字・6択）',
-    desc: 'A〜Z＋数字0〜9の全36文字を6択で実戦演習',
+    name: 'Lv.3 はやめ',
+    title: '15 WPM（約75文字/分）・英数字 全36文字',
+    desc: 'かつての1アマ超えペース！A〜Z＋数字0〜9をまとめてテスト',
     chars: ALL_CHARS,
-    count: 15,
-    choiceCount: 6,
+    count: 12,
+    choiceCount: 4,
     recWpm: 15,
     color: '#8b5cf6',
   },
   {
     id: 'lv4',
     name: 'Lv.4 マスター',
-    title: '高速20 WPM（英数字36文字・6択）',
-    desc: '20 WPMの高速CWで全36文字に挑む最終試験！',
+    title: '20 WPM（約100文字/分）・英数字 全36文字（6択）',
+    desc: '上級交信・プロ級の高速CW！6択で挑む最終チャレンジ',
     chars: ALL_CHARS,
     count: 15,
     choiceCount: 6,
@@ -499,7 +482,7 @@ const STYLES = `
 }
 .mlrn-stage-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 @media (max-width: 700px) {
@@ -2260,7 +2243,7 @@ export function mount(container, ctx = {}) {
                 : ''
             }
             ${
-              stage.id >= 5
+              stage.id >= 3
                 ? `<button type="button" class="mlrn-btn mlrn-btn-primary" data-action="tab" data-tab="comp">🏆 総合テストへ挑戦</button>`
                 : ''
             }
@@ -2352,7 +2335,7 @@ export function mount(container, ctx = {}) {
       return `
         <div>
           <div style="font-size:12.5px;font-weight:800;color:#475569;margin-bottom:8px;">
-            🏆 段階的にレベルアップ！アマチュア無線3級（法規）の出題範囲（A〜Z＋数字0〜9）まで総仕上げできます。
+            🏆 段階的にレベルアップ！好きなレベルから総仕上げテストに挑戦しよう。
           </div>
           <div class="mlrn-comp-grid">${cardsHtml}</div>
         </div>
@@ -2506,9 +2489,11 @@ export function mount(container, ctx = {}) {
     if (destroyed) return;
     const stage = getStage();
     const alphaCleared = getAlphaClearedCount();
-    const alphaPct = Math.round((alphaCleared / 5) * 100);
+    const alphaTotal = STAGES.filter((s) => !s.optional).length;
+    const alphaPct = Math.round((alphaCleared / Math.max(1, alphaTotal)) * 100);
     const bestScore = ctx.score?.getBest?.(meta.id) || 0;
     const isStageCleared = Boolean(state.progress.cleared[stage.id]);
+    const compClearedCount = Object.values(state.progress.compCleared || {}).filter(Boolean).length;
 
     const wpmButtonsHtml = WPM_OPTIONS.map(
       (opt) => `
@@ -2518,26 +2503,42 @@ export function mount(container, ctx = {}) {
       `
     ).join('');
 
-    const stageButtonsHtml = STAGES.map((s) => {
-      const cleared = Boolean(state.progress.cleared[s.id]);
-      const active = s.id === state.stageId;
-      const preview = s.optional ? '0〜9' : s.chars.join(' ');
-      return `
+    const stageButtonsHtml =
+      STAGES.map((s) => {
+        const cleared = Boolean(state.progress.cleared[s.id]);
+        const active = state.tab !== 'comp' && s.id === state.stageId;
+        const preview = s.optional ? '0〜9' : s.chars.join(' ');
+        return `
+          <button
+            type="button"
+            class="mlrn-stage-btn${active ? ' is-active' : ''}${cleared ? ' is-cleared' : ''}"
+            style="--stg-color:${s.color};"
+            data-action="stage"
+            data-stage="${s.id}"
+          >
+            <div class="mlrn-stage-head">
+              <span>${escapeHtml(s.name)}</span>
+              ${cleared ? '<span>✅</span>' : s.badge ? `<span class="mlrn-stage-opt">${escapeHtml(s.badge)}</span>` : s.optional ? '<span class="mlrn-stage-opt">任意</span>' : ''}
+            </div>
+            <div class="mlrn-stage-chars">${escapeHtml(preview)}</div>
+          </button>
+        `;
+      }).join('') +
+      `
         <button
           type="button"
-          class="mlrn-stage-btn${active ? ' is-active' : ''}${cleared ? ' is-cleared' : ''}"
-          style="--stg-color:${s.color};"
-          data-action="stage"
-          data-stage="${s.id}"
+          class="mlrn-stage-btn${state.tab === 'comp' ? ' is-active' : ''}${compClearedCount > 0 ? ' is-cleared' : ''}"
+          style="--stg-color:#f59e0b;"
+          data-action="tab"
+          data-tab="comp"
         >
           <div class="mlrn-stage-head">
-            <span>${escapeHtml(s.name)}</span>
-            ${cleared ? '<span>✅</span>' : s.badge ? `<span class="mlrn-stage-opt">${escapeHtml(s.badge)}</span>` : s.optional ? '<span class="mlrn-stage-opt">任意</span>' : ''}
+            <span>🏆 総合テスト</span>
+            ${compClearedCount > 0 ? `<span>✅${compClearedCount}/4</span>` : '<span class="mlrn-stage-opt">速度UP</span>'}
           </div>
-          <div class="mlrn-stage-chars">${escapeHtml(preview)}</div>
+          <div class="mlrn-stage-chars">5〜20 WPM</div>
         </button>
       `;
-    }).join('');
 
     let tabBodyHtml = '';
     if (state.tab === 'learn') tabBodyHtml = renderLearnTab(stage);
@@ -2552,8 +2553,8 @@ export function mount(container, ctx = {}) {
           <section class="mlrn-stage-panel" aria-label="ステージ選択と速度設定">
             <div class="mlrn-progress-row">
               <div class="mlrn-progress-label">
-                <span>🎓 進捗：<strong>${alphaCleared} / 5</strong></span>
-                ${state.progress.cleared[6] ? '<span class="mlrn-clear-tag">数字もクリア！</span>' : ''}
+                <span>🎓 A〜Z 進捗：<strong>${alphaCleared} / ${alphaTotal}</strong></span>
+                ${state.progress.cleared[4] ? '<span class="mlrn-clear-tag">数字もクリア！</span>' : ''}
               </div>
               <div class="mlrn-progress-bar-wrap" aria-hidden="true">
                 <div class="mlrn-progress-bar-fill" style="width:${alphaPct}%;"></div>
@@ -2577,12 +2578,17 @@ export function mount(container, ctx = {}) {
             <div class="mlrn-stage-banner">
               <div class="mlrn-stage-info">
                 <h2>
-                  <span style="color:${stage.color};">${escapeHtml(stage.name)}</span>
-                  <span>${escapeHtml(stage.title)}</span>
-                  ${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}
+                  ${
+                    state.tab === 'comp'
+                      ? `<span style="color:#f59e0b;">🏆 総合テスト</span><span>スピード段階チャレンジ（5〜20 WPM）</span>`
+                      : `<span style="color:${stage.color};">${escapeHtml(stage.name)}</span><span>${escapeHtml(stage.title)}</span>${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}`
+                  }
                 </h2>
               </div>
-              <div class="mlrn-tabs" role="tablist" style="flex:0 1 auto;">
+              ${
+                state.tab === 'comp'
+                  ? ''
+                  : `<div class="mlrn-tabs" role="tablist" style="flex:0 1 auto;">
                 <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'learn' ? ' is-active' : ''}" data-action="tab" data-tab="learn">
                   <span>📖</span><span>① カード</span>
                 </button>
@@ -2592,10 +2598,8 @@ export function mount(container, ctx = {}) {
                 <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'key' ? ' is-active' : ''}" data-action="tab" data-tab="key">
                   <span>🎹</span><span>③ 電鍵</span>
                 </button>
-                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'comp' ? ' is-active' : ''}" data-action="tab" data-tab="comp">
-                  <span>🏆</span><span>④ 総合</span>
-                </button>
-              </div>
+              </div>`
+              }
             </div>
 
             <div>${tabBodyHtml}</div>
@@ -2622,7 +2626,7 @@ export function mount(container, ctx = {}) {
     }
     if (action === 'wpm') {
       const nextWpm = Number(btn.dataset.wpm);
-      if ([10, 15, 20].includes(nextWpm)) {
+      if ([5, 10, 15, 20].includes(nextWpm)) {
         state.wpm = nextWpm;
         playSfx('click');
         render();

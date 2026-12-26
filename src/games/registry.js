@@ -47,6 +47,7 @@ import * as snakeDash from './snake-dash/index.js';
 import * as morseTyping from './morse-typing/index.js';
 import * as coinPusher from './coin-pusher/index.js';
 import * as fieldGoalNfl from './field-goal-nfl/index.js';
+import * as ama3Morse from './ama3-morse/index.js';
 
 /**
  * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
@@ -93,6 +94,7 @@ export const games = [
   morseTyping,
   coinPusher,
   fieldGoalNfl,
+  ama3Morse,
 ];
 
 /**
