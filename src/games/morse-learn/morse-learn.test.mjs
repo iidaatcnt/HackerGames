@@ -12,6 +12,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  ALPHA_CHARS,
+  COMPREHENSIVE_LEVELS,
+  STAGES,
+  buildQuizQuestions,
   calcDashThresholdMs,
   countValidClearedStages,
   buildSharePayload,
@@ -79,31 +83,131 @@ test('buildSharePayload uses current 3-stage A-Z total and reaches Rank S', () =
   assert.equal(p3.scoreText, 'A〜Z進捗 3/3 ステージ (ベスト 3475点)');
 });
 
-test('buildSharePayload uses dynamic question count and frozen quiz WPM for comprehensive tests', () => {
-  const stage = { id: 1, name: 'Step 1', title: '基本の9文字' };
-  const lv1 = { id: 'lv1', name: 'Lv.1 第1段階', title: 'アルファベット1文字（A〜Z）' };
+test('buildSharePayload uses dynamic question count and frozen quiz WPM for comprehensive tests and stages', () => {
+  const stage1 = STAGES[0];
+  const stage4 = STAGES[3];
+  const lv1 = COMPREHENSIVE_LEVELS[0];
 
   const compPayload = buildSharePayload({
-    stage,
+    stage: stage1,
     progress: { cleared: { 1: true, 2: true, 3: true } },
     quiz: {
       isComprehensive: true,
       finished: true,
-      correct: 20,
-      score: 4800,
+      correct: 26,
+      score: 6200,
       wpm: 10,
-      questions: Array.from({ length: 20 }, (_, i) => ({ target: String(i) })),
+      questions: Array.from({ length: 26 }, (_, i) => ({ target: ALPHA_CHARS[i] })),
     },
     wpm: 20, // user changed WPM on result screen after finishing
-    best: 4800,
+    best: 6200,
     compLevel: lv1,
   });
 
   assert.equal(compPayload.rank, 'S');
-  assert.equal(compPayload.scoreText, '20/20問正解 (4800点)');
+  assert.equal(compPayload.scoreText, '26/26問正解 (6200点)');
   assert.match(compPayload.extra, /Lv\.1 第1段階/);
   assert.match(compPayload.extra, /10 WPM/);
   assert.doesNotMatch(compPayload.extra, /20 WPM/);
+
+  const step1Payload = buildSharePayload({
+    stage: stage1,
+    progress: { cleared: { 1: true } },
+    quiz: {
+      isComprehensive: false,
+      finished: true,
+      correct: 8,
+      score: 2100,
+      wpm: 15,
+      questions: stage1.chars.map((ch) => ({ target: ch })),
+    },
+    wpm: 15,
+    best: 2100,
+  });
+  assert.equal(step1Payload.rank, 'A');
+  assert.equal(step1Payload.scoreText, '8/9問正解 (2100点)');
+
+  const step4Payload = buildSharePayload({
+    stage: stage4,
+    progress: { cleared: { 4: true } },
+    quiz: {
+      isComprehensive: false,
+      finished: true,
+      correct: 10,
+      score: 2800,
+      wpm: 10,
+      questions: stage4.chars.map((ch) => ({ target: ch })),
+    },
+    wpm: 10,
+    best: 2800,
+  });
+  assert.equal(step4Payload.rank, 'S');
+  assert.equal(step4Payload.scoreText, '10/10問正解 (2800点)');
+});
+
+test('Comprehensive Test Lv.1 covers all 26 A-Z characters exactly once with zero duplicates', () => {
+  const lv1 = COMPREHENSIVE_LEVELS.find((l) => l.id === 'lv1');
+  assert.ok(lv1);
+  assert.equal(lv1.count, 26);
+  assert.equal(ALPHA_CHARS.length, 26);
+
+  const expectedSet = new Set(ALPHA_CHARS);
+  for (let run = 0; run < 20; run++) {
+    const questions = buildQuizQuestions(lv1.getPool(), lv1.count, lv1.choiceCount);
+    assert.equal(questions.length, 26);
+    const targets = questions.map((q) => q.target);
+    const uniqueTargets = new Set(targets);
+    assert.equal(uniqueTargets.size, 26, 'Lv.1 must have zero duplicate targets');
+    for (const ch of expectedSet) {
+      assert.ok(uniqueTargets.has(ch), `Lv.1 missing letter ${ch}`);
+    }
+    for (const q of questions) {
+      assert.equal(q.choices.length, 4);
+      assert.equal(new Set(q.choices).size, 4);
+      assert.ok(q.choices.includes(q.target));
+    }
+  }
+});
+
+test('Step 1-4 mini quizzes cover every stage character (9/9/8/10) exactly once with zero duplicates', () => {
+  const expectedCounts = { 1: 9, 2: 9, 3: 8, 4: 10 };
+  assert.equal(STAGES.length, 4);
+
+  for (const stage of STAGES) {
+    const expectedLen = expectedCounts[stage.id];
+    assert.equal(stage.chars.length, expectedLen);
+    for (let run = 0; run < 10; run++) {
+      const questions = buildQuizQuestions(stage.chars, stage.chars.length, 4);
+      assert.equal(questions.length, expectedLen);
+      const targets = questions.map((q) => q.target);
+      const uniqueTargets = new Set(targets);
+      assert.equal(uniqueTargets.size, expectedLen, `Step ${stage.id} must have zero duplicate targets`);
+      for (const ch of stage.chars) {
+        assert.ok(uniqueTargets.has(ch), `Step ${stage.id} missing char ${ch}`);
+      }
+      for (const q of questions) {
+        assert.equal(q.choices.length, 4);
+        assert.equal(new Set(q.choices).size, 4);
+        assert.ok(q.choices.includes(q.target));
+      }
+    }
+  }
+});
+
+test('Comprehensive Test Lv.2-Lv.4 remain 10 distinct questions with 4 unique choices', () => {
+  for (const id of ['lv2', 'lv3', 'lv4']) {
+    const lv = COMPREHENSIVE_LEVELS.find((l) => l.id === id);
+    assert.ok(lv);
+    assert.equal(lv.count, 10);
+    const questions = buildQuizQuestions(lv.getPool(), lv.count, lv.choiceCount);
+    assert.equal(questions.length, 10);
+    assert.equal(new Set(questions.map((q) => q.target)).size, 10);
+    for (const q of questions) {
+      assert.equal(q.choices.length, 4);
+      assert.equal(new Set(q.choices).size, 4);
+      assert.ok(q.choices.includes(q.target));
+    }
+  }
 });
 
 test('shouldIgnoreKeyEvent protects browser shortcuts and form controls', () => {
