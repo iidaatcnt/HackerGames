@@ -360,6 +360,64 @@ function saveProgress(progress) {
   }
 }
 
+export function calcDashThresholdMs(wpm) {
+  const safeWpm = Number(wpm) > 0 ? Number(wpm) : 10;
+  const unitMs = 1200 / safeWpm; // 5wpm->240ms, 10wpm->120ms, 15wpm->80ms, 20wpm->60ms
+  return Math.max(155, Math.min(380, Math.round(unitMs * 2.0)));
+}
+
+export function countValidClearedStages(clearedMap) {
+  if (!clearedMap || typeof clearedMap !== 'object') return 0;
+  return STAGES.filter((s) => Boolean(clearedMap[s.id])).length;
+}
+
+export function shouldIgnoreKeyEvent(e) {
+  if (!e) return true;
+  if (e.metaKey || e.ctrlKey || e.altKey) return true;
+  const target = e.target;
+  const tag = target && target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target && target.isContentEditable)) {
+    return true;
+  }
+  return false;
+}
+
+export function buildSharePayload({ stage, progress, quiz, wpm, best = 0, extraSummary = '', compLevel = null }) {
+  const alphaStages = STAGES.filter((s) => !s.optional);
+  const alphaTotal = alphaStages.length;
+  const alphaCleared = alphaStages.filter((s) => Boolean(progress && progress.cleared && progress.cleared[s.id])).length;
+  const hasFinishedQuiz = Boolean(quiz && quiz.finished && Array.isArray(quiz.questions) && quiz.questions.length > 0);
+  const playedWpm = (hasFinishedQuiz && quiz.wpm) || wpm;
+
+  let rank = 'C';
+  let scoreText = '';
+  if (hasFinishedQuiz) {
+    const totalQ = quiz.questions.length;
+    const accuracy = quiz.correct / totalQ;
+    rank = accuracy === 1 ? 'S' : accuracy >= CLEAR_THRESHOLD ? 'A' : accuracy >= 0.5 ? 'B' : 'C';
+    scoreText = `${quiz.correct}/${totalQ}問正解 (${quiz.score}点)`;
+  } else {
+    rank = alphaCleared >= alphaTotal ? 'S' : alphaCleared >= 2 ? 'A' : alphaCleared >= 1 ? 'B' : 'C';
+    scoreText = `A〜Z進捗 ${alphaCleared}/${alphaTotal} ステージ (ベスト ${best}点)`;
+  }
+
+  let extra = extraSummary;
+  if (!extra) {
+    if (hasFinishedQuiz && quiz.isComprehensive && compLevel) {
+      extra = `総合テスト ${compLevel.name}「${compLevel.title}」(${playedWpm} WPM)`;
+    } else if (stage) {
+      extra = `${stage.name}「${stage.title}」挑戦中！(${playedWpm} WPM)`;
+    }
+  }
+
+  return {
+    gameTitle: meta.title,
+    scoreText,
+    rank,
+    extra,
+  };
+}
+
 function buildQuizQuestions(stageChars, count = QUIZ_LENGTH, choiceCount = 4) {
   const pool = [];
   let bag = shuffle(stageChars);
@@ -1107,6 +1165,9 @@ const STYLES = `
   font-size: 26px;
   font-weight: 900;
   color: #0f172a;
+  min-width: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   transition: all 0.14s ease;
   box-shadow: 0 3px 8px rgba(15, 23, 42, 0.05);
 }
@@ -1128,6 +1189,18 @@ const STYLES = `
   background: #f1f5f9;
   border-radius: 6px;
   padding: 2px 6px;
+}
+@media (max-width: 520px) {
+  .mlrn-choice-btn {
+    padding: 24px 8px 10px;
+    font-size: 20px;
+  }
+  .mlrn-choice-key {
+    left: 7px;
+    top: 5px;
+    font-size: 10px;
+    padding: 1px 5px;
+  }
 }
 .mlrn-choice-btn.is-correct {
   border-color: #10b981;
@@ -1519,7 +1592,11 @@ export function mount(container, ctx = {}) {
 
   let destroyed = false;
   const timers = new Set();
-  const rafIds = new Set();
+  let meterRafId = null;
+  let quizAudioTimer = null;
+  let quizAdvanceTimer = null;
+  let playAllTimer = null;
+  let playAllToken = 0;
 
   function safeTimeout(fn, ms) {
     const id = setTimeout(() => {
@@ -1530,11 +1607,46 @@ export function mount(container, ctx = {}) {
     return id;
   }
 
+  function cancelMeterLoop() {
+    if (meterRafId !== null) {
+      cancelAnimationFrame(meterRafId);
+      meterRafId = null;
+    }
+  }
+
+  function clearQuizTimers() {
+    if (quizAudioTimer) {
+      clearTimeout(quizAudioTimer);
+      timers.delete(quizAudioTimer);
+      quizAudioTimer = null;
+    }
+    if (quizAdvanceTimer) {
+      clearTimeout(quizAdvanceTimer);
+      timers.delete(quizAdvanceTimer);
+      quizAdvanceTimer = null;
+    }
+  }
+
+  function stopPlayAll() {
+    playAllToken += 1;
+    state.isPlayingAll = false;
+    if (playAllTimer) {
+      clearTimeout(playAllTimer);
+      timers.delete(playAllTimer);
+      playAllTimer = null;
+    }
+  }
+
   function clearAllTimers() {
+    clearQuizTimers();
+    if (playAllTimer) {
+      clearTimeout(playAllTimer);
+      timers.delete(playAllTimer);
+      playAllTimer = null;
+    }
     timers.forEach((id) => clearTimeout(id));
     timers.clear();
-    rafIds.forEach((id) => cancelAnimationFrame(id));
-    rafIds.clear();
+    cancelMeterLoop();
   }
 
   function playSfx(name) {
@@ -1557,6 +1669,7 @@ export function mount(container, ctx = {}) {
   // Web Audio API 700Hz CW Engine (click-free 5ms ramp)
   // =========================================================
   let audioCtx = null;
+  let cwMasterGain = null;
   let scheduledNodes = [];
   let playbackTimers = [];
   let liveOsc = null;
@@ -1569,6 +1682,9 @@ export function mount(container, ctx = {}) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       audioCtx = new AC();
+      cwMasterGain = audioCtx.createGain();
+      cwMasterGain.gain.setValueAtTime(isMuted() ? 0 : 1, audioCtx.currentTime);
+      cwMasterGain.connect(audioCtx.destination);
     }
     if (audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
@@ -1580,9 +1696,21 @@ export function mount(container, ctx = {}) {
     playSeqToken += 1;
     playbackTimers.forEach((id) => clearTimeout(id));
     playbackTimers = [];
-    scheduledNodes.forEach((node) => {
-      try { node.stop(); } catch (_) {}
-      try { node.disconnect(); } catch (_) {}
+    const ac = audioCtx;
+    const now = ac ? ac.currentTime : 0;
+    scheduledNodes.forEach(({ osc, gain }) => {
+      try {
+        if (ac && gain) {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+          gain.gain.linearRampToValueAtTime(0.0001, now + CW_RAMP_SEC);
+          osc.stop(now + CW_RAMP_SEC + 0.01);
+        } else {
+          osc.stop();
+        }
+      } catch (_) {
+        try { osc.stop(); } catch (__) {}
+      }
     });
     scheduledNodes = [];
     setLedState(false);
@@ -1592,7 +1720,7 @@ export function mount(container, ctx = {}) {
     setLedState(true);
     if (isMuted()) return;
     const ac = ensureAudioCtx();
-    if (!ac) return;
+    if (!ac || !cwMasterGain) return;
     stopLiveKeyTone(false);
 
     const now = ac.currentTime;
@@ -1603,7 +1731,7 @@ export function mount(container, ctx = {}) {
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(CW_GAIN, now + CW_RAMP_SEC);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(cwMasterGain);
     osc.start(now);
 
     liveOsc = osc;
@@ -1633,6 +1761,22 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  function syncCwMute(nowMuted) {
+    if (cwMasterGain && audioCtx) {
+      const now = audioCtx.currentTime;
+      cwMasterGain.gain.cancelScheduledValues(now);
+      cwMasterGain.gain.setTargetAtTime(nowMuted ? 0 : 1, now, 0.008);
+    }
+    if (nowMuted) {
+      stopScheduledCw();
+      stopLiveKeyTone(true);
+    }
+  }
+
+  const unsubMute = typeof ctx.sound?.onMuteChange === 'function'
+    ? ctx.sound.onMuteChange(syncCwMute)
+    : null;
+
   function playMorseCode(code, wpm, opts = {}) {
     stopScheduledCw();
     const token = playSeqToken;
@@ -1640,7 +1784,7 @@ export function mount(container, ctx = {}) {
     const muted = isMuted();
     const ac = muted ? null : ensureAudioCtx();
 
-    if (ac) {
+    if (ac && cwMasterGain) {
       const baseTime = ac.currentTime + 0.02;
       segments.forEach((seg) => {
         const osc = ac.createOscillator();
@@ -1658,10 +1802,10 @@ export function mount(container, ctx = {}) {
         gain.gain.linearRampToValueAtTime(0.0001, t1);
 
         osc.connect(gain);
-        gain.connect(ac.destination);
+        gain.connect(cwMasterGain);
         osc.start(t0);
         osc.stop(t1 + 0.015);
-        scheduledNodes.push(osc);
+        scheduledNodes.push({ osc, gain });
       });
     }
 
@@ -1697,6 +1841,7 @@ export function mount(container, ctx = {}) {
     tab: 'learn', // 'learn' | 'quiz' | 'key' | 'comp'
     compLevelId: 'lv1',
     wpm: 10,
+    wpmUserSelected: false,
     progress: loadProgress(),
     selectedChar: 'E',
     playingChar: null,
@@ -1705,7 +1850,7 @@ export function mount(container, ctx = {}) {
     toastText: '',
 
     // Quiz state
-    quiz: null, // { questions, index, correct, combo, maxCombo, score, answered, lastCorrect, selectedChoice, missed, finished, clearAchieved, submitRes }
+    quiz: null, // { questions, index, correct, combo, maxCombo, score, wpm, answered, lastCorrect, selectedChoice, missed, finished, clearAchieved, submitRes }
 
     // Key pad state
     keyTarget: 'E',
@@ -1717,6 +1862,7 @@ export function mount(container, ctx = {}) {
     keyIsDown: false,
     keyDownAt: 0,
     keyJudgeTimer: null,
+    keyAutoAdvanceTimer: null,
     keyMasterSubmitted: false,
   };
 
@@ -1789,31 +1935,36 @@ export function mount(container, ctx = {}) {
 
   function playAllStageChars() {
     if (state.isPlayingAll) {
-      state.isPlayingAll = false;
+      stopPlayAll();
       stopScheduledCw();
       state.playingChar = null;
       render();
       return;
     }
+    stopPlayAll();
+    const token = ++playAllToken;
     const chars = getStage().chars.slice();
     state.isPlayingAll = true;
     let idx = 0;
 
     function next() {
-      if (destroyed || !state.isPlayingAll || state.tab !== 'learn') {
-        state.isPlayingAll = false;
+      if (destroyed || token !== playAllToken || !state.isPlayingAll || state.tab !== 'learn') {
+        if (token === playAllToken) state.isPlayingAll = false;
         return;
       }
       if (idx >= chars.length) {
-        state.isPlayingAll = false;
+        stopPlayAll();
         state.playingChar = null;
         render();
         return;
       }
       const ch = chars[idx++];
       playLearnChar(ch, () => {
-        if (!state.isPlayingAll) return;
-        safeTimeout(next, 520);
+        if (destroyed || token !== playAllToken || !state.isPlayingAll || state.tab !== 'learn') return;
+        playAllTimer = safeTimeout(() => {
+          playAllTimer = null;
+          next();
+        }, 520);
       });
     }
     next();
@@ -1827,15 +1978,18 @@ export function mount(container, ctx = {}) {
   }
 
   function startQuiz() {
+    if (!isMuted()) ensureAudioCtx();
+    clearQuizTimers();
     stopScheduledCw();
     stopLiveKeyTone();
     const stage = getStage();
     const questions = buildQuizQuestions(stage.chars, QUIZ_LENGTH, 4);
-    state.quiz = {
+    const q = {
       isComprehensive: false,
       stageId: stage.id,
       levelId: null,
       choiceCount: 4,
+      wpm: state.wpm,
       questions,
       index: 0,
       correct: 0,
@@ -1850,23 +2004,32 @@ export function mount(container, ctx = {}) {
       clearAchieved: false,
       submitRes: null,
     };
+    state.quiz = q;
     render();
-    safeTimeout(() => playCurrentQuizAudio(), 260);
+    quizAudioTimer = safeTimeout(() => {
+      quizAudioTimer = null;
+      playCurrentQuizAudio(q);
+    }, 260);
   }
 
   function startComprehensive(levelId = state.compLevelId) {
+    if (!isMuted()) ensureAudioCtx();
+    clearQuizTimers();
     stopScheduledCw();
     stopLiveKeyTone();
     state.compLevelId = levelId;
     const lv = getCompLevel(levelId);
-    state.wpm = lv.recWpm;
+    if (!state.wpmUserSelected) {
+      state.wpm = lv.recWpm;
+    }
     const pool = typeof lv.getPool === 'function' ? lv.getPool() : lv.pool;
     const questions = buildQuizQuestions(pool, lv.count, lv.choiceCount);
-    state.quiz = {
+    const q = {
       isComprehensive: true,
       stageId: null,
       levelId: lv.id,
       choiceCount: lv.choiceCount,
+      wpm: state.wpm,
       questions,
       index: 0,
       correct: 0,
@@ -1881,14 +2044,20 @@ export function mount(container, ctx = {}) {
       clearAchieved: false,
       submitRes: null,
     };
+    state.quiz = q;
     render();
-    safeTimeout(() => playCurrentQuizAudio(), 260);
+    quizAudioTimer = safeTimeout(() => {
+      quizAudioTimer = null;
+      playCurrentQuizAudio(q);
+    }, 260);
   }
 
-  function playCurrentQuizAudio() {
+  function playCurrentQuizAudio(expectedQuiz = state.quiz) {
+    if (destroyed) return;
+    if (state.tab !== 'quiz' && state.tab !== 'comp') return;
     const q = state.quiz;
-    if (!q || q.finished) return;
-    const target = q.questions[q.index].target;
+    if (!q || q !== expectedQuiz || q.finished) return;
+    const target = q.questions[q.index]?.target;
     const code = textToMorseCode(target);
     if (!code) return;
     playMorseCode(code, state.wpm);
@@ -1897,6 +2066,7 @@ export function mount(container, ctx = {}) {
   function answerQuiz(choiceChar) {
     const q = state.quiz;
     if (!q || q.finished || q.answered) return;
+    clearQuizTimers();
     stopScheduledCw();
 
     const current = q.questions[q.index];
@@ -1921,14 +2091,18 @@ export function mount(container, ctx = {}) {
     }
     render();
 
-    safeTimeout(() => {
+    quizAdvanceTimer = safeTimeout(() => {
+      quizAdvanceTimer = null;
       if (!state.quiz || state.quiz !== q || (state.tab !== 'quiz' && state.tab !== 'comp')) return;
       if (q.index + 1 < q.questions.length) {
         q.index += 1;
         q.answered = false;
         q.selectedChoice = null;
         render();
-        safeTimeout(() => playCurrentQuizAudio(), 220);
+        quizAudioTimer = safeTimeout(() => {
+          quizAudioTimer = null;
+          playCurrentQuizAudio(q);
+        }, 220);
       } else {
         finishQuiz();
       }
@@ -1938,6 +2112,7 @@ export function mount(container, ctx = {}) {
   function finishQuiz() {
     const q = state.quiz;
     if (!q || q.finished) return;
+    clearQuizTimers();
     q.finished = true;
 
     const accuracy = q.correct / q.questions.length;
@@ -1966,8 +2141,8 @@ export function mount(container, ctx = {}) {
       saveProgress(state.progress);
     }
 
-    // Stage mastery bonus
-    const totalCleared = Object.keys(state.progress.cleared).filter((k) => state.progress.cleared[k]).length;
+    // Stage mastery bonus (count only current valid stages)
+    const totalCleared = countValidClearedStages(state.progress.cleared);
     q.score += totalCleared * 100;
 
     let submitRes = { isNewRecord: false, best: q.score };
@@ -1986,8 +2161,7 @@ export function mount(container, ctx = {}) {
   // Tab 3: Telegraph Key Pad Logic
   // =========================================================
   function getDashThresholdMs() {
-    const unitMs = 1200 / state.wpm; // 10wpm->120ms, 15wpm->80ms, 20wpm->60ms
-    return Math.max(155, Math.min(240, Math.round(unitMs * 2.0)));
+    return calcDashThresholdMs(state.wpm);
   }
 
   function clearKeyJudgeTimer() {
@@ -1998,7 +2172,21 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  function clearKeyAutoAdvanceTimer() {
+    if (state.keyAutoAdvanceTimer) {
+      clearTimeout(state.keyAutoAdvanceTimer);
+      timers.delete(state.keyAutoAdvanceTimer);
+      state.keyAutoAdvanceTimer = null;
+    }
+  }
+
+  function clearKeyTimers() {
+    clearKeyJudgeTimer();
+    clearKeyAutoAdvanceTimer();
+  }
+
   function updateMeterLoop() {
+    meterRafId = null;
     if (destroyed || !state.keyIsDown || state.tab !== 'key') return;
     const elapsed = performance.now() - state.keyDownAt;
     const threshold = getDashThresholdMs();
@@ -2012,14 +2200,13 @@ export function mount(container, ctx = {}) {
           ? 'linear-gradient(90deg, #f59e0b, #ea580c)'
           : 'linear-gradient(90deg, #38bdf8, #0ea5e9)';
     }
-    const id = requestAnimationFrame(updateMeterLoop);
-    rafIds.add(id);
+    meterRafId = requestAnimationFrame(updateMeterLoop);
   }
 
   function onKeyPadPressStart() {
     if (destroyed || state.tab !== 'key' || state.keyIsDown) return;
     stopScheduledCw();
-    clearKeyJudgeTimer();
+    clearKeyTimers();
 
     // If previous attempt was judged, clear for fresh input
     if (state.keyFeedbackType === 'ok' || state.keyFeedbackType === 'ng') {
@@ -2035,12 +2222,14 @@ export function mount(container, ctx = {}) {
 
     const btn = container.querySelector('.mlrn-telegraph-btn');
     if (btn) btn.classList.add('is-pressed');
+    cancelMeterLoop();
     updateMeterLoop();
   }
 
   function onKeyPadPressEnd() {
     if (!state.keyIsDown) return;
     state.keyIsDown = false;
+    cancelMeterLoop();
     stopLiveKeyTone(true);
 
     const btn = container.querySelector('.mlrn-telegraph-btn');
@@ -2104,9 +2293,13 @@ export function mount(container, ctx = {}) {
       }
       render();
 
-      // Auto-advance to next unkeyed or next character in stage
-      safeTimeout(() => {
-        if (destroyed || state.tab !== 'key' || state.keyIsDown) return;
+      // Auto-advance to next character in stage (cancelled if user picks/switches/types)
+      const judgedChar = targetItem.char;
+      const judgedStageId = state.stageId;
+      clearKeyAutoAdvanceTimer();
+      state.keyAutoAdvanceTimer = safeTimeout(() => {
+        state.keyAutoAdvanceTimer = null;
+        if (destroyed || state.tab !== 'key' || state.keyIsDown || state.keyTarget !== judgedChar || state.stageId !== judgedStageId) return;
         const stg = getStage();
         const curIdx = stg.chars.indexOf(state.keyTarget);
         const nextChar = stg.chars[(curIdx + 1) % stg.chars.length];
@@ -2146,10 +2339,12 @@ export function mount(container, ctx = {}) {
   // Stage / Tab Switching
   // =========================================================
   function selectStage(stageId) {
+    stopPlayAll();
+    clearQuizTimers();
     stopScheduledCw();
     stopLiveKeyTone();
-    clearKeyJudgeTimer();
-    state.isPlayingAll = false;
+    cancelMeterLoop();
+    clearKeyTimers();
     state.stageId = stageId;
     const stage = getStage();
     state.selectedChar = stage.chars[0];
@@ -2172,11 +2367,24 @@ export function mount(container, ctx = {}) {
   }
 
   function selectTab(tab) {
-    if (state.tab === tab && !(tab === 'quiz' && !state.quiz)) return;
+    if (state.tab === tab) {
+      if (tab === 'comp' && state.quiz) {
+        clearQuizTimers();
+        stopScheduledCw();
+        stopLiveKeyTone();
+        state.quiz = null;
+        playSfx('click');
+        render();
+        return;
+      }
+      if (!(tab === 'quiz' && !state.quiz)) return;
+    }
+    stopPlayAll();
+    clearQuizTimers();
     stopScheduledCw();
     stopLiveKeyTone();
-    clearKeyJudgeTimer();
-    state.isPlayingAll = false;
+    cancelMeterLoop();
+    clearKeyTimers();
     state.playingChar = null;
     state.tab = tab;
     playSfx('click');
@@ -2202,19 +2410,19 @@ export function mount(container, ctx = {}) {
 
   async function handleShareResult(extraSummary) {
     const stage = getStage();
-    const alphaCleared = getAlphaClearedCount();
     const best = ctx.score?.getBest?.(meta.id) || 0;
-    const rank = alphaCleared >= 5 ? 'S' : alphaCleared >= 3 ? 'A' : alphaCleared >= 1 ? 'B' : 'C';
-    const scoreText = state.quiz && state.quiz.finished
-      ? `${state.quiz.correct}/${QUIZ_LENGTH}問正解 (${state.quiz.score}点)`
-      : `A〜Z進捗 ${alphaCleared}/5 ステージ (ベスト ${best}点)`;
+    const compLevel = state.quiz?.isComprehensive ? getCompLevel(state.quiz.levelId) : null;
+    const payload = buildSharePayload({
+      stage,
+      progress: state.progress,
+      quiz: state.quiz,
+      wpm: state.wpm,
+      best,
+      extraSummary,
+      compLevel,
+    });
     try {
-      const ok = await ctx.share?.copyResult?.({
-        gameTitle: meta.title,
-        scoreText,
-        rank,
-        extra: extraSummary || `${stage.name}「${stage.title}」挑戦中！(${state.wpm} WPM)`,
-      });
+      const ok = await ctx.share?.copyResult?.(payload);
       if (ok) {
         playSfx('powerup');
         showToast('📋 Discord用の結果をコピーしたよ！');
@@ -2485,7 +2693,8 @@ export function mount(container, ctx = {}) {
           <div class="mlrn-result-meta">
             <span>🏆 獲得スコア：${q.score} 点</span>
             <span>🔥 最大コンボ：${q.maxCombo}</span>
-            <span>⚡ ${state.wpm} WPM</span>
+            <span>⚡ ${q.wpm || state.wpm} WPM</span>
+            ${q.submitRes?.isNewRecord ? '<span style="color:#d97706;">✨ 今月のNEW RECORD！</span>' : ''}
           </div>
           ${missHtml}
           <div class="mlrn-result-actions">
@@ -2496,6 +2705,7 @@ export function mount(container, ctx = {}) {
                 : ''
             }
             <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="comp-menu">📋 レベル選択に戻る</button>
+            <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="share">📋 Discord結果をコピー</button>
           </div>
         </div>
       `;
@@ -2503,9 +2713,9 @@ export function mount(container, ctx = {}) {
 
     // Active comprehensive quiz question (reuses renderQuizTab's clean UI!)
     return `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;font-weight:800;color:#475569;">
-        <span style="color:${lv.color};">🏆 ${escapeHtml(lv.name)}：${escapeHtml(lv.title)}（${state.wpm} WPM）</span>
-        <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:3px 9px;font-size:11px;" data-action="comp-menu">← レベル選択</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px;font-weight:800;color:#475569;">
+        <span style="color:${lv.color};min-width:0;">🏆 ${escapeHtml(lv.name)}：${escapeHtml(lv.title)}（${state.wpm} WPM）</span>
+        <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;" data-action="comp-menu">← レベル選択</button>
       </div>
       ${renderQuizTab(getStage())}
     `;
@@ -2741,7 +2951,14 @@ export function mount(container, ctx = {}) {
     if (action === 'wpm') {
       const nextWpm = Number(btn.dataset.wpm);
       if ([5, 10, 15, 20].includes(nextWpm)) {
+        stopPlayAll();
+        stopScheduledCw();
+        state.playingChar = null;
         state.wpm = nextWpm;
+        state.wpmUserSelected = true;
+        if (state.quiz && !state.quiz.finished) {
+          state.quiz.wpm = nextWpm;
+        }
         playSfx('click');
         render();
         showToast(`速度を ${nextWpm} WPM に変更したよ！`);
@@ -2757,15 +2974,18 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'play-char') {
-      state.isPlayingAll = false;
+      if (!isMuted()) ensureAudioCtx();
+      stopPlayAll();
       playLearnChar(btn.dataset.char);
       return;
     }
     if (action === 'play-all') {
+      if (!isMuted()) ensureAudioCtx();
       playAllStageChars();
       return;
     }
     if (action === 'replay-quiz') {
+      if (!isMuted()) ensureAudioCtx();
       playCurrentQuizAudio();
       return;
     }
@@ -2785,6 +3005,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'comp-menu') {
+      clearQuizTimers();
       stopScheduledCw();
       playSfx('click');
       state.tab = 'comp';
@@ -2793,6 +3014,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'preview-char') {
+      if (!isMuted()) ensureAudioCtx();
       const code = textToMorseCode(btn.dataset.char);
       if (code) playMorseCode(code, state.wpm);
       return;
@@ -2808,7 +3030,7 @@ export function mount(container, ctx = {}) {
     }
     if (action === 'key-pick') {
       stopScheduledCw();
-      clearKeyJudgeTimer();
+      clearKeyTimers();
       state.keyTarget = btn.dataset.char;
       state.keyInput = '';
       state.keyFeedback = '';
@@ -2818,6 +3040,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'key-sample') {
+      if (!isMuted()) ensureAudioCtx();
       const it = MORSE_DICT[state.keyTarget];
       if (it) playMorseCode(it.code, state.wpm);
       return;
@@ -2829,7 +3052,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'key-clear') {
-      clearKeyJudgeTimer();
+      clearKeyTimers();
       state.keyInput = '';
       state.keyFeedback = '';
       state.keyFeedbackType = 'info';
@@ -2857,8 +3080,7 @@ export function mount(container, ctx = {}) {
 
   function handleKeyDown(e) {
     if (destroyed) return;
-    const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (shouldIgnoreKeyEvent(e)) return;
 
     if (state.tab === 'key') {
       if (e.code === 'Space') {
@@ -2893,7 +3115,7 @@ export function mount(container, ctx = {}) {
       const upper = String(e.key || '').toUpperCase();
       if (getStage().chars.includes(upper)) {
         e.preventDefault();
-        state.isPlayingAll = false;
+        stopPlayAll();
         playLearnChar(upper);
       }
     }
@@ -2926,9 +3148,14 @@ export function mount(container, ctx = {}) {
   return {
     destroy() {
       destroyed = true;
+      stopPlayAll();
       stopScheduledCw();
       stopLiveKeyTone(false);
+      clearKeyTimers();
       clearAllTimers();
+      if (unsubMute) {
+        try { unsubMute(); } catch (_) {}
+      }
 
       container.removeEventListener('click', handleClick);
       container.removeEventListener('pointerdown', handlePointerDown);
@@ -2943,6 +3170,7 @@ export function mount(container, ctx = {}) {
           audioCtx.close();
         } catch (_) {}
         audioCtx = null;
+        cwMasterGain = null;
       }
 
       const st = document.getElementById(STYLE_ID);
