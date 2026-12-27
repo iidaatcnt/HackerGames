@@ -13,6 +13,7 @@ let noiseBuffer = null;
 let unlockBound = false;
 
 let muted = loadInitialMute();
+const muteListeners = new Set();
 
 // BGM スケジューラ状態
 let currentBgmStyle = null;
@@ -901,6 +902,21 @@ export function isMuted() {
 }
 
 /**
+ * ミュート状態変更時のリスナーを登録する
+ * @param {(muted: boolean) => void} cb
+ * @returns {() => void} リスナー解除関数
+ */
+export function onMuteChange(cb) {
+  if (typeof cb !== 'function') {
+    return () => {};
+  }
+  muteListeners.add(cb);
+  return () => {
+    muteListeners.delete(cb);
+  };
+}
+
+/**
  * ミュート状態をトグルし、localStorage に保存する
  * @returns {boolean} 切り替え後のミュート状態
  */
@@ -929,6 +945,14 @@ export function toggleMute() {
     }
   }
 
+  for (const cb of muteListeners) {
+    try {
+      cb(muted);
+    } catch {
+      // ignore listener errors
+    }
+  }
+
   return muted;
 }
 
@@ -939,6 +963,7 @@ export const sound = {
   speak,
   isMuted,
   toggleMute,
+  onMuteChange,
 };
 
 export default sound;
