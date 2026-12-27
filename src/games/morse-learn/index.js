@@ -194,6 +194,50 @@ const COMP_WORDS_56 = [
   'POWER', 'MAKIMA', 'MEGUMI', 'NOBARA', 'SUKUNA', 'BOCCHI', 'HINATA', 'OIKAWA', 'ISAGI',
 ];
 
+// Lv.2・Lv.3 類似ダミー補完用の自然な3文字単語（同頭文字・1文字違い候補を充実）
+const LV2_EXTRA_DECOYS = [
+  'AIR', 'AID', 'AIM', 'AGE', 'AGO', 'ALL', 'AND', 'APE', 'ARC', 'ARE', 'ART', 'ATE',
+  'BAN', 'BAR', 'BAY', 'BET', 'BID', 'BIN', 'BOW', 'BUD', 'BUN', 'CAB', 'CAM', 'CAN',
+  'COD', 'COG', 'COT', 'CUB', 'CUD', 'CUE', 'DAM', 'DEN', 'DEW', 'DIG', 'DIM', 'DIP',
+  'DOC', 'DOT', 'DUE', 'DUG', 'DUO', 'DYE', 'EEL', 'ELF', 'ELK', 'ELM', 'EMU', 'END',
+  'ERA', 'EVE', 'FAN', 'FAR', 'FAT', 'FAX', 'FED', 'FEE', 'FEW', 'FIG', 'FIN', 'FIR',
+  'FIT', 'FIX', 'FLU', 'FOG', 'FOR', 'FUR', 'GAP', 'GAS', 'GEL', 'GEM', 'GIG', 'GIN',
+  'GOT', 'GYM', 'HAD', 'HAS', 'HAY', 'HEM', 'HEN', 'HER', 'HEW', 'HEX', 'HID', 'HIM',
+  'HIP', 'HIS', 'HIT', 'HOB', 'HOG', 'HOP', 'HOW', 'HUB', 'HUE', 'HUG', 'HUM', 'HUT',
+  'ICY', 'ILL', 'IMP', 'INK', 'INN', 'ION', 'IRE', 'IRK', 'IVY', 'JAB', 'JAG', 'JAR',
+  'JAW', 'JAY', 'JET', 'JIG', 'JOB', 'JOG', 'JOT', 'JOY', 'JUG', 'JUT', 'KEG', 'KID',
+  'KIN', 'KIT', 'LAD', 'LAG', 'LAP', 'LAX', 'LAY', 'LEA', 'LET', 'LID', 'LIE', 'LIP',
+  'LIT', 'LOB', 'LOP', 'LOT', 'LOW', 'LYE', 'MAD', 'MAT', 'MAX', 'MAY', 'MEN', 'MET',
+  'MID', 'MIX', 'MOB', 'MOD', 'MOP', 'MOW', 'MUD', 'MUG', 'MUM', 'NAB', 'NAG', 'NAP',
+  'NAY', 'NIB', 'NIL', 'NIP', 'NIT', 'NOB', 'NOD', 'NOR', 'NOT', 'NOW', 'NUB', 'NUN',
+  'NUT', 'OAF', 'OAK', 'OAR', 'OAT', 'ODD', 'ODE', 'OFF', 'OFT', 'OHM', 'OIL', 'OPT',
+  'ORB', 'ORE', 'OUR', 'OUT', 'OVA', 'OWE', 'OWL', 'OWN', 'PAD', 'PAL', 'PAN', 'PAP',
+  'PAR', 'PAT', 'PAW', 'PAY', 'PEA', 'PEG', 'PEP', 'PER', 'PET', 'PEW', 'PHI', 'PIT',
+  'PLY', 'POD', 'POP', 'POT', 'POW', 'PRY', 'PUB', 'PUG', 'PUN', 'PUP', 'PUS', 'PUT',
+  'RAD', 'RAG', 'RAN', 'RAP', 'RAT', 'RAW', 'RAY', 'REP', 'RIB', 'RID', 'RIG', 'RIM',
+  'RIP', 'ROB', 'ROD', 'ROE', 'ROT', 'ROW', 'RUB', 'RUE', 'RUG', 'RUT', 'RYE', 'SAC',
+  'SAG', 'SAP', 'SAT', 'SAW', 'SAX', 'SET', 'SEW', 'SHE', 'SHY', 'SIP', 'SIR', 'SIS',
+  'SKI', 'SLY', 'SOB', 'SOD', 'SOP', 'SOW', 'SPA', 'SPY', 'STY', 'SUB', 'SUE', 'SUM',
+  'SUP', 'TAD', 'TAN', 'TAP', 'TAR', 'TAT', 'TAX', 'THE', 'THY', 'TIC', 'TIE', 'TIN',
+  'TIP', 'TOE', 'TON', 'TOO', 'TOT', 'TOW', 'TUB', 'TUG', 'TUN', 'URN', 'VAN', 'VAT',
+  'VET', 'VEX', 'VIA', 'VIE', 'VOW', 'WAD', 'WAG', 'WAN', 'WAR', 'WAS', 'WAX', 'WAY',
+  'WED', 'WEE', 'WHO', 'WHY', 'WIG', 'WIN', 'WIT', 'WOE', 'WOK', 'WON', 'WOO', 'WOW',
+  'WRY', 'YAK', 'YAM', 'YAP', 'YAW', 'YEA', 'YEN', 'YEP', 'YES', 'YET', 'YEW', 'YIN',
+  'YIP', 'YOU', 'YOW', 'YUM', 'ZAG', 'ZAP', 'ZED', 'ZEN', 'ZIG', 'ZIT',
+];
+
+// Lv.4 数字入りワード（実在する身近な英数字語・IT/無線/アニメ/日常系 41語）
+export const COMP_WORDS_ALPHANUM = [
+  // IT・Web・テック系
+  'HTML5', 'CSS3', 'WEB3', 'IPV6', 'HTTP2', 'WIFI6', 'USB3', 'MP3', 'MP4', 'GPT5',
+  '2FA', 'MD5', 'UTF8', '404', '5G', '4KTV', '8KTV', 'DDR5', 'WIN11', '64BIT',
+  // アニメ・SF・ゲーム系
+  'EVA01', 'RX78', 'R2D2', 'C3PO', 'PS5', 'N64', '3DS', 'FF7', 'DQ3', 'Z80',
+  // 無線・航空・科学・日常系
+  'B747', 'B787', 'A380', 'CQ73', '599TU', '24H', '365D', '7DAYS', 'F1GP', 'H2O',
+  'CO2',
+];
+
 function buildRandom3NumPool(size = 32) {
   const words = shuffle(COMP_WORDS_3);
   const out = [];
@@ -219,39 +263,43 @@ export const COMPREHENSIVE_LEVELS = [
     getPool: () => ALPHA_CHARS,
     count: ALPHA_CHARS.length,
     choiceCount: 4,
+    inputMode: 'choice',
     recWpm: 10,
     color: '#10b981',
   },
   {
     id: 'lv2',
     name: 'Lv.2 第2段階',
-    title: '日常・IT・アニメ3文字（119語）',
-    desc: 'CAT・WEB・UFO・EVA・ACEなど身近な3文字をランダム出題！',
+    title: '日常・IT・アニメ3文字（119語・類似4択）',
+    desc: 'CAT・WEB・UFOなど身近な3文字！同じ頭文字・1文字違いの類似4択で3文字すべて聴き取ろう',
     getPool: () => COMP_WORDS_3,
     count: 10,
     choiceCount: 4,
+    inputMode: 'choice',
     recWpm: 10,
     color: '#0ea5e9',
   },
   {
     id: 'lv3',
     name: 'Lv.3 第3段階',
-    title: '3文字単語＋数字1文字（毎回ランダム生成）',
-    desc: '119語×数字0〜9を毎回ランダムに組み合わせ！答えを覚えられない実戦練習',
+    title: '3文字単語＋数字1文字（類似4択）',
+    desc: '119語×数字0〜9の実戦問題！同単語・別数字と類似単語・同数字のひっかけ4択を突破しよう',
     getPool: () => buildRandom3NumPool(32),
     count: 10,
     choiceCount: 4,
+    inputMode: 'choice',
     recWpm: 15,
     color: '#8b5cf6',
   },
   {
     id: 'lv4',
-    name: 'Lv.4 第4段階',
-    title: '日常・食べ物・IT・アニメ5〜6文字（243語）',
-    desc: 'COCOA・RAMEN・GOOGLE・MARIO・LUPIN・GUNDAMなど243語から出題！',
-    getPool: () => COMP_WORDS_56,
+    name: 'Lv.4 最終段階',
+    title: '英単語＆数字入りワード（綴り入力）',
+    desc: 'COCOA・GOOGLE・GUNDAMに加え、HTML5・R2D2・EVA01など数字入りワードも3〜4問出題！聴き取った綴りを直接入力しよう',
+    getPool: () => [...COMP_WORDS_56, ...COMP_WORDS_ALPHANUM],
     count: 10,
     choiceCount: 4,
+    inputMode: 'text',
     recWpm: 15,
     color: '#f59e0b',
   },
@@ -372,6 +420,7 @@ export function countValidClearedStages(clearedMap) {
 
 export function shouldIgnoreKeyEvent(e) {
   if (!e) return true;
+  if (e.isComposing) return true;
   if (e.metaKey || e.ctrlKey || e.altKey) return true;
   const target = e.target;
   const tag = target && target.tagName;
@@ -379,6 +428,236 @@ export function shouldIgnoreKeyEvent(e) {
     return true;
   }
   return false;
+}
+
+/**
+ * Lv.4 綴り入力の正規化：全角英数字・全角スペース・小文字・前後空白を半角大文字へ変換
+ */
+export function normalizeMorseAnswer(raw) {
+  return String(raw ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * 正解と入力文字列を1文字ずつ比較（UI見比べ・自動テスト両用）
+ */
+export function compareAnswerChars(rawInput, rawTarget) {
+  const input = normalizeMorseAnswer(rawInput);
+  const target = normalizeMorseAnswer(rawTarget);
+  const len = Math.max(target.length, input.length);
+  const cells = [];
+  for (let i = 0; i < len; i++) {
+    const exp = target[i] || '';
+    const got = input[i] || '';
+    let status = 'match';
+    if (!exp && got) status = 'extra';
+    else if (exp && !got) status = 'missing';
+    else if (exp !== got) status = 'mismatch';
+    cells.push({ index: i, expected: exp, actual: got, status });
+  }
+  return cells;
+}
+
+export function judgeMorseAnswer(rawInput, rawTarget) {
+  const normalizedInput = normalizeMorseAnswer(rawInput);
+  const target = normalizeMorseAnswer(rawTarget);
+  return {
+    normalizedInput,
+    target,
+    isCorrect: normalizedInput.length > 0 && normalizedInput === target,
+    charDiff: compareAnswerChars(normalizedInput, target),
+  };
+}
+
+function hammingDistance(a, b) {
+  if (!a || !b || a.length !== b.length) return Infinity;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) diff += 1;
+  }
+  return diff;
+}
+
+function getAll3LetterCandidates(wordPool = COMP_WORDS_3) {
+  const set = new Set();
+  for (const w of wordPool) {
+    if (typeof w === 'string' && w.length === 3) set.add(w);
+  }
+  for (const w of COMP_WORDS_3) set.add(w);
+  for (const w of LV2_EXTRA_DECOYS) set.add(w);
+  return Array.from(set);
+}
+
+/**
+ * 3文字単語に対して類似単語（同頭文字 or 1文字違い）を優先抽出する
+ */
+function pickSimilarWords3(targetWord, wordPool = COMP_WORDS_3, needed = 3, opts = {}) {
+  const { minSameFirst = 2, exclude = new Set() } = opts;
+  const candidates = getAll3LetterCandidates(wordPool).filter(
+    (w) => w !== targetWord && !exclude.has(w)
+  );
+  const dictSet = new Set(wordPool);
+
+  // 辞書収録語を優先しつつ、不足分は自然な3文字補完語を使用
+  const sortByDictFirst = (list) => {
+    const inDict = shuffle(list.filter((w) => dictSet.has(w)));
+    const extra = shuffle(list.filter((w) => !dictSet.has(w)));
+    return [...inDict, ...extra];
+  };
+
+  // Tier 1: 同頭文字 かつ 2文字一致（1文字違い）
+  const tier1 = sortByDictFirst(
+    candidates.filter((w) => w[0] === targetWord[0] && hammingDistance(w, targetWord) === 1)
+  );
+  // Tier 2: 同頭文字（2文字違い）
+  const tier2 = sortByDictFirst(
+    candidates.filter((w) => w[0] === targetWord[0] && hammingDistance(w, targetWord) > 1)
+  );
+  // Tier 3: 頭文字違い かつ 2文字一致（末尾2文字一致など）
+  const tier3 = sortByDictFirst(
+    candidates.filter((w) => w[0] !== targetWord[0] && hammingDistance(w, targetWord) === 1)
+  );
+  // Tier 4: その他（同末尾など）
+  const tier4 = sortByDictFirst(
+    candidates.filter((w) => w[0] !== targetWord[0] && hammingDistance(w, targetWord) > 1)
+  );
+
+  const picked = [];
+  const used = new Set([targetWord, ...exclude]);
+  const pushUnique = (w) => {
+    if (!w || used.has(w) || picked.length >= needed) return false;
+    used.add(w);
+    picked.push(w);
+    return true;
+  };
+
+  // 1) まず最低 minSameFirst 個は同頭文字から（Tier1優先→Tier2）
+  const targetSameFirst = Math.min(needed, minSameFirst);
+  for (const w of tier1) {
+    if (picked.length >= targetSameFirst) break;
+    pushUnique(w);
+  }
+  for (const w of tier2) {
+    if (picked.length >= targetSameFirst) break;
+    pushUnique(w);
+  }
+  // 万一候補辞書に同頭文字が極端に少ない場合の安全フォールバック
+  if (picked.length < targetSameFirst) {
+    for (const ch of ['A', 'E', 'N', 'R', 'S', 'T', 'O', 'P']) {
+      if (picked.length >= targetSameFirst) break;
+      const synth = `${targetWord.slice(0, 2)}${ch}`;
+      if (synth !== targetWord) pushUnique(synth);
+    }
+  }
+
+  // 2) 残り枠は Tier1 → Tier3（1文字違い）→ Tier2（同頭文字）→ Tier4 の順で埋める
+  for (const bucket of [tier1, tier3, tier2, tier4]) {
+    for (const w of bucket) {
+      if (picked.length >= needed) break;
+      pushUnique(w);
+    }
+  }
+  return picked;
+}
+
+export function buildLv2Choices(target, wordPool = COMP_WORDS_3, choiceCount = 4) {
+  const distractors = pickSimilarWords3(target, wordPool, Math.max(3, choiceCount - 1), {
+    minSameFirst: 2,
+  });
+  return shuffle([target, ...distractors]);
+}
+
+function parseLv3Target(target) {
+  const s = String(target || '').toUpperCase();
+  if (/^[A-Z]{3}[0-9]$/.test(s)) {
+    return { word: s.slice(0, 3), digit: s[3], digitFirst: false };
+  }
+  if (/^[0-9][A-Z]{3}$/.test(s)) {
+    return { word: s.slice(1, 4), digit: s[0], digitFirst: true };
+  }
+  return null;
+}
+
+function formatLv3Item(word, digit, digitFirst) {
+  return digitFirst ? `${digit}${word}` : `${word}${digit}`;
+}
+
+export function buildLv3Choices(target, wordPool = COMP_WORDS_3, choiceCount = 4) {
+  const parsed = parseLv3Target(target);
+  const needed = Math.max(3, choiceCount - 1);
+  if (!parsed) {
+    const fallback = shuffle(buildRandom3NumPool(16).filter((x) => x !== target)).slice(0, needed);
+    return shuffle([target, ...fallback]);
+  }
+
+  const { word, digit, digitFirst } = parsed;
+  // 必ず「同単語＋別数字」(1〜2個) と「類似単語＋同数字」(1〜2個) を組み合わせる
+  const sameWordCount = Math.random() < 0.5 ? 1 : 2;
+  const sameDigitCount = Math.max(1, needed - sameWordCount);
+
+  const otherDigits = shuffle(NUM_CHARS.filter((d) => d !== digit)).slice(0, sameWordCount);
+  const sameWordDistractors = otherDigits.map((d) => formatLv3Item(word, d, digitFirst));
+
+  const similarWords = pickSimilarWords3(word, wordPool, sameDigitCount, {
+    minSameFirst: 1,
+  });
+  const sameDigitDistractors = similarWords.map((w) => formatLv3Item(w, digit, digitFirst));
+
+  const uniqueDistractors = [];
+  const seen = new Set([target]);
+  for (const item of [...sameWordDistractors, ...sameDigitDistractors]) {
+    if (!seen.has(item) && uniqueDistractors.length < needed) {
+      seen.add(item);
+      uniqueDistractors.push(item);
+    }
+  }
+  return shuffle([target, ...uniqueDistractors]);
+}
+
+export function buildComprehensiveQuestions(level) {
+  const lv = typeof level === 'string'
+    ? (COMPREHENSIVE_LEVELS.find((l) => l.id === level) || COMPREHENSIVE_LEVELS[0])
+    : (level || COMPREHENSIVE_LEVELS[0]);
+
+  if (lv.id === 'lv2') {
+    const pool = typeof lv.getPool === 'function' ? lv.getPool() : COMP_WORDS_3;
+    const targets = shuffle(pool).slice(0, lv.count);
+    return targets.map((target) => ({
+      target,
+      choices: buildLv2Choices(target, pool, lv.choiceCount),
+      inputMode: 'choice',
+    }));
+  }
+
+  if (lv.id === 'lv3') {
+    const pool = typeof lv.getPool === 'function' ? lv.getPool() : buildRandom3NumPool(32);
+    const targets = shuffle(pool).slice(0, lv.count);
+    return targets.map((target) => ({
+      target,
+      choices: buildLv3Choices(target, COMP_WORDS_3, lv.choiceCount),
+      inputMode: 'choice',
+    }));
+  }
+
+  if (lv.id === 'lv4' || lv.inputMode === 'text') {
+    const total = lv.count || 10;
+    const numCount = Math.random() < 0.5 ? 3 : 4; // 必ず3〜4問は数字入りワード
+    const alphaCount = Math.max(0, total - numCount);
+    const numTargets = shuffle(COMP_WORDS_ALPHANUM).slice(0, numCount);
+    const alphaTargets = shuffle(COMP_WORDS_56).slice(0, alphaCount);
+    const targets = shuffle([...numTargets, ...alphaTargets]);
+    return targets.map((target) => ({
+      target,
+      choices: [],
+      inputMode: 'text',
+    }));
+  }
+
+  const pool = typeof lv.getPool === 'function' ? lv.getPool() : lv.pool;
+  return buildQuizQuestions(pool, lv.count, lv.choiceCount);
 }
 
 export function buildSharePayload({ stage, progress, quiz, wpm, best = 0, extraSummary = '', compLevel = null }) {
@@ -403,7 +682,11 @@ export function buildSharePayload({ stage, progress, quiz, wpm, best = 0, extraS
   let extra = extraSummary;
   if (!extra) {
     if (hasFinishedQuiz && quiz.isComprehensive && compLevel) {
-      extra = `総合テスト ${compLevel.name}「${compLevel.title}」(${playedWpm} WPM)`;
+      if (compLevel.inputMode === 'text') {
+        extra = `総合テスト ${compLevel.name}「${compLevel.title}」全${quiz.questions.length}問・綴り入力（数字入りワードあり）(${playedWpm} WPM)`;
+      } else {
+        extra = `総合テスト ${compLevel.name}「${compLevel.title}」(${playedWpm} WPM)`;
+      }
     } else if (stage) {
       extra = `${stage.name}「${stage.title}」挑戦中！(${playedWpm} WPM)`;
     }
@@ -1565,6 +1848,7 @@ const STYLES = `
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   font-size: 11px;
   font-weight: 800;
   color: #64748b;
@@ -1573,9 +1857,254 @@ const STYLES = `
 .mlrn-choices.is-six {
   grid-template-columns: repeat(3, 1fr);
 }
+
+/* Lv.4 Typing Input Mode */
+.mlrn-type-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #ffffff;
+  border: 2px solid #e0f2fe;
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+.mlrn-slot-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.mlrn-slot-meta {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0369a1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.mlrn-char-slots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.mlrn-char-slot {
+  width: 42px;
+  height: 46px;
+  border-radius: 12px;
+  border: 2px dashed #94a3b8;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 22px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+}
+.mlrn-char-slot.is-current {
+  border-style: solid;
+  border-color: #0ea5e9;
+  background: #f0f9ff;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+}
+.mlrn-char-slot.is-filled {
+  border-style: solid;
+  border-color: #0284c7;
+  background: #ffffff;
+}
+.mlrn-char-slot.is-over {
+  border-style: solid;
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #b45309;
+}
+.mlrn-type-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.mlrn-type-input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid #93c5fd;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.mlrn-type-input::placeholder {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: #94a3b8;
+}
+.mlrn-type-input:focus {
+  border-color: #0ea5e9;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.18);
+}
+.mlrn-type-input:disabled {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+.mlrn-type-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-type-actions .mlrn-btn {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.mlrn-type-hint {
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+}
+.mlrn-type-hint.is-warn {
+  color: #d97706;
+}
+
+/* Character-by-character comparison after answering Lv.4 */
+.mlrn-diff-card {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-x: auto;
+}
+.mlrn-diff-card.is-ok {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+.mlrn-diff-card.is-ng {
+  background: #fff1f2;
+  border-color: #fda4af;
+}
+.mlrn-diff-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mlrn-diff-label {
+  width: 44px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 900;
+  color: #475569;
+  text-align: right;
+}
+.mlrn-diff-cells {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mlrn-diff-cell {
+  width: 34px;
+  height: 36px;
+  border-radius: 9px;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 17px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mlrn-diff-cell.is-target-ok {
+  border-color: #34d399;
+  background: #ecfdf5;
+  color: #047857;
+}
+.mlrn-diff-cell.is-target-miss {
+  border-color: #f59e0b;
+  background: #fef3c7;
+  color: #92400e;
+}
+.mlrn-diff-cell.is-match {
+  border-color: #10b981;
+  background: #d1fae5;
+  color: #065f46;
+}
+.mlrn-diff-cell.is-mismatch,
+.mlrn-diff-cell.is-missing,
+.mlrn-diff-cell.is-extra {
+  border-color: #f43f5e;
+  background: #ffe4e6;
+  color: #be123c;
+}
+.mlrn-diff-cell.is-empty-target {
+  border-style: dashed;
+  border-color: #cbd5e1;
+  background: transparent;
+  color: #94a3b8;
+}
+.mlrn-diff-breakdown {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 @media (max-width: 600px) {
   .mlrn-comp-grid { grid-template-columns: 1fr; }
   .mlrn-choices.is-six { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 440px) {
+  .mlrn-type-wrap {
+    padding: 10px;
+  }
+  .mlrn-char-slot {
+    width: 36px;
+    height: 40px;
+    font-size: 19px;
+    border-radius: 10px;
+  }
+  .mlrn-diff-cell {
+    width: 30px;
+    height: 32px;
+    font-size: 15px;
+  }
+  .mlrn-diff-label {
+    width: 34px;
+    font-size: 10.5px;
+  }
 }
 `;
 
@@ -1988,6 +2517,7 @@ export function mount(container, ctx = {}) {
       stageId: stage.id,
       levelId: null,
       choiceCount: 4,
+      inputMode: 'choice',
       wpm: state.wpm,
       questions,
       index: 0,
@@ -1998,6 +2528,9 @@ export function mount(container, ctx = {}) {
       answered: false,
       lastCorrect: false,
       selectedChoice: null,
+      typedValue: '',
+      lastNormalizedInput: '',
+      inputHint: '',
       missed: [],
       finished: false,
       clearAchieved: false,
@@ -2011,6 +2544,56 @@ export function mount(container, ctx = {}) {
     }, 260);
   }
 
+  function focusTypingInput() {
+    if (destroyed) return;
+    const inputEl = container.querySelector('.mlrn-type-input');
+    if (inputEl && !inputEl.disabled) {
+      try {
+        inputEl.focus({ preventScroll: true });
+      } catch (_) {
+        try { inputEl.focus(); } catch (__) {}
+      }
+    }
+  }
+
+  function syncTypingSlotsDom() {
+    const q = state.quiz;
+    if (!q || q.finished || q.answered || q.inputMode !== 'text') return;
+    const current = q.questions[q.index];
+    if (!current) return;
+    const norm = normalizeMorseAnswer(q.typedValue);
+    const targetLen = current.target.length;
+    const slotsWrap = container.querySelector('.mlrn-char-slots');
+    if (slotsWrap) {
+      const slotCount = Math.max(targetLen, norm.length);
+      const html = [];
+      for (let i = 0; i < slotCount; i++) {
+        const ch = norm[i] || '';
+        const isOver = i >= targetLen;
+        const isCurrent = !isOver && i === norm.length;
+        const cls = [
+          'mlrn-char-slot',
+          isOver ? 'is-over' : ch ? 'is-filled' : isCurrent ? 'is-current' : '',
+        ].filter(Boolean).join(' ');
+        html.push(`<span class="${cls}" aria-hidden="true">${escapeHtml(ch)}</span>`);
+      }
+      slotsWrap.innerHTML = html.join('');
+    }
+    const hintEl = container.querySelector('.mlrn-type-hint');
+    if (hintEl) {
+      if (q.inputHint) {
+        hintEl.className = 'mlrn-type-hint is-warn';
+        hintEl.textContent = q.inputHint;
+      } else if (norm.length > targetLen) {
+        hintEl.className = 'mlrn-type-hint is-warn';
+        hintEl.textContent = `文字数が少し多いよ（正解は ${targetLen} 文字）`;
+      } else {
+        hintEl.className = 'mlrn-type-hint';
+        hintEl.textContent = '小文字や全角英数字でもそのまま自動で半角大文字に直して判定するよ！';
+      }
+    }
+  }
+
   function startComprehensive(levelId = state.compLevelId) {
     if (!isMuted()) ensureAudioCtx();
     clearQuizTimers();
@@ -2021,13 +2604,13 @@ export function mount(container, ctx = {}) {
     if (!state.wpmUserSelected) {
       state.wpm = lv.recWpm;
     }
-    const pool = typeof lv.getPool === 'function' ? lv.getPool() : lv.pool;
-    const questions = buildQuizQuestions(pool, lv.count, lv.choiceCount);
+    const questions = buildComprehensiveQuestions(lv);
     const q = {
       isComprehensive: true,
       stageId: null,
       levelId: lv.id,
       choiceCount: lv.choiceCount,
+      inputMode: lv.inputMode || 'choice',
       wpm: state.wpm,
       questions,
       index: 0,
@@ -2038,6 +2621,9 @@ export function mount(container, ctx = {}) {
       answered: false,
       lastCorrect: false,
       selectedChoice: null,
+      typedValue: '',
+      lastNormalizedInput: '',
+      inputHint: '',
       missed: [],
       finished: false,
       clearAchieved: false,
@@ -2045,10 +2631,37 @@ export function mount(container, ctx = {}) {
     };
     state.quiz = q;
     render();
+    if (q.inputMode === 'text') {
+      focusTypingInput();
+    }
     quizAudioTimer = safeTimeout(() => {
       quizAudioTimer = null;
       playCurrentQuizAudio(q);
     }, 260);
+  }
+
+  function advanceQuizQuestion(expectedQuiz) {
+    clearQuizTimers();
+    const q = state.quiz;
+    if (!q || q !== expectedQuiz || q.finished || (state.tab !== 'quiz' && state.tab !== 'comp')) return;
+    if (q.index + 1 < q.questions.length) {
+      q.index += 1;
+      q.answered = false;
+      q.selectedChoice = null;
+      q.typedValue = '';
+      q.lastNormalizedInput = '';
+      q.inputHint = '';
+      render();
+      if (q.inputMode === 'text') {
+        focusTypingInput();
+      }
+      quizAudioTimer = safeTimeout(() => {
+        quizAudioTimer = null;
+        playCurrentQuizAudio(q);
+      }, 220);
+    } else {
+      finishQuiz();
+    }
   }
 
   function playCurrentQuizAudio(expectedQuiz = state.quiz) {
@@ -2062,16 +2675,37 @@ export function mount(container, ctx = {}) {
     playMorseCode(code, state.wpm);
   }
 
-  function answerQuiz(choiceChar) {
+  function answerQuiz(choiceOrText) {
     const q = state.quiz;
     if (!q || q.finished || q.answered) return;
+
+    const current = q.questions[q.index];
+    const isTextMode = q.inputMode === 'text';
+
+    let isOk = false;
+    let submittedDisplay = choiceOrText;
+    if (isTextMode) {
+      const judged = judgeMorseAnswer(choiceOrText, current.target);
+      if (!judged.normalizedInput) {
+        q.inputHint = '聴き取った英数字を入力してから「回答する」を押してね！';
+        syncTypingSlotsDom();
+        focusTypingInput();
+        return;
+      }
+      q.inputHint = '';
+      q.typedValue = choiceOrText;
+      q.lastNormalizedInput = judged.normalizedInput;
+      submittedDisplay = judged.normalizedInput;
+      isOk = judged.isCorrect;
+    } else {
+      isOk = choiceOrText === current.target;
+    }
+
     clearQuizTimers();
     stopScheduledCw();
 
-    const current = q.questions[q.index];
-    const isOk = choiceChar === current.target;
     q.answered = true;
-    q.selectedChoice = choiceChar;
+    q.selectedChoice = submittedDisplay;
     q.lastCorrect = isOk;
 
     if (isOk) {
@@ -2090,22 +2724,13 @@ export function mount(container, ctx = {}) {
     }
     render();
 
+    const delayMs = isTextMode
+      ? (isOk ? 1200 : 3400)
+      : (isOk ? 1050 : 2100);
     quizAdvanceTimer = safeTimeout(() => {
       quizAdvanceTimer = null;
-      if (!state.quiz || state.quiz !== q || (state.tab !== 'quiz' && state.tab !== 'comp')) return;
-      if (q.index + 1 < q.questions.length) {
-        q.index += 1;
-        q.answered = false;
-        q.selectedChoice = null;
-        render();
-        quizAudioTimer = safeTimeout(() => {
-          quizAudioTimer = null;
-          playCurrentQuizAudio(q);
-        }, 220);
-      } else {
-        finishQuiz();
-      }
-    }, isOk ? 1050 : 2100);
+      advanceQuizQuestion(q);
+    }, delayMs);
   }
 
   function finishQuiz() {
@@ -2563,6 +3188,130 @@ export function mount(container, ctx = {}) {
     const current = q.questions[q.index];
     const targetText = current.target;
     const targetItem = MORSE_DICT[targetText] || null;
+    const isTextMode = q.inputMode === 'text';
+
+    if (isTextMode) {
+      const norm = normalizeMorseAnswer(q.typedValue);
+      const slotCount = Math.max(targetText.length, norm.length);
+      const slotsHtml = [];
+      for (let i = 0; i < slotCount; i++) {
+        const ch = norm[i] || '';
+        const isOver = i >= targetText.length;
+        const isCurrent = !q.answered && !isOver && i === norm.length;
+        const cls = [
+          'mlrn-char-slot',
+          isOver ? 'is-over' : ch ? 'is-filled' : isCurrent ? 'is-current' : '',
+        ].filter(Boolean).join(' ');
+        slotsHtml.push(`<span class="${cls}" aria-hidden="true">${escapeHtml(ch)}</span>`);
+      }
+
+      let feedbackHtml = `<span style="color:#64748b;font-size:13px;">聴き取った英数字（${targetText.length}文字）を下の入力欄にタイプして回答しよう！</span>`;
+      let diffHtml = '';
+      if (q.answered) {
+        const diffCells = compareAnswerChars(q.lastNormalizedInput, targetText);
+        const bd = formatBreakdown(targetText);
+        feedbackHtml = q.lastCorrect
+          ? `<span class="mlrn-quiz-feedback is-ok">⭕ 正解！ ${escapeHtml(targetText)}</span>`
+          : `<span class="mlrn-quiz-feedback is-ng">❌ おしい！正解は ${escapeHtml(targetText)}</span>`;
+
+        const targetRowHtml = diffCells.map((c) => {
+          if (!c.expected) {
+            return '<span class="mlrn-diff-cell is-empty-target">—</span>';
+          }
+          const cls = c.status === 'match' ? 'is-target-ok' : 'is-target-miss';
+          return `<span class="mlrn-diff-cell ${cls}">${escapeHtml(c.expected)}</span>`;
+        }).join('');
+
+        const inputRowHtml = diffCells.map((c) => {
+          const disp = c.actual || '—';
+          const cls = c.status === 'match' ? 'is-match' : `is-${c.status}`;
+          return `<span class="mlrn-diff-cell ${cls}">${escapeHtml(disp)}</span>`;
+        }).join('');
+
+        const nextLabel = q.index + 1 < q.questions.length ? '次の問題へ (Enter) →' : '結果を見る (Enter) →';
+
+        diffHtml = `
+          <div class="mlrn-diff-card ${q.lastCorrect ? 'is-ok' : 'is-ng'}">
+            <div class="mlrn-diff-row">
+              <span class="mlrn-diff-label">正解</span>
+              <div class="mlrn-diff-cells">${targetRowHtml}</div>
+            </div>
+            <div class="mlrn-diff-row">
+              <span class="mlrn-diff-label">入力</span>
+              <div class="mlrn-diff-cells">${inputRowHtml}</div>
+            </div>
+            <div class="mlrn-diff-breakdown">符号内訳：${escapeHtml(bd)}</div>
+            <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:2px;">
+              <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:6px 12px;font-size:12px;" data-action="replay-quiz">🔊 正解の音を聴く</button>
+              <button type="button" class="mlrn-btn mlrn-btn-primary" style="padding:6px 14px;font-size:12px;" data-action="next-quiz-question">${nextLabel}</button>
+            </div>
+          </div>
+        `;
+      }
+
+      const hintClass = q.inputHint || norm.length > targetText.length ? 'mlrn-type-hint is-warn' : 'mlrn-type-hint';
+      const hintText = q.inputHint
+        ? q.inputHint
+        : norm.length > targetText.length
+          ? `文字数が少し多いよ（正解は ${targetText.length} 文字）`
+          : '小文字や全角英数字でもそのまま自動で半角大文字に直して判定するよ！';
+
+      return `
+        <div class="mlrn-quiz-box">
+          <div class="mlrn-quiz-header">
+            <div class="mlrn-quiz-stat">第 ${q.index + 1} / ${q.questions.length} 問</div>
+            <div class="mlrn-quiz-stat">正解：${q.correct}　🔥 コンボ：${q.combo}</div>
+            <div class="mlrn-quiz-stat">スコア：${q.score} 点</div>
+          </div>
+
+          <div class="mlrn-quiz-stage">
+            <div class="mlrn-quiz-prompt">⌨️ 聴き取った英数字の綴りを直接入力しよう！</div>
+            <div class="mlrn-quiz-mid-row">
+              <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
+              <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">🔊 もう1回聴く</button>
+            </div>
+            <div class="mlrn-quiz-feedback">${feedbackHtml}</div>
+          </div>
+
+          <div class="mlrn-type-wrap">
+            ${
+              q.answered
+                ? diffHtml
+                : `
+                  <div class="mlrn-slot-guide">
+                    <div class="mlrn-slot-meta">
+                      <span>📏 文字数ガイド：<strong>${targetText.length}文字</strong>（英数字）</span>
+                    </div>
+                    <div class="mlrn-char-slots" aria-label="文字数ガイド">${slotsHtml.join('')}</div>
+                  </div>
+                  <form class="mlrn-type-form" data-action="quiz-text-form" autocomplete="off">
+                    <input
+                      type="text"
+                      class="mlrn-type-input"
+                      name="morseAnswer"
+                      value="${escapeHtml(q.typedValue)}"
+                      maxlength="${Math.max(12, targetText.length + 4)}"
+                      inputmode="text"
+                      autocomplete="off"
+                      autocorrect="off"
+                      autocapitalize="characters"
+                      spellcheck="false"
+                      aria-label="聴き取ったモールス信号の綴りを入力"
+                      placeholder="英数字を入力（例: HTML5）"
+                    />
+                    <div class="mlrn-type-actions">
+                      <button type="submit" class="mlrn-btn mlrn-btn-emerald">✅ 回答する (Enter)</button>
+                      <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="replay-quiz">🔊 もう1回聴く</button>
+                    </div>
+                    <div class="${hintClass}">${escapeHtml(hintText)}</div>
+                  </form>
+                `
+            }
+          </div>
+        </div>
+      `;
+    }
+
     const choicesHtml = current.choices
       .map((ch, idx) => {
         let cls = 'mlrn-choice-btn';
@@ -2634,6 +3383,9 @@ export function mount(container, ctx = {}) {
         const cleared = Boolean(state.progress.compCleared?.[item.id]);
         const best = state.progress.compBest?.[item.id] || 0;
         const active = item.id === state.compLevelId;
+        const modeLabel = item.inputMode === 'text'
+          ? `全${item.count}問（綴り入力・数字入りあり）`
+          : `全${item.count}問（${item.choiceCount}択）`;
         return `
           <button type="button" class="mlrn-comp-card${active ? ' is-active' : ''}" style="--lv-color:${item.color};" data-action="start-comp" data-level="${item.id}">
             <div class="mlrn-comp-head">
@@ -2643,7 +3395,7 @@ export function mount(container, ctx = {}) {
             <div class="mlrn-comp-title">${escapeHtml(item.title)}</div>
             <div class="mlrn-comp-desc">${escapeHtml(item.desc)}</div>
             <div class="mlrn-comp-meta">
-              <span>📝 全${item.count}問（${item.choiceCount}択）</span>
+              <span>📝 ${escapeHtml(modeLabel)}</span>
               <span>⚡ ${item.recWpm} WPM</span>
               ${best > 0 ? `<span>🏆 最高 ${Math.min(best, item.count)}/${item.count}</span>` : ''}
             </div>
@@ -2695,6 +3447,7 @@ export function mount(container, ctx = {}) {
             <span>🏆 獲得スコア：${q.score} 点</span>
             <span>🔥 最大コンボ：${q.maxCombo}</span>
             <span>⚡ ${q.wpm || state.wpm} WPM</span>
+            ${q.inputMode === 'text' ? '<span>⌨️ 綴り入力（数字入りワードあり）</span>' : ''}
             ${q.submitRes?.isNewRecord ? '<span style="color:#d97706;">✨ 今月のNEW RECORD！</span>' : ''}
           </div>
           ${missHtml}
@@ -2905,7 +3658,7 @@ export function mount(container, ctx = {}) {
                 <h2>
                   ${
                     state.tab === 'comp'
-                      ? `<span style="color:#f59e0b;">🏆 総合テスト</span><span>1文字 → 3文字単語 → 数字まじり → 長い英単語</span>`
+                      ? `<span style="color:#f59e0b;">🏆 総合テスト</span><span>1文字 → 3文字単語 → 数字まじり → 綴り入力</span>`
                       : `<span style="color:${stage.color};">${escapeHtml(stage.name)}</span><span>${escapeHtml(stage.title)}</span>${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}`
                   }
                 </h2>
@@ -2987,7 +3740,19 @@ export function mount(container, ctx = {}) {
     }
     if (action === 'replay-quiz') {
       if (!isMuted()) ensureAudioCtx();
+      if (state.quiz && state.quiz.answered && !state.quiz.finished && state.quiz.inputMode === 'text') {
+        clearQuizTimers();
+      }
       playCurrentQuizAudio();
+      if (state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered) {
+        focusTypingInput();
+      }
+      return;
+    }
+    if (action === 'next-quiz-question') {
+      if (state.quiz && state.quiz.answered && !state.quiz.finished) {
+        advanceQuizQuestion(state.quiz);
+      }
       return;
     }
     if (action === 'quiz-answer') {
@@ -3079,6 +3844,25 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  function handleInput(e) {
+    if (destroyed) return;
+    if (!e.target.matches?.('.mlrn-type-input')) return;
+    const q = state.quiz;
+    if (!q || q.finished || q.answered || q.inputMode !== 'text') return;
+    q.typedValue = e.target.value;
+    q.inputHint = '';
+    syncTypingSlotsDom();
+  }
+
+  function handleSubmit(e) {
+    if (destroyed) return;
+    const form = e.target.closest?.('[data-action="quiz-text-form"]');
+    if (!form) return;
+    e.preventDefault();
+    const inputEl = form.querySelector('.mlrn-type-input');
+    answerQuiz(inputEl ? inputEl.value : state.quiz?.typedValue || '');
+  }
+
   function handleKeyDown(e) {
     if (destroyed) return;
     if (shouldIgnoreKeyEvent(e)) return;
@@ -3097,6 +3881,14 @@ export function mount(container, ctx = {}) {
     } else if (state.tab === 'quiz' || state.tab === 'comp') {
       const q = state.quiz;
       if (q && !q.finished) {
+        // Lv.4 綴り入力画面中はグローバルショートカット（R / Space / 1〜4）を完全ガード
+        if (q.inputMode === 'text') {
+          if (q.answered && e.key === 'Enter') {
+            e.preventDefault();
+            advanceQuizQuestion(q);
+          }
+          return;
+        }
         if (e.key === 'r' || e.key === 'R') {
           e.preventDefault();
           playCurrentQuizAudio();
@@ -3137,6 +3929,8 @@ export function mount(container, ctx = {}) {
   }
 
   container.addEventListener('click', handleClick);
+  container.addEventListener('input', handleInput);
+  container.addEventListener('submit', handleSubmit);
   container.addEventListener('pointerdown', handlePointerDown);
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
@@ -3159,6 +3953,8 @@ export function mount(container, ctx = {}) {
       }
 
       container.removeEventListener('click', handleClick);
+      container.removeEventListener('input', handleInput);
+      container.removeEventListener('submit', handleSubmit);
       container.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
