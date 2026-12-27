@@ -6,9 +6,9 @@
  * - 外部ライブラリ依存なし（Vanilla JS + Scoped CSS）
  * - Web Audio API 700Hz 純サイン波 + 5msアタック/リリース（クリックノイズなし）
  * - 国際モールス符号の標準比率（短点1 : 長点3 : 符号内1 : 文字間3）
- * - WPM速度切替（10 / 15 / 20 WPM）＆ LED光信号シンクロ演出
- * - 6ステージの段階学習カリキュラム（Stage 1〜5: A〜Z、Stage 6: 数字チャレンジ任意）
- * - 3つの学習タブ（①おぼえるカード / ②ミニ確認テスト8問 / ③電鍵おためしパッド）
+ * - WPM速度切替（5 / 10 / 15 / 20 WPM）＆ LED光信号シンクロ演出
+ * - 4ステップ＋4段階総合テストの段階学習カリキュラム（Step 1〜3: A〜Z、Step 4: 数字0〜9）
+ * - 3つの学習タブ（①おぼえるカード / ②ミニ確認テスト全文字出題 / ③電鍵おためしパッド）
  * - PC（キーボード / Spaceキー電鍵）＆ スマホ/タブレット（タッチ）完全両対応
  * - 月間ハイスコア保存 & Discord結果コピー
  */
@@ -37,8 +37,7 @@ const STORAGE_KEY = 'hg_morse_learn_progress_v1';
 const CW_FREQ = 700;       // 700Hz サイン波
 const CW_RAMP_SEC = 0.005; // 5ms アタック/リリースでクリックノイズ完全防止
 const CW_GAIN = 0.24;
-const QUIZ_LENGTH = 8;
-const CLEAR_THRESHOLD = 0.8; // 80%以上（7/8以上）でステージクリア
+const CLEAR_THRESHOLD = 0.8; // 80%以上でステージクリア
 
 const WPM_OPTIONS = [
   { wpm: 5, label: '5 WPM', desc: '超ゆっくり(25字/分)' },
@@ -98,7 +97,7 @@ const MORSE_DICT = {
 /**
  * 4ステップ + 総合テストの均等カリキュラム（A〜Zを9・9・8文字の3段階で無理なく習得！）
  */
-const STAGES = [
+export const STAGES = [
   {
     id: 1,
     name: 'Step 1',
@@ -138,7 +137,7 @@ const STAGES = [
   },
 ];
 
-const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+export const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const NUM_CHARS = '0123456789'.split('');
 const ALL_CHARS = [...ALPHA_CHARS, ...NUM_CHARS];
 
@@ -211,14 +210,14 @@ function buildRandom3NumPool(size = 32) {
   return out;
 }
 
-const COMPREHENSIVE_LEVELS = [
+export const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv1',
     name: 'Lv.1 第1段階',
-    title: 'アルファベット1文字（A〜Z）',
-    desc: 'まずはA〜Zから重複なしで20文字をランダム聴き分け！',
+    title: 'アルファベット1文字（A〜Z 全26文字）',
+    desc: 'A〜Zの全26文字を重複なしで1回ずつランダム出題！',
     getPool: () => ALPHA_CHARS,
-    count: 20,
+    count: ALPHA_CHARS.length,
     choiceCount: 4,
     recWpm: 10,
     color: '#10b981',
@@ -418,7 +417,7 @@ export function buildSharePayload({ stage, progress, quiz, wpm, best = 0, extraS
   };
 }
 
-function buildQuizQuestions(stageChars, count = QUIZ_LENGTH, choiceCount = 4) {
+export function buildQuizQuestions(stageChars, count = stageChars.length, choiceCount = 4) {
   const pool = [];
   let bag = shuffle(stageChars);
   let lastChar = null;
@@ -1983,7 +1982,7 @@ export function mount(container, ctx = {}) {
     stopScheduledCw();
     stopLiveKeyTone();
     const stage = getStage();
-    const questions = buildQuizQuestions(stage.chars, QUIZ_LENGTH, 4);
+    const questions = buildQuizQuestions(stage.chars, stage.chars.length, 4);
     const q = {
       isComprehensive: false,
       stageId: stage.id,
@@ -2509,6 +2508,7 @@ export function mount(container, ctx = {}) {
 
     if (q.finished) {
       const pct = Math.round((q.correct / q.questions.length) * 100);
+      const passCount = Math.ceil(q.questions.length * CLEAR_THRESHOLD);
       const nextStage = STAGES.find((s) => s.id === stage.id + 1);
       const missHtml = q.missed.length
         ? `
@@ -2532,7 +2532,7 @@ export function mount(container, ctx = {}) {
       return `
         <div class="mlrn-result-card">
           <div class="mlrn-result-badge ${q.clearAchieved ? 'is-clear' : 'is-retry'}">
-            ${q.clearAchieved ? `🎉 ${escapeHtml(stage.name)} クリア！（80%以上達成）` : 'あと少し！80%（7問正解）でクリア！'}
+            ${q.clearAchieved ? `🎉 ${escapeHtml(stage.name)} クリア！（80%以上達成）` : `あと少し！80%以上（${passCount}問正解）でクリア！`}
           </div>
           <div class="mlrn-result-score">${q.correct} / ${q.questions.length} 正解（${pct}%）</div>
           <div class="mlrn-result-meta">
@@ -2645,7 +2645,7 @@ export function mount(container, ctx = {}) {
             <div class="mlrn-comp-meta">
               <span>📝 全${item.count}問（${item.choiceCount}択）</span>
               <span>⚡ ${item.recWpm} WPM</span>
-              ${best > 0 ? `<span>🏆 最高 ${best}/${item.count}</span>` : ''}
+              ${best > 0 ? `<span>🏆 最高 ${Math.min(best, item.count)}/${item.count}</span>` : ''}
             </div>
           </button>
         `;
@@ -2663,6 +2663,7 @@ export function mount(container, ctx = {}) {
 
     if (q.finished) {
       const pct = Math.round((q.correct / q.questions.length) * 100);
+      const passCount = Math.ceil(q.questions.length * CLEAR_THRESHOLD);
       const curIdx = COMPREHENSIVE_LEVELS.findIndex((l) => l.id === lv.id);
       const nextLv = curIdx >= 0 ? COMPREHENSIVE_LEVELS[curIdx + 1] : null;
       const missHtml = q.missed.length
@@ -2687,7 +2688,7 @@ export function mount(container, ctx = {}) {
       return `
         <div class="mlrn-result-card">
           <div class="mlrn-result-badge ${q.clearAchieved ? 'is-clear' : 'is-retry'}">
-            ${q.clearAchieved ? `🎉 ${escapeHtml(lv.name)} クリア！（80%以上達成）` : `あと少し！80%以上で ${escapeHtml(lv.name)} クリア！`}
+            ${q.clearAchieved ? `🎉 ${escapeHtml(lv.name)} クリア！（80%以上達成）` : `あと少し！80%以上（${passCount}問正解）で ${escapeHtml(lv.name)} クリア！`}
           </div>
           <div class="mlrn-result-score">${q.correct} / ${q.questions.length} 正解（${pct}%）</div>
           <div class="mlrn-result-meta">
