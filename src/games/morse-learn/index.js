@@ -254,6 +254,25 @@ function buildRandom3NumPool(size = 32) {
   return out;
 }
 
+export const DEFAULT_STEP_WPM = 10;
+export const DEFAULT_COMP_WPM = 15;
+
+export function resolveModeWpm(mode, wpmPrefs = {}) {
+  if (mode === 'comp') {
+    return wpmPrefs && wpmPrefs.comp != null ? wpmPrefs.comp : DEFAULT_COMP_WPM;
+  }
+  return wpmPrefs && wpmPrefs.step != null ? wpmPrefs.step : DEFAULT_STEP_WPM;
+}
+
+export function applyManualWpm(mode, nextWpm, wpmPrefs = {}) {
+  const safe = [5, 10, 15, 20].includes(Number(nextWpm)) ? Number(nextWpm) : null;
+  if (!safe) return { ...(wpmPrefs || {}) };
+  if (mode === 'comp') {
+    return { ...(wpmPrefs || {}), comp: safe };
+  }
+  return { ...(wpmPrefs || {}), step: safe };
+}
+
 export const COMPREHENSIVE_LEVELS = [
   {
     id: 'lv1',
@@ -264,7 +283,7 @@ export const COMPREHENSIVE_LEVELS = [
     count: ALPHA_CHARS.length,
     choiceCount: 4,
     inputMode: 'choice',
-    recWpm: 10,
+    recWpm: DEFAULT_COMP_WPM,
     color: '#10b981',
   },
   {
@@ -276,7 +295,7 @@ export const COMPREHENSIVE_LEVELS = [
     count: 10,
     choiceCount: 4,
     inputMode: 'choice',
-    recWpm: 10,
+    recWpm: DEFAULT_COMP_WPM,
     color: '#0ea5e9',
   },
   {
@@ -288,7 +307,7 @@ export const COMPREHENSIVE_LEVELS = [
     count: 10,
     choiceCount: 4,
     inputMode: 'choice',
-    recWpm: 15,
+    recWpm: DEFAULT_COMP_WPM,
     color: '#8b5cf6',
   },
   {
@@ -300,7 +319,7 @@ export const COMPREHENSIVE_LEVELS = [
     count: 10,
     choiceCount: 4,
     inputMode: 'text',
-    recWpm: 15,
+    recWpm: DEFAULT_COMP_WPM,
     color: '#f59e0b',
   },
 ];
@@ -2368,8 +2387,8 @@ export function mount(container, ctx = {}) {
     stageId: 1,
     tab: 'learn', // 'learn' | 'quiz' | 'key' | 'comp'
     compLevelId: 'lv1',
-    wpm: 10,
-    wpmUserSelected: false,
+    wpm: DEFAULT_STEP_WPM,
+    wpmPrefs: { step: null, comp: null },
     progress: loadProgress(),
     selectedChar: 'E',
     playingChar: null,
@@ -2599,11 +2618,10 @@ export function mount(container, ctx = {}) {
     clearQuizTimers();
     stopScheduledCw();
     stopLiveKeyTone();
+    state.tab = 'comp';
     state.compLevelId = levelId;
     const lv = getCompLevel(levelId);
-    if (!state.wpmUserSelected) {
-      state.wpm = lv.recWpm;
-    }
+    state.wpm = resolveModeWpm('comp', state.wpmPrefs);
     const questions = buildComprehensiveQuestions(lv);
     const q = {
       isComprehensive: true,
@@ -2981,9 +2999,11 @@ export function mount(container, ctx = {}) {
     playSfx('click');
 
     if (state.tab === 'quiz') {
+      state.wpm = resolveModeWpm('step', state.wpmPrefs);
       startQuiz();
     } else if (state.tab === 'comp') {
       state.tab = 'learn';
+      state.wpm = resolveModeWpm('step', state.wpmPrefs);
       render();
     } else {
       render();
@@ -2997,6 +3017,7 @@ export function mount(container, ctx = {}) {
         stopScheduledCw();
         stopLiveKeyTone();
         state.quiz = null;
+        state.wpm = resolveModeWpm('comp', state.wpmPrefs);
         playSfx('click');
         render();
         return;
@@ -3011,6 +3032,7 @@ export function mount(container, ctx = {}) {
     clearKeyTimers();
     state.playingChar = null;
     state.tab = tab;
+    state.wpm = resolveModeWpm(tab === 'comp' ? 'comp' : 'step', state.wpmPrefs);
     playSfx('click');
 
     if (tab === 'quiz') {
@@ -3708,13 +3730,17 @@ export function mount(container, ctx = {}) {
         stopPlayAll();
         stopScheduledCw();
         state.playingChar = null;
+        const mode = state.tab === 'comp' ? 'comp' : 'step';
+        state.wpmPrefs = applyManualWpm(mode, nextWpm, state.wpmPrefs);
         state.wpm = nextWpm;
-        state.wpmUserSelected = true;
         if (state.quiz && !state.quiz.finished) {
           state.quiz.wpm = nextWpm;
         }
         playSfx('click');
         render();
+        if (state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered && !state.quiz.finished) {
+          focusTypingInput();
+        }
         showToast(`速度を ${nextWpm} WPM に変更したよ！`);
       }
       return;
@@ -3775,6 +3801,7 @@ export function mount(container, ctx = {}) {
       stopScheduledCw();
       playSfx('click');
       state.tab = 'comp';
+      state.wpm = resolveModeWpm('comp', state.wpmPrefs);
       state.quiz = null;
       render();
       return;

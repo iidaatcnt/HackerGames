@@ -15,7 +15,11 @@ import {
   ALPHA_CHARS,
   COMPREHENSIVE_LEVELS,
   COMP_WORDS_ALPHANUM,
+  DEFAULT_STEP_WPM,
+  DEFAULT_COMP_WPM,
   STAGES,
+  resolveModeWpm,
+  applyManualWpm,
   buildQuizQuestions,
   buildLv2Choices,
   buildLv3Choices,
@@ -452,4 +456,40 @@ test('Lv.4 typing mode has 10 distinct questions with 3-4 alphanumeric words, 30
 
   // IME composing keydown must also be ignored
   assert.equal(shouldIgnoreKeyEvent({ key: 'Enter', isComposing: true, target: { tagName: 'BODY' } }), true);
+});
+
+test('Comprehensive test defaults to 15 WPM across Lv.1-Lv.4 while preserving manual WPM overrides per mode', () => {
+  assert.equal(DEFAULT_STEP_WPM, 10);
+  assert.equal(DEFAULT_COMP_WPM, 15);
+  assert.equal(COMPREHENSIVE_LEVELS.length, 4);
+  for (const lv of COMPREHENSIVE_LEVELS) {
+    assert.equal(lv.recWpm, 15, `${lv.id} recWpm must be 15`);
+  }
+
+  // Initial state: Step 1-4 defaults to 10 WPM, entering Comprehensive defaults to 15 WPM
+  let prefs = { step: null, comp: null };
+  assert.equal(resolveModeWpm('step', prefs), 10);
+  assert.equal(resolveModeWpm('comp', prefs), 15);
+
+  // User manually selects 10 WPM or 20 WPM inside Comprehensive -> stays sticky across retries/level switches
+  prefs = applyManualWpm('comp', 10, prefs);
+  assert.equal(resolveModeWpm('comp', prefs), 10);
+  // Returning to Step 1-4 still defaults to 10 WPM (unmodified on step side)
+  assert.equal(resolveModeWpm('step', prefs), 10);
+
+  prefs = applyManualWpm('comp', 20, prefs);
+  assert.equal(resolveModeWpm('comp', prefs), 20);
+  // Step side remains 10 WPM when user has not overridden Step WPM
+  assert.equal(resolveModeWpm('step', prefs), 10);
+
+  // If user manually changes Step side to 5 WPM, Step keeps 5 WPM while Comprehensive keeps its own setting
+  prefs = applyManualWpm('step', 5, prefs);
+  assert.equal(resolveModeWpm('step', prefs), 5);
+  assert.equal(resolveModeWpm('comp', prefs), 20);
+
+  // Fresh session: changing Step to 5 WPM before first entry to Comprehensive still gives 15 WPM on Comprehensive entry
+  let freshPrefs = { step: null, comp: null };
+  freshPrefs = applyManualWpm('step', 5, freshPrefs);
+  assert.equal(resolveModeWpm('step', freshPrefs), 5);
+  assert.equal(resolveModeWpm('comp', freshPrefs), 15);
 });
