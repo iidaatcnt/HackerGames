@@ -13,6 +13,36 @@
  * - 月間ハイスコア保存 & Discord結果コピー
  */
 
+import {
+  TA_DURATION_SEC,
+  TA_WPM_MULTIPLIERS,
+  TA_SCORE_RULES,
+  getTaWpmMultiplier,
+  normalizeTaAnswer,
+  evaluateTaTextAnswer,
+  scoreTaAnswer,
+  evaluateTaResult,
+  isTimeAttackUnlocked,
+  shouldShowTimeAttackOnCompResult,
+  updateTaBestProgress,
+  buildTaSharePayload,
+} from './timeattack-logic.js';
+
+export {
+  TA_DURATION_SEC,
+  TA_WPM_MULTIPLIERS,
+  TA_SCORE_RULES,
+  getTaWpmMultiplier,
+  normalizeTaAnswer,
+  evaluateTaTextAnswer,
+  scoreTaAnswer,
+  evaluateTaResult,
+  isTimeAttackUnlocked,
+  shouldShowTimeAttackOnCompResult,
+  updateTaBestProgress,
+  buildTaSharePayload,
+} from './timeattack-logic.js';
+
 export const meta = {
   id: 'morse-learn',
   title: 'モールス入門ラボ',
@@ -404,7 +434,7 @@ function buildTimeline(code, wpm) {
 function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {} };
+    if (!raw) return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {}, taBest: {} };
     const parsed = JSON.parse(raw);
     return {
       cleared: parsed && typeof parsed.cleared === 'object' && parsed.cleared ? parsed.cleared : {},
@@ -412,9 +442,10 @@ function loadProgress() {
       keyedChars: parsed && typeof parsed.keyedChars === 'object' && parsed.keyedChars ? parsed.keyedChars : {},
       compCleared: parsed && typeof parsed.compCleared === 'object' && parsed.compCleared ? parsed.compCleared : {},
       compBest: parsed && typeof parsed.compBest === 'object' && parsed.compBest ? parsed.compBest : {},
+      taBest: parsed && typeof parsed.taBest === 'object' && parsed.taBest ? parsed.taBest : {},
     };
   } catch (_) {
-    return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {} };
+    return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {}, taBest: {} };
   }
 }
 
@@ -677,6 +708,102 @@ export function buildComprehensiveQuestions(level) {
 
   const pool = typeof lv.getPool === 'function' ? lv.getPool() : lv.pool;
   return buildQuizQuestions(pool, lv.count, lv.choiceCount);
+}
+
+/**
+ * 各レベル（Lv.1〜Lv.4）対応の2分間タイムアタック連続出題ジェネレーター
+ * 既存の Lv.1〜Lv.4 プール・類似4択・数字入りワードをそのまま活用
+ */
+export function buildTimeAttackQuestion(levelId = 'lv1', bagState = {}) {
+  const nextBag = {
+    lv1: Array.isArray(bagState.lv1) ? bagState.lv1.slice() : [],
+    lv2: Array.isArray(bagState.lv2) ? bagState.lv2.slice() : [],
+    lv3: Array.isArray(bagState.lv3) ? bagState.lv3.slice() : [],
+    lv4: Array.isArray(bagState.lv4) ? bagState.lv4.slice() : [],
+    prevTarget: bagState.prevTarget || null,
+  };
+
+  function drawNonRepeating(key, makeFresh) {
+    if (nextBag[key].length === 0) {
+      nextBag[key] = makeFresh();
+    }
+    if (nextBag[key].length > 1 && nextBag[key][0] === nextBag.prevTarget) {
+      const swapIdx = 1 + Math.floor(Math.random() * (nextBag[key].length - 1));
+      [nextBag[key][0], nextBag[key][swapIdx]] = [nextBag[key][swapIdx], nextBag[key][0]];
+    }
+    return nextBag[key].shift();
+  }
+
+  if (levelId === 'lv2') {
+    const target = drawNonRepeating('lv2', () => shuffle(COMP_WORDS_3));
+    nextBag.prevTarget = target;
+    return {
+      question: {
+        target,
+        code: textToMorseCode(target),
+        choices: buildLv2Choices(target, COMP_WORDS_3, 4),
+        inputMode: 'choice',
+      },
+      bagState: nextBag,
+    };
+  }
+
+  if (levelId === 'lv3') {
+    const baseWord = drawNonRepeating('lv3', () => shuffle(COMP_WORDS_3));
+    const digit = NUM_CHARS[Math.floor(Math.random() * NUM_CHARS.length)];
+    const target = Math.random() < 0.7 ? `${baseWord}${digit}` : `${digit}${baseWord}`;
+    nextBag.prevTarget = baseWord;
+    return {
+      question: {
+        target,
+        code: textToMorseCode(target),
+        choices: buildLv3Choices(target, COMP_WORDS_3, 4),
+        inputMode: 'choice',
+      },
+      bagState: nextBag,
+    };
+  }
+
+  if (levelId === 'lv4') {
+    const target = drawNonRepeating('lv4', () => {
+      // 数字入りワードと英単語をバランスよく交互ミックス（4割前後が数字入り）
+      const alnums = shuffle(COMP_WORDS_ALPHANUM);
+      const alphas = shuffle(COMP_WORDS_56);
+      const mixed = [];
+      let ai = 0;
+      let bi = 0;
+      while (ai < alnums.length || bi < alphas.length) {
+        if (bi < alphas.length) mixed.push(alphas[bi++]);
+        if (ai < alnums.length) mixed.push(alnums[ai++]);
+        if (bi < alphas.length) mixed.push(alphas[bi++]);
+      }
+      return mixed;
+    });
+    nextBag.prevTarget = target;
+    return {
+      question: {
+        target,
+        code: textToMorseCode(target),
+        choices: [],
+        inputMode: 'text',
+      },
+      bagState: nextBag,
+    };
+  }
+
+  // lv1: A〜Z 1文字・4択
+  const target = drawNonRepeating('lv1', () => shuffle(ALPHA_CHARS));
+  nextBag.prevTarget = target;
+  const others = shuffle(ALPHA_CHARS.filter((c) => c !== target)).slice(0, 3);
+  return {
+    question: {
+      target,
+      code: textToMorseCode(target),
+      choices: shuffle([target, ...others]),
+      inputMode: 'choice',
+    },
+    bagState: nextBag,
+  };
 }
 
 export function buildSharePayload({ stage, progress, quiz, wpm, best = 0, extraSummary = '', compLevel = null }) {
@@ -1828,12 +1955,11 @@ const STYLES = `
   background: #f8fafc;
   border: 2px solid #e2e8f0;
   border-radius: 14px;
-  padding: 10px 12px;
-  cursor: pointer;
   transition: all 0.14s ease;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  overflow: hidden;
+  min-width: 0;
 }
 .mlrn-comp-card:hover {
   border-color: var(--lv-color, #0ea5e9);
@@ -1844,6 +1970,466 @@ const STYLES = `
   border-color: var(--lv-color, #0ea5e9);
   background: #f0f9ff;
   box-shadow: 0 4px 12px rgba(14, 165, 233, 0.14);
+}
+.mlrn-comp-card-main {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: inherit;
+  font: inherit;
+  flex: 1;
+}
+.mlrn-comp-ta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-top: 1.5px dashed #cbd5e1;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(139, 92, 246, 0.08));
+}
+.mlrn-comp-ta-stat {
+  font-size: 11px;
+  font-weight: 800;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mlrn-ta-rank-chip {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+.mlrn-ta-launch-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: linear-gradient(135deg, #0284c7, #6366f1);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+.mlrn-ta-launch-btn:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+.mlrn-btn-ta {
+  background: linear-gradient(135deg, #0284c7, #6366f1);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}
+.mlrn-btn-ta:hover {
+  filter: brightness(1.06);
+}
+
+/* 2-Minute Time Attack Mode */
+.mlrn-ta-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mlrn-ta-ready-card {
+  background: linear-gradient(155deg, #f0f9ff 0%, #ffffff 60%, #eef2ff 100%);
+  border: 2px solid #bae6fd;
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mlrn-ta-ready-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-ta-ready-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mlrn-ta-pill {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  white-space: nowrap;
+}
+.mlrn-ta-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.mlrn-ta-rule {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #334155;
+}
+.mlrn-ta-rule strong {
+  color: #0f172a;
+}
+.mlrn-ta-start-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.mlrn-ta-start-btn {
+  width: 100%;
+  max-width: 380px;
+  border: none;
+  border-radius: 14px;
+  padding: 13px 20px;
+  background: linear-gradient(135deg, #0284c7, #0ea5e9 55%, #6366f1);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 7px 18px rgba(2, 132, 199, 0.34);
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+.mlrn-ta-start-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.mlrn-ta-hud {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 14px;
+  padding: 9px 12px;
+}
+.mlrn-ta-timer {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  padding: 4px 10px;
+  text-align: center;
+  min-width: 84px;
+}
+.mlrn-ta-timer.is-warn {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.16);
+}
+.mlrn-ta-timer.is-danger {
+  border-color: #fb7185;
+  background: rgba(244, 63, 94, 0.24);
+}
+.mlrn-ta-timer-lbl {
+  font-size: 9px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.05em;
+}
+.mlrn-ta-timer-val {
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #38bdf8;
+  line-height: 1.1;
+}
+.mlrn-ta-timer.is-warn .mlrn-ta-timer-val { color: #fde047; }
+.mlrn-ta-timer.is-danger .mlrn-ta-timer-val { color: #fda4af; }
+.mlrn-ta-hud-chips {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mlrn-ta-chip {
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.mlrn-ta-chip.is-combo {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+}
+.mlrn-ta-score {
+  text-align: right;
+  min-width: 76px;
+}
+.mlrn-ta-score-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+.mlrn-ta-score-val {
+  font-size: 19px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  line-height: 1.1;
+}
+.mlrn-ta-console {
+  background: #ffffff;
+  border: 2px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mlrn-ta-console-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+}
+.mlrn-ta-signal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, #0f172a, #1e293b);
+  border-radius: 13px;
+  padding: 10px 12px;
+  color: #f8fafc;
+}
+.mlrn-ta-signal-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mlrn-ta-signal-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mlrn-ta-act-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mlrn-ta-act-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.mlrn-ta-act-replay {
+  background: #38bdf8;
+  color: #082f49;
+}
+.mlrn-ta-act-pass {
+  background: #fde68a;
+  color: #78350f;
+}
+.mlrn-ta-feedback {
+  min-height: 38px;
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-ta-feedback.is-correct { background: #ecfdf5; border-color: #34d399; color: #065f46; }
+.mlrn-ta-feedback.is-pass { background: #fffbeb; border-color: #fbbf24; color: #92400e; }
+.mlrn-ta-feedback.is-partial { background: #fefce8; border-color: #eab308; color: #854d0e; }
+.mlrn-ta-feedback.is-wrong { background: #fff1f2; border-color: #fb7185; color: #9f1239; }
+.mlrn-ta-hl-miss {
+  display: inline-block;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #fde047;
+  color: #713f12;
+}
+.mlrn-ta-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+.mlrn-ta-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mlrn-ta-qmark-btn {
+  flex: 0 0 auto;
+  border: 2px solid #f59e0b;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 18px;
+  font-weight: 900;
+  padding: 0 14px;
+  border-radius: 13px;
+  cursor: pointer;
+}
+.mlrn-char-slot.is-unknown {
+  border-style: solid;
+  border-color: #f59e0b;
+  background: #fef3c7;
+  color: #92400e;
+}
+.mlrn-ta-result-hero {
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 2px solid #bae6fd;
+  background: linear-gradient(135deg, #f0f9ff 0%, #ffffff 60%, #fefce8 100%);
+}
+.mlrn-ta-result-hero.is-fail {
+  border-color: #fda4af;
+  background: linear-gradient(135deg, #fff1f2 0%, #ffffff 60%, #fffbeb 100%);
+}
+.mlrn-ta-rank-box {
+  width: 60px;
+  height: 60px;
+  flex: 0 0 auto;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 900;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+}
+.mlrn-ta-rank-box.tone-s { background: linear-gradient(135deg, #f59e0b, #eab308); }
+.mlrn-ta-rank-box.tone-a { background: linear-gradient(135deg, #0284c7, #6366f1); }
+.mlrn-ta-rank-box.tone-b { background: linear-gradient(135deg, #10b981, #059669); }
+.mlrn-ta-rank-box.tone-c { background: linear-gradient(135deg, #64748b, #475569); }
+.mlrn-ta-rank-box.tone-fail { background: linear-gradient(135deg, #e11d48, #f43f5e); font-size: 18px; }
+.mlrn-ta-gate-alert {
+  background: #fff1f2;
+  border: 2px solid #fda4af;
+  border-radius: 13px;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #9f1239;
+  line-height: 1.5;
+}
+.mlrn-ta-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mlrn-ta-stat-card {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.mlrn-ta-stat-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+}
+.mlrn-ta-stat-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: #0f172a;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.mlrn-ta-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mlrn-ta-review-btn {
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 11px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: inherit;
+  color: inherit;
+}
+.mlrn-ta-review-btn:hover {
+  border-color: #0ea5e9;
+  background: #f0f9ff;
+}
+.mlrn-ta-review-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mlrn-ta-rtag {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.mlrn-ta-rtag.is-wrong { background: #ffe4e6; color: #9f1239; }
+.mlrn-ta-rtag.is-pass { background: #fef3c7; color: #92400e; }
+.mlrn-ta-rtag.is-partial { background: #fef9c3; color: #854d0e; }
+@media (max-width: 600px) {
+  .mlrn-ta-rules-grid { grid-template-columns: 1fr; }
+  .mlrn-ta-hud { grid-template-columns: auto 1fr; gap: 7px; }
+  .mlrn-ta-timer { grid-row: 1; grid-column: 1; }
+  .mlrn-ta-score { grid-row: 1; grid-column: 2; text-align: right; }
+  .mlrn-ta-hud-chips { grid-row: 2; grid-column: 1 / -1; justify-content: flex-start; }
+  .mlrn-ta-signal-btns { width: 100%; }
+  .mlrn-ta-act-btn { flex: 1 1 0; text-align: center; }
+  .mlrn-ta-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .mlrn-comp-head {
   display: flex;
@@ -2142,6 +2728,9 @@ export function mount(container, ctx = {}) {
   let meterRafId = null;
   let quizAudioTimer = null;
   let quizAdvanceTimer = null;
+  let taCountdownInterval = null;
+  let taAdvanceTimer = null;
+  let taAudioTimer = null;
   let playAllTimer = null;
   let playAllToken = 0;
 
@@ -2184,8 +2773,26 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  function clearTaTimers() {
+    if (taCountdownInterval !== null) {
+      clearInterval(taCountdownInterval);
+      taCountdownInterval = null;
+    }
+    if (taAdvanceTimer !== null) {
+      clearTimeout(taAdvanceTimer);
+      timers.delete(taAdvanceTimer);
+      taAdvanceTimer = null;
+    }
+    if (taAudioTimer !== null) {
+      clearTimeout(taAudioTimer);
+      timers.delete(taAudioTimer);
+      taAudioTimer = null;
+    }
+  }
+
   function clearAllTimers() {
     clearQuizTimers();
+    clearTaTimers();
     if (playAllTimer) {
       clearTimeout(playAllTimer);
       timers.delete(playAllTimer);
@@ -2398,6 +3005,9 @@ export function mount(container, ctx = {}) {
 
     // Quiz state
     quiz: null, // { questions, index, correct, combo, maxCombo, score, wpm, answered, lastCorrect, selectedChoice, missed, finished, clearAchieved, submitRes }
+
+    // 2-Minute Time Attack state (inside comp tab)
+    ta: null, // { phase: 'ready'|'playing'|'result', levelId, wpm, endAtMs, remainingMs, questionNumber, currentQuestion, bagState, locked, selectedChoice, typedValue, inputHint, feedback, rawScore, combo, maxCombo, correct, partial, partialCreditSum, pass, wrong, reviewItems, result, submitRes }
 
     // Key pad state
     keyTarget: 'E',
@@ -2616,10 +3226,12 @@ export function mount(container, ctx = {}) {
   function startComprehensive(levelId = state.compLevelId) {
     if (!isMuted()) ensureAudioCtx();
     clearQuizTimers();
+    clearTaTimers();
     stopScheduledCw();
     stopLiveKeyTone();
     state.tab = 'comp';
     state.compLevelId = levelId;
+    state.ta = null;
     const lv = getCompLevel(levelId);
     state.wpm = resolveModeWpm('comp', state.wpmPrefs);
     const questions = buildComprehensiveQuestions(lv);
@@ -2797,6 +3409,442 @@ export function mount(container, ctx = {}) {
 
     playSfx(isCleared ? 'fanfare' : 'win');
     render();
+  }
+
+  // =========================================================
+  // 2-Minute Time Attack Logic (Integrated into Comp Tab)
+  // =========================================================
+  function formatTaClock(ms) {
+    const secTotal = Math.max(0, Math.ceil(ms / 1000));
+    const min = Math.floor(secTotal / 60);
+    const sec = secTotal % 60;
+    return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+
+  function renderHighlightedPartial(userAnswer, target) {
+    const u = String(userAnswer || '');
+    const t = String(target || '');
+    let out = '';
+    for (let i = 0; i < t.length; i++) {
+      if (u[i] === '?') {
+        out += `<span class="mlrn-ta-hl-miss">${escapeHtml(t[i])}</span>`;
+      } else {
+        out += escapeHtml(t[i]);
+      }
+    }
+    return out;
+  }
+
+  function focusTaInput() {
+    if (destroyed) return;
+    const inputEl = container.querySelector('.mlrn-ta-input');
+    if (inputEl && !inputEl.disabled) {
+      try {
+        inputEl.focus({ preventScroll: true });
+      } catch (_) {
+        try { inputEl.focus(); } catch (__) {}
+      }
+    }
+  }
+
+  function updateTaTimerDom() {
+    const ta = state.ta;
+    if (!ta || ta.phase !== 'playing') return;
+    const valEl = container.querySelector('.mlrn-ta-timer-val');
+    const boxEl = container.querySelector('.mlrn-ta-timer');
+    if (!valEl || !boxEl) return;
+    valEl.textContent = formatTaClock(ta.remainingMs);
+    boxEl.classList.toggle('is-warn', ta.remainingMs <= 30000 && ta.remainingMs > 15000);
+    boxEl.classList.toggle('is-danger', ta.remainingMs <= 15000);
+  }
+
+  function syncTaTypingSlotsDom() {
+    const ta = state.ta;
+    if (!ta || ta.phase !== 'playing' || ta.locked || !ta.currentQuestion || ta.currentQuestion.inputMode !== 'text') return;
+    const norm = normalizeTaAnswer(ta.typedValue);
+    const targetLen = ta.currentQuestion.target.length;
+    const slotsWrap = container.querySelector('.mlrn-ta-slots');
+    if (slotsWrap) {
+      const slotCount = Math.max(targetLen, norm.length);
+      const html = [];
+      for (let i = 0; i < slotCount; i++) {
+        const ch = norm[i] || '';
+        const isOver = i >= targetLen;
+        const isUnknown = !isOver && ch === '?';
+        const isCurrent = !isOver && i === norm.length;
+        const cls = [
+          'mlrn-char-slot',
+          isOver ? 'is-over' : isUnknown ? 'is-unknown' : ch ? 'is-filled' : isCurrent ? 'is-current' : '',
+        ].filter(Boolean).join(' ');
+        html.push(`<span class="${cls}" aria-hidden="true">${escapeHtml(ch)}</span>`);
+      }
+      slotsWrap.innerHTML = html.join('');
+    }
+    const hintEl = container.querySelector('.mlrn-ta-type-hint');
+    if (hintEl) {
+      if (ta.inputHint) {
+        hintEl.className = 'mlrn-type-hint mlrn-ta-type-hint is-warn';
+        hintEl.textContent = ta.inputHint;
+      } else if (norm.length > targetLen) {
+        hintEl.className = 'mlrn-type-hint mlrn-ta-type-hint is-warn';
+        hintEl.textContent = `文字数が少し多いよ（正解は ${targetLen} 文字）`;
+      } else {
+        hintEl.className = 'mlrn-type-hint mlrn-ta-type-hint';
+        hintEl.textContent = '小文字・全角英数字・全角？も自動変換！聴き逃し文字は ? を混ぜると −150点回避で部分点！';
+      }
+    }
+  }
+
+  function openTimeAttack(levelId = state.compLevelId) {
+    clearQuizTimers();
+    clearTaTimers();
+    stopPlayAll();
+    stopScheduledCw();
+    stopLiveKeyTone();
+    state.tab = 'comp';
+    state.compLevelId = levelId;
+    state.quiz = null;
+    state.wpm = resolveModeWpm('comp', state.wpmPrefs);
+    state.ta = {
+      phase: 'ready',
+      levelId,
+      wpm: state.wpm,
+      endAtMs: 0,
+      remainingMs: TA_DURATION_SEC * 1000,
+      questionNumber: 0,
+      currentQuestion: null,
+      bagState: {},
+      locked: false,
+      selectedChoice: null,
+      typedValue: '',
+      inputHint: '',
+      feedback: null,
+      rawScore: 0,
+      combo: 0,
+      maxCombo: 0,
+      correct: 0,
+      partial: 0,
+      partialCreditSum: 0,
+      pass: 0,
+      wrong: 0,
+      reviewItems: [],
+      result: null,
+      submitRes: null,
+    };
+    playSfx('click');
+    render();
+  }
+
+  function nextTimeAttackQuestion() {
+    const ta = state.ta;
+    if (destroyed || state.tab !== 'comp' || !ta || ta.phase !== 'playing') return;
+    const generated = buildTimeAttackQuestion(ta.levelId, ta.bagState);
+    ta.bagState = generated.bagState;
+    ta.currentQuestion = generated.question;
+    ta.questionNumber += 1;
+    ta.locked = false;
+    ta.selectedChoice = null;
+    ta.typedValue = '';
+    ta.inputHint = '';
+    ta.feedback = null;
+    render();
+    if (ta.currentQuestion.inputMode === 'text') {
+      focusTaInput();
+    }
+    taAudioTimer = safeTimeout(() => {
+      taAudioTimer = null;
+      if (destroyed || state.tab !== 'comp' || state.ta !== ta || ta.phase !== 'playing') return;
+      if (ta.currentQuestion?.code) {
+        playMorseCode(ta.currentQuestion.code, state.wpm);
+      }
+    }, 120);
+  }
+
+  function startTimeAttackSession() {
+    const ta = state.ta;
+    if (!ta) return;
+    if (!isMuted()) ensureAudioCtx();
+    clearTaTimers();
+    stopScheduledCw();
+    stopLiveKeyTone();
+
+    ta.phase = 'playing';
+    ta.wpm = state.wpm;
+    ta.endAtMs = Date.now() + TA_DURATION_SEC * 1000;
+    ta.remainingMs = TA_DURATION_SEC * 1000;
+    ta.questionNumber = 0;
+    ta.currentQuestion = null;
+    ta.bagState = {};
+    ta.locked = false;
+    ta.selectedChoice = null;
+    ta.typedValue = '';
+    ta.inputHint = '';
+    ta.feedback = null;
+    ta.rawScore = 0;
+    ta.combo = 0;
+    ta.maxCombo = 0;
+    ta.correct = 0;
+    ta.partial = 0;
+    ta.partialCreditSum = 0;
+    ta.pass = 0;
+    ta.wrong = 0;
+    ta.reviewItems = [];
+    ta.result = null;
+    ta.submitRes = null;
+
+    playSfx('click');
+
+    taCountdownInterval = setInterval(() => {
+      if (destroyed || state.tab !== 'comp' || state.ta !== ta || ta.phase !== 'playing') {
+        clearTaTimers();
+        return;
+      }
+      ta.remainingMs = Math.max(0, ta.endAtMs - Date.now());
+      updateTaTimerDom();
+      if (ta.remainingMs <= 0) {
+        finishTimeAttack();
+      }
+    }, 100);
+
+    nextTimeAttackQuestion();
+  }
+
+  function scheduleTaAdvance(expectedTa, delayMs) {
+    if (taAdvanceTimer !== null) {
+      clearTimeout(taAdvanceTimer);
+      timers.delete(taAdvanceTimer);
+      taAdvanceTimer = null;
+    }
+    taAdvanceTimer = safeTimeout(() => {
+      taAdvanceTimer = null;
+      if (!destroyed && state.tab === 'comp' && state.ta === expectedTa && expectedTa.phase === 'playing') {
+        nextTimeAttackQuestion();
+      }
+    }, delayMs);
+  }
+
+  function replayTimeAttackAudio() {
+    const ta = state.ta;
+    if (destroyed || state.tab !== 'comp' || !ta || ta.phase !== 'playing' || !ta.currentQuestion) return;
+    if (!isMuted()) ensureAudioCtx();
+    playMorseCode(ta.currentQuestion.code, state.wpm);
+    if (ta.currentQuestion.inputMode === 'text' && !ta.locked) {
+      focusTaInput();
+    }
+  }
+
+  function answerTimeAttackChoice(choice) {
+    const ta = state.ta;
+    if (!ta || ta.phase !== 'playing' || ta.locked || !ta.currentQuestion) return;
+    if (!isMuted()) ensureAudioCtx();
+    stopScheduledCw();
+
+    const q = ta.currentQuestion;
+    ta.locked = true;
+    ta.selectedChoice = choice;
+
+    if (choice === q.target) {
+      const scored = scoreTaAnswer({ outcome: 'correct', combo: ta.combo, wpm: state.wpm });
+      ta.rawScore += scored.delta;
+      ta.combo = scored.nextCombo;
+      if (ta.combo > ta.maxCombo) ta.maxCombo = ta.combo;
+      ta.correct += 1;
+      ta.feedback = {
+        tone: 'correct',
+        text: `⭕ 正解！ +${scored.delta}点${ta.combo >= 2 ? `（🔥${ta.combo}連続コンボ！）` : ''}`,
+      };
+      playSfx('correct');
+      render();
+      scheduleTaAdvance(ta, 180);
+    } else {
+      const scored = scoreTaAnswer({ outcome: 'wrong', combo: ta.combo, wpm: state.wpm });
+      ta.rawScore += scored.delta;
+      ta.combo = 0;
+      ta.wrong += 1;
+      ta.reviewItems.push({ reason: 'wrong', target: q.target, code: q.code, userAnswer: choice });
+      ta.feedback = {
+        tone: 'wrong',
+        text: `❌ 誤答（${scored.delta}点） 正解: ${q.target}`,
+        codeHtml: escapeHtml(formatBreakdown(q.target)),
+      };
+      playSfx('wrong');
+      render();
+      scheduleTaAdvance(ta, 800);
+    }
+  }
+
+  function answerTimeAttackPass() {
+    const ta = state.ta;
+    if (!ta || ta.phase !== 'playing' || ta.locked || !ta.currentQuestion) return;
+    if (!isMuted()) ensureAudioCtx();
+    stopScheduledCw();
+
+    const q = ta.currentQuestion;
+    ta.locked = true;
+    const scored = scoreTaAnswer({ outcome: 'pass', combo: ta.combo, wpm: state.wpm });
+    ta.rawScore += scored.delta;
+    ta.combo = 0;
+    ta.pass += 1;
+    ta.reviewItems.push({ reason: 'pass', target: q.target, code: q.code, userAnswer: '?' });
+    ta.feedback = {
+      tone: 'pass',
+      text: `❓ パス（${scored.delta}点） 正解: ${q.target} — 復習へ記録`,
+      codeHtml: escapeHtml(formatMorseDots(q.code)),
+    };
+    playSfx('click');
+    render();
+    scheduleTaAdvance(ta, 280);
+  }
+
+  function answerTimeAttackText(rawValue) {
+    const ta = state.ta;
+    if (!ta || ta.phase !== 'playing' || ta.locked || !ta.currentQuestion) return;
+    const q = ta.currentQuestion;
+    const judged = evaluateTaTextAnswer(rawValue, q.target);
+
+    if (judged.status === 'empty') {
+      ta.inputHint = '文字を入力するか「❓ パス（?）」を押してね！';
+      syncTaTypingSlotsDom();
+      focusTaInput();
+      return;
+    }
+
+    if (!isMuted()) ensureAudioCtx();
+    stopScheduledCw();
+    ta.locked = true;
+    ta.inputHint = '';
+
+    if (judged.status === 'correct') {
+      const scored = scoreTaAnswer({ outcome: 'correct', combo: ta.combo, wpm: state.wpm });
+      ta.rawScore += scored.delta;
+      ta.combo = scored.nextCombo;
+      if (ta.combo > ta.maxCombo) ta.maxCombo = ta.combo;
+      ta.correct += 1;
+      ta.feedback = {
+        tone: 'correct',
+        text: `⭕ 正解！ ${q.target}（+${scored.delta}点）${ta.combo >= 2 ? ` 🔥${ta.combo}連続` : ''}`,
+      };
+      playSfx('correct');
+      render();
+      scheduleTaAdvance(ta, 220);
+      return;
+    }
+
+    if (judged.status === 'pass') {
+      const scored = scoreTaAnswer({ outcome: 'pass', combo: ta.combo, wpm: state.wpm });
+      ta.rawScore += scored.delta;
+      ta.combo = 0;
+      ta.pass += 1;
+      ta.reviewItems.push({ reason: 'pass', target: q.target, code: q.code, userAnswer: '?' });
+      ta.feedback = {
+        tone: 'pass',
+        text: `❓ パス（${scored.delta}点） 正解: ${q.target}`,
+        codeHtml: escapeHtml(formatMorseDots(q.code)),
+      };
+      playSfx('click');
+      render();
+      scheduleTaAdvance(ta, 300);
+      return;
+    }
+
+    if (judged.status === 'partial') {
+      const scored = scoreTaAnswer({
+        outcome: 'partial',
+        combo: ta.combo,
+        wpm: state.wpm,
+        partialPoints: judged.partialPoints,
+      });
+      ta.rawScore += scored.delta;
+      ta.combo = 0;
+      ta.partial += 1;
+      ta.partialCreditSum += judged.matchRatio;
+      ta.reviewItems.push({ reason: 'partial', target: q.target, code: q.code, userAnswer: judged.normalized });
+      ta.feedback = {
+        tone: 'partial',
+        text: `🟨 部分受信（?申告） +${scored.delta}点！ 誤答回避（${judged.matchedCount}/${q.target.length}文字一致）`,
+        codeHtml: `正解: ${renderHighlightedPartial(judged.normalized, q.target)}`,
+      };
+      playSfx('powerup');
+      render();
+      scheduleTaAdvance(ta, 650);
+      return;
+    }
+
+    // wrong
+    const scored = scoreTaAnswer({ outcome: 'wrong', combo: ta.combo, wpm: state.wpm });
+    ta.rawScore += scored.delta;
+    ta.combo = 0;
+    ta.wrong += 1;
+    ta.reviewItems.push({ reason: 'wrong', target: q.target, code: q.code, userAnswer: judged.normalized });
+    ta.feedback = {
+      tone: 'wrong',
+      text: `❌ 誤答（${scored.delta}点） 入力: ${judged.normalized} → 正解: ${q.target}`,
+      codeHtml: escapeHtml(formatBreakdown(q.target)),
+    };
+    playSfx('wrong');
+    render();
+    scheduleTaAdvance(ta, 800);
+  }
+
+  function finishTimeAttack() {
+    const ta = state.ta;
+    if (!ta || ta.phase !== 'playing') return;
+    clearTaTimers();
+    stopScheduledCw();
+
+    ta.phase = 'result';
+    ta.remainingMs = 0;
+    ta.locked = true;
+
+    const evalRes = evaluateTaResult({
+      rawScore: ta.rawScore,
+      correct: ta.correct,
+      partial: ta.partial,
+      partialCreditSum: ta.partialCreditSum,
+      pass: ta.pass,
+      wrong: ta.wrong,
+      maxCombo: ta.maxCombo,
+      wpm: ta.wpm || state.wpm,
+    });
+    ta.result = evalRes;
+
+    state.progress = updateTaBestProgress(state.progress, ta.levelId, evalRes);
+    saveProgress(state.progress);
+
+    let submitRes = { isNewRecord: false, best: evalRes.finalScore };
+    if (evalRes.finalScore > 0) {
+      try {
+        if (ctx.score?.submit) {
+          submitRes = ctx.score.submit(meta.id, evalRes.finalScore) || submitRes;
+        }
+      } catch (_) {}
+    }
+    ta.submitRes = submitRes;
+
+    playSfx(evalRes.passedAccuracyGate ? 'fanfare' : 'win');
+    render();
+  }
+
+  async function handleShareTaResult() {
+    const ta = state.ta;
+    if (!ta || !ta.result) return;
+    const lv = getCompLevel(ta.levelId);
+    const payload = buildTaSharePayload({
+      gameTitle: meta.title,
+      compLevel: lv,
+      result: ta.result,
+    });
+    try {
+      const ok = await ctx.share?.copyResult?.(payload);
+      if (ok) {
+        playSfx('powerup');
+        showToast('📋 Discord用の2分TA結果をコピーしたよ！');
+      } else {
+        showToast('コピーできませんでした');
+      }
+    } catch (_) {
+      showToast('コピーできませんでした');
+    }
   }
 
   // =========================================================
@@ -2983,11 +4031,13 @@ export function mount(container, ctx = {}) {
   function selectStage(stageId) {
     stopPlayAll();
     clearQuizTimers();
+    clearTaTimers();
     stopScheduledCw();
     stopLiveKeyTone();
     cancelMeterLoop();
     clearKeyTimers();
     state.stageId = stageId;
+    state.ta = null;
     const stage = getStage();
     state.selectedChar = stage.chars[0];
     state.playingChar = null;
@@ -3012,11 +4062,13 @@ export function mount(container, ctx = {}) {
 
   function selectTab(tab) {
     if (state.tab === tab) {
-      if (tab === 'comp' && state.quiz) {
+      if (tab === 'comp' && (state.quiz || state.ta)) {
         clearQuizTimers();
+        clearTaTimers();
         stopScheduledCw();
         stopLiveKeyTone();
         state.quiz = null;
+        state.ta = null;
         state.wpm = resolveModeWpm('comp', state.wpmPrefs);
         playSfx('click');
         render();
@@ -3026,11 +4078,13 @@ export function mount(container, ctx = {}) {
     }
     stopPlayAll();
     clearQuizTimers();
+    clearTaTimers();
     stopScheduledCw();
     stopLiveKeyTone();
     cancelMeterLoop();
     clearKeyTimers();
     state.playingChar = null;
+    state.ta = null;
     state.tab = tab;
     state.wpm = resolveModeWpm(tab === 'comp' ? 'comp' : 'step', state.wpmPrefs);
     playSfx('click');
@@ -3396,32 +4450,348 @@ export function mount(container, ctx = {}) {
     `;
   }
 
+  function renderTimeAttackView() {
+    const ta = state.ta;
+    if (!ta) return '';
+    const lv = getCompLevel(ta.levelId);
+    const mult = getTaWpmMultiplier(state.wpm);
+    const prevBest = state.progress.taBest?.[lv.id] || null;
+
+    if (ta.phase === 'ready') {
+      const modeDesc =
+        lv.id === 'lv1'
+          ? 'A〜Z 1文字（4択・2分間連続出題）'
+          : lv.id === 'lv2'
+            ? '3文字単語（類似4択・2分間連続出題）'
+            : lv.id === 'lv3'
+              ? '3文字単語＋数字1文字（類似4択・2分間連続出題）'
+              : '英単語＋数字入りワード（綴り入力・?混ぜ部分受信対応）';
+
+      return `
+        <div class="mlrn-ta-wrap">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:800;color:#475569;">
+            <span style="color:${lv.color};">⏱️ 2分間タイムアタック：${escapeHtml(lv.name)}</span>
+            <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;" data-action="comp-menu">← レベル選択に戻る</button>
+          </div>
+
+          <div class="mlrn-ta-ready-card">
+            <div class="mlrn-ta-ready-head">
+              <div>
+                <div class="mlrn-ta-ready-title">
+                  <span>📻 ${escapeHtml(lv.name)} 2分間タイムアタック</span>
+                  <span class="mlrn-ta-pill">現在 ${state.wpm} WPM（倍率 ×${mult.toFixed(1)}）</span>
+                </div>
+                <div style="font-size:12px;font-weight:700;color:#475569;margin-top:3px;">
+                  出題形式：${escapeHtml(modeDesc)}
+                  ${prevBest ? ` ／ 🏆 最高 ${prevBest.score.toLocaleString()}点（ランク ${escapeHtml(prevBest.rank)}）` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="mlrn-ta-rules-grid">
+              <div class="mlrn-ta-rule">
+                <strong>⭕ 正解</strong>：+100点＋コンボ × WPM倍率（5=0.8x / 10=1.0x / 15=1.3x / 20=1.6x）
+              </div>
+              <div class="mlrn-ta-rule">
+                <strong>❓ パス（?）</strong>：−20点（コンボリセットのみ）で即次へ＆復習記録。勘ミスよりずっと安全！
+              </div>
+              <div class="mlrn-ta-rule">
+                <strong>❌ 誤答（勘でミス）</strong>：−150点＋コンボリセット。正解を0.8秒確認して次へ＆復習記録。
+              </div>
+              <div class="mlrn-ta-rule">
+                <strong>${lv.inputMode === 'text' ? '🟨 Lv.4「?」部分受信' : '🎓 通信品質ボーナス'}</strong>：${
+                  lv.inputMode === 'text'
+                    ? '<code>MA?IO</code> のように ? 以外が全一致なら +40〜+70点で −150点回避！（合格基準：正答率80%以上）'
+                    : 'ミス0で <strong>×1.25「✨ ノーミス通信」</strong>／正答率95%以上で <strong>×1.1</strong>（80%未満は精度見直し）'
+                }
+              </div>
+            </div>
+
+            <div class="mlrn-ta-start-row">
+              <button type="button" class="mlrn-ta-start-btn" data-action="ta-start">▶ 2分間スタート（2:00 カウントダウン）</button>
+              <div style="font-size:11.5px;font-weight:700;color:#64748b;">
+                ※ 上部の WPM ボタン（5 / 10 / 15 / 20）で速度変更OK・ボタンを押すまで勝手に始まりません
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ta.phase === 'result') {
+      const res = ta.result;
+      if (!res) return '';
+      const badgesHtml = res.badges
+        .map((b) => `<span class="mlrn-ta-rank-chip" style="padding:3px 8px;font-size:11px;">${escapeHtml(b.label)}</span>`)
+        .join('');
+      const gateAlertHtml = !res.passedAccuracyGate
+        ? `
+          <div class="mlrn-ta-gate-alert" role="alert">
+            ⚠️ 正答率 ${res.accuracy}%（80% 未満）のため<strong>合格ランク未達（精度見直し）</strong>です。
+            無線通信では数だけでなく正確な受信が必須！迷ったときは勘で間違えず「❓ パス（?）」${lv.inputMode === 'text' ? 'や「?混ぜ受信」' : ''}を活用しよう！
+          </div>
+        `
+        : '';
+
+      const reviewHtml = ta.reviewItems.length === 0
+        ? `<div style="text-align:center;padding:12px;border-radius:12px;background:#ecfdf5;border:1.5px solid #a7f3d0;color:#065f46;font-size:13px;font-weight:900;">🎉 復習ゼロ！ミスもパスもない完璧な通信でした！</div>`
+        : `
+          <div class="mlrn-ta-review-list">
+            ${ta.reviewItems
+              .map((item, idx) => {
+                const tagCls = item.reason === 'wrong' ? 'is-wrong' : item.reason === 'partial' ? 'is-partial' : 'is-pass';
+                const tagLabel = item.reason === 'wrong' ? '❌ ミス' : item.reason === 'partial' ? '🟨 ?部分受信' : '❓ パス';
+                const userNote = item.reason === 'wrong' || item.reason === 'partial'
+                  ? `<span style="font-size:11px;color:#64748b;font-weight:700;">回答: ${escapeHtml(item.userAnswer)}</span>`
+                  : '';
+                return `
+                  <button type="button" class="mlrn-ta-review-btn" data-action="ta-review-play" data-review-idx="${idx}">
+                    <div class="mlrn-ta-review-left">
+                      <span class="mlrn-ta-rtag ${tagCls}">${tagLabel}</span>
+                      <strong style="font-size:15px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">${escapeHtml(item.target)}</strong>
+                      ${userNote}
+                      <span style="font-size:11.5px;color:#0369a1;font-weight:700;">${escapeHtml(formatBreakdown(item.target))}</span>
+                    </div>
+                    <span style="font-size:11.5px;font-weight:900;color:#0284c7;background:#e0f2fe;padding:4px 9px;border-radius:999px;white-space:nowrap;">🔊 聴く</span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        `;
+
+      return `
+        <div class="mlrn-ta-wrap">
+          <div class="mlrn-ta-result-hero ${res.passedAccuracyGate ? '' : 'is-fail'}">
+            <div style="display:flex;align-items:center;gap:11px;min-width:0;">
+              <div class="mlrn-ta-rank-box tone-${res.rankTone}">${escapeHtml(res.rank)}</div>
+              <div>
+                <div style="font-size:17px;font-weight:900;color:#0f172a;">${escapeHtml(res.rankLabel)}</div>
+                <div style="font-size:12px;font-weight:700;color:#475569;">⏱️ 2分間TA ${escapeHtml(lv.name)} ／ ${res.wpm} WPM</div>
+                ${badgesHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">${badgesHtml}</div>` : ''}
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:10.5px;font-weight:800;color:#64748b;">総合スコア</div>
+              <div style="font-size:26px;font-weight:900;color:#0284c7;font-variant-numeric:tabular-nums;line-height:1.1;">${res.finalScore.toLocaleString()}<span style="font-size:14px;"> 点</span></div>
+              <div style="font-size:11px;font-weight:800;color:#059669;">
+                ${ta.submitRes?.isNewRecord ? '✨ 今月のNEW RECORD！' : res.qualityMultiplier > 1 ? `素点 ${res.rawScore.toLocaleString()} × ${res.qualityMultiplier}` : `最大コンボ ${res.maxCombo}`}
+              </div>
+            </div>
+          </div>
+
+          ${gateAlertHtml}
+
+          <div class="mlrn-ta-stats-grid">
+            <div class="mlrn-ta-stat-card"><div class="mlrn-ta-stat-lbl">⭕ 正解</div><div class="mlrn-ta-stat-val">${res.correct}問</div></div>
+            ${res.partial > 0 || lv.inputMode === 'text' ? `<div class="mlrn-ta-stat-card"><div class="mlrn-ta-stat-lbl">🟨 部分受信(?)</div><div class="mlrn-ta-stat-val">${res.partial}問</div></div>` : ''}
+            <div class="mlrn-ta-stat-card"><div class="mlrn-ta-stat-lbl">❓ パス</div><div class="mlrn-ta-stat-val">${res.pass}問</div></div>
+            <div class="mlrn-ta-stat-card"><div class="mlrn-ta-stat-lbl">❌ ミス</div><div class="mlrn-ta-stat-val">${res.wrong}問</div></div>
+            <div class="mlrn-ta-stat-card"><div class="mlrn-ta-stat-lbl">🎯 正答率</div><div class="mlrn-ta-stat-val">${res.accuracy}%</div></div>
+            <div class="mlrn-ta-stat-card"><div class="mlrn-ta-stat-lbl">📡 速度</div><div class="mlrn-ta-stat-val">${res.wpm} WPM</div></div>
+          </div>
+
+          <div class="mlrn-result-actions">
+            <button type="button" class="mlrn-btn mlrn-btn-ta" data-action="ta-retry">🔁 もう1回（2分TA）</button>
+            <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="comp-menu">📋 レベル選択に戻る</button>
+            <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="ta-share">📋 Discord結果をコピー</button>
+          </div>
+
+          <div class="mlrn-ta-console">
+            <div style="font-size:13px;font-weight:900;color:#0f172a;">📚 復習リスト（タップで音を確認・全${ta.reviewItems.length}件）</div>
+            ${reviewHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // Active Playing Phase
+    const q = ta.currentQuestion;
+    const totalAns = ta.correct + ta.partial + ta.pass + ta.wrong;
+    const liveAcc = totalAns > 0 ? Math.round(((ta.correct + ta.partialCreditSum) / totalAns) * 100) : 100;
+    const timerCls = ta.remainingMs <= 15000 ? 'is-danger' : ta.remainingMs <= 30000 ? 'is-warn' : '';
+
+    const feedbackHtml = ta.feedback
+      ? `
+        <div class="mlrn-ta-feedback is-${ta.feedback.tone}" role="status" aria-live="polite">
+          <span>${escapeHtml(ta.feedback.text)}</span>
+          ${ta.feedback.codeHtml ? `<span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;">${ta.feedback.codeHtml}</span>` : ''}
+        </div>
+      `
+      : `
+        <div class="mlrn-ta-feedback" role="status">
+          <span>🎧 音とLEDに集中！迷ったら「❓ パス（?）」で −150点ミスを回避しよう</span>
+        </div>
+      `;
+
+    let answerHtml = '';
+    if (q && q.inputMode === 'text') {
+      const norm = normalizeTaAnswer(ta.typedValue);
+      const targetLen = q.target.length;
+      const slotCount = Math.max(targetLen, norm.length);
+      const slots = [];
+      for (let i = 0; i < slotCount; i++) {
+        const ch = norm[i] || '';
+        const isOver = i >= targetLen;
+        const isUnknown = !isOver && ch === '?';
+        const isCurrent = !ta.locked && !isOver && i === norm.length;
+        const cls = [
+          'mlrn-char-slot',
+          isOver ? 'is-over' : isUnknown ? 'is-unknown' : ch ? 'is-filled' : isCurrent ? 'is-current' : '',
+        ].filter(Boolean).join(' ');
+        slots.push(`<span class="${cls}" aria-hidden="true">${escapeHtml(ch)}</span>`);
+      }
+
+      answerHtml = `
+        <div class="mlrn-type-wrap" style="padding:10px 12px;">
+          <div class="mlrn-slot-guide">
+            <div class="mlrn-slot-meta">
+              <span>📏 文字数ガイド：<strong>${targetLen}文字</strong>${/\d/.test(q.target) ? '（英数字）' : '（英字）'}</span>
+            </div>
+            <div class="mlrn-char-slots mlrn-ta-slots" aria-label="文字数ガイド">${slots.join('')}</div>
+          </div>
+          <form class="mlrn-type-form" data-action="ta-text-form" autocomplete="off">
+            <div class="mlrn-ta-input-row">
+              <input
+                type="text"
+                class="mlrn-type-input mlrn-ta-input"
+                name="taMorseAnswer"
+                value="${escapeHtml(ta.typedValue)}"
+                maxlength="${Math.max(12, targetLen + 4)}"
+                inputmode="text"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                aria-label="聴き取ったモールス信号の綴りを入力"
+                placeholder="例: HTML5 / MA?IO"
+                ${ta.locked ? 'disabled' : ''}
+              />
+              <button type="button" class="mlrn-ta-qmark-btn" data-action="ta-insert-qmark" title="聴き逃した文字に ? を挿入" ${ta.locked ? 'disabled' : ''}>?</button>
+            </div>
+            <div class="mlrn-type-actions">
+              <button type="submit" class="mlrn-btn mlrn-btn-emerald" ${ta.locked ? 'disabled' : ''}>✅ 回答する (Enter)</button>
+            </div>
+            <div class="mlrn-type-hint mlrn-ta-type-hint ${ta.inputHint ? 'is-warn' : ''}">
+              ${escapeHtml(ta.inputHint || '小文字・全角英数字・全角？も自動変換！聴き逃し文字は ? を混ぜると −150点回避で部分点！')}
+            </div>
+          </form>
+        </div>
+      `;
+    } else if (q) {
+      const choiceBtns = q.choices
+        .map((ch, idx) => {
+          let cls = 'mlrn-choice-btn';
+          if (ta.locked) {
+            if (ch === q.target) cls += ' is-correct';
+            else if (ch === ta.selectedChoice) cls += ' is-wrong';
+          }
+          return `
+            <button type="button" class="${cls}" data-action="ta-choose" data-char="${escapeHtml(ch)}" ${ta.locked ? 'disabled' : ''}>
+              <span class="mlrn-choice-key">${idx + 1}</span>
+              <span>${escapeHtml(ch)}</span>
+            </button>
+          `;
+        })
+        .join('');
+      answerHtml = `<div class="mlrn-choices">${choiceBtns}</div>`;
+    }
+
+    return `
+      <div class="mlrn-ta-wrap">
+        <div class="mlrn-ta-hud">
+          <div class="mlrn-ta-timer ${timerCls}">
+            <div class="mlrn-ta-timer-lbl">TIME LEFT</div>
+            <div class="mlrn-ta-timer-val">${formatTaClock(ta.remainingMs)}</div>
+          </div>
+          <div class="mlrn-ta-hud-chips">
+            <span class="mlrn-ta-chip">⭕ ${ta.correct}${ta.partial > 0 ? ` / 🟨 ${ta.partial}` : ''}</span>
+            <span class="mlrn-ta-chip">❓ ${ta.pass}</span>
+            <span class="mlrn-ta-chip">❌ ${ta.wrong}</span>
+            <span class="mlrn-ta-chip">正答率 ${liveAcc}%</span>
+            ${ta.combo >= 2 ? `<span class="mlrn-ta-chip is-combo">🔥 ${ta.combo}連続</span>` : ''}
+          </div>
+          <div class="mlrn-ta-score">
+            <div class="mlrn-ta-score-lbl">SCORE</div>
+            <div class="mlrn-ta-score-val">${ta.rawScore.toLocaleString()}</div>
+          </div>
+        </div>
+
+        <div class="mlrn-ta-console">
+          <div class="mlrn-ta-console-top">
+            <span style="color:${lv.color};">⏱️ 2分TA ${escapeHtml(lv.name)} ／ Q.${ta.questionNumber}（${state.wpm} WPM ×${mult.toFixed(1)}）</span>
+            <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;" data-action="ta-finish">⏹ 終了して結果を見る</button>
+          </div>
+
+          <div class="mlrn-ta-signal-bar">
+            <div class="mlrn-ta-signal-left">
+              <div class="mlrn-big-led" style="width:42px;height:42px;font-size:18px;" aria-label="LED光信号">💡</div>
+              <div>
+                <div style="font-size:13px;font-weight:900;">📡 モールス信号を受信しよう</div>
+                <div style="font-size:11px;color:#94a3b8;">700Hz CW ・ ${state.wpm} WPM</div>
+              </div>
+            </div>
+            <div class="mlrn-ta-signal-btns">
+              <button type="button" class="mlrn-ta-act-btn mlrn-ta-act-replay" data-action="ta-replay" ${ta.locked ? 'disabled' : ''}>🔊 もう1回聴く${q?.inputMode === 'choice' ? ' (R)' : ''}</button>
+              <button type="button" class="mlrn-ta-act-btn mlrn-ta-act-pass" data-action="ta-pass" ${ta.locked ? 'disabled' : ''}>❓ パス（?）</button>
+            </div>
+          </div>
+
+          ${feedbackHtml}
+          ${answerHtml}
+        </div>
+      </div>
+    `;
+  }
+
   function renderCompTab() {
+    if (state.ta) {
+      return renderTimeAttackView();
+    }
+
     const q = state.quiz && state.quiz.isComprehensive ? state.quiz : null;
     const lv = getCompLevel(q ? q.levelId : state.compLevelId);
 
     if (!q) {
       const cardsHtml = COMPREHENSIVE_LEVELS.map((item) => {
-        const cleared = Boolean(state.progress.compCleared?.[item.id]);
+        const cleared = isTimeAttackUnlocked(item.id, state.progress);
         const best = state.progress.compBest?.[item.id] || 0;
+        const taBest = state.progress.taBest?.[item.id] || null;
         const active = item.id === state.compLevelId;
         const modeLabel = item.inputMode === 'text'
           ? `全${item.count}問（綴り入力・数字入りあり）`
           : `全${item.count}問（${item.choiceCount}択）`;
+        const taRowHtml = cleared
+          ? `
+            <div class="mlrn-comp-ta-row">
+              <div class="mlrn-comp-ta-stat">
+                ${
+                  taBest
+                    ? `<span>🏆 TA最高 ${taBest.score.toLocaleString()}点</span><span class="mlrn-ta-rank-chip">ランク ${escapeHtml(taBest.rank)}</span>`
+                    : `<span>✨ クリア特典：2分TA解放中</span>`
+                }
+              </div>
+              <button type="button" class="mlrn-ta-launch-btn" data-action="open-ta" data-level="${item.id}">⏱️ 2分TA</button>
+            </div>
+          `
+          : '';
         return `
-          <button type="button" class="mlrn-comp-card${active ? ' is-active' : ''}" style="--lv-color:${item.color};" data-action="start-comp" data-level="${item.id}">
-            <div class="mlrn-comp-head">
-              <span style="color:${item.color};">${escapeHtml(item.name)}</span>
-              <span>${cleared ? '✅ クリア済' : '▶ 挑戦する'}</span>
-            </div>
-            <div class="mlrn-comp-title">${escapeHtml(item.title)}</div>
-            <div class="mlrn-comp-desc">${escapeHtml(item.desc)}</div>
-            <div class="mlrn-comp-meta">
-              <span>📝 ${escapeHtml(modeLabel)}</span>
-              <span>⚡ ${item.recWpm} WPM</span>
-              ${best > 0 ? `<span>🏆 最高 ${Math.min(best, item.count)}/${item.count}</span>` : ''}
-            </div>
-          </button>
+          <div class="mlrn-comp-card${active ? ' is-active' : ''}" style="--lv-color:${item.color};">
+            <button type="button" class="mlrn-comp-card-main" data-action="start-comp" data-level="${item.id}">
+              <div class="mlrn-comp-head">
+                <span style="color:${item.color};">${escapeHtml(item.name)}</span>
+                <span>${cleared ? '✅ クリア済' : '▶ 挑戦する'}</span>
+              </div>
+              <div class="mlrn-comp-title">${escapeHtml(item.title)}</div>
+              <div class="mlrn-comp-desc">${escapeHtml(item.desc)}</div>
+              <div class="mlrn-comp-meta">
+                <span>📝 ${escapeHtml(modeLabel)}</span>
+                <span>⚡ ${item.recWpm} WPM</span>
+                ${best > 0 ? `<span>🏆 最高 ${Math.min(best, item.count)}/${item.count}</span>` : ''}
+              </div>
+            </button>
+            ${taRowHtml}
+          </div>
         `;
       }).join('');
 
@@ -3440,6 +4810,7 @@ export function mount(container, ctx = {}) {
       const passCount = Math.ceil(q.questions.length * CLEAR_THRESHOLD);
       const curIdx = COMPREHENSIVE_LEVELS.findIndex((l) => l.id === lv.id);
       const nextLv = curIdx >= 0 ? COMPREHENSIVE_LEVELS[curIdx + 1] : null;
+      const showTaBtn = shouldShowTimeAttackOnCompResult(q);
       const missHtml = q.missed.length
         ? `
           <div class="mlrn-miss-list">
@@ -3474,6 +4845,11 @@ export function mount(container, ctx = {}) {
           </div>
           ${missHtml}
           <div class="mlrn-result-actions">
+            ${
+              showTaBtn
+                ? `<button type="button" class="mlrn-btn mlrn-btn-ta" data-action="open-ta" data-level="${lv.id}">⏱️ 2分間タイムアタックに挑戦！</button>`
+                : ''
+            }
             <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="start-comp" data-level="${lv.id}">🔁 もう1回（${escapeHtml(lv.name)}）</button>
             ${
               nextLv
@@ -3736,10 +5112,15 @@ export function mount(container, ctx = {}) {
         if (state.quiz && !state.quiz.finished) {
           state.quiz.wpm = nextWpm;
         }
+        if (state.ta && state.ta.phase !== 'result') {
+          state.ta.wpm = nextWpm;
+        }
         playSfx('click');
         render();
         if (state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered && !state.quiz.finished) {
           focusTypingInput();
+        } else if (state.ta && state.ta.phase === 'playing' && state.ta.currentQuestion?.inputMode === 'text' && !state.ta.locked) {
+          focusTaInput();
         }
         showToast(`速度を ${nextWpm} WPM に変更したよ！`);
       }
@@ -3798,12 +5179,68 @@ export function mount(container, ctx = {}) {
     }
     if (action === 'comp-menu') {
       clearQuizTimers();
+      clearTaTimers();
       stopScheduledCw();
       playSfx('click');
       state.tab = 'comp';
       state.wpm = resolveModeWpm('comp', state.wpmPrefs);
       state.quiz = null;
+      state.ta = null;
       render();
+      return;
+    }
+    if (action === 'open-ta') {
+      openTimeAttack(btn.dataset.level || state.compLevelId);
+      return;
+    }
+    if (action === 'ta-start' || action === 'ta-retry') {
+      startTimeAttackSession();
+      return;
+    }
+    if (action === 'ta-replay') {
+      replayTimeAttackAudio();
+      return;
+    }
+    if (action === 'ta-pass') {
+      answerTimeAttackPass();
+      return;
+    }
+    if (action === 'ta-finish') {
+      finishTimeAttack();
+      return;
+    }
+    if (action === 'ta-choose') {
+      answerTimeAttackChoice(btn.dataset.char);
+      return;
+    }
+    if (action === 'ta-insert-qmark') {
+      const ta = state.ta;
+      const inputEl = container.querySelector('.mlrn-ta-input');
+      if (ta && ta.phase === 'playing' && !ta.locked && inputEl) {
+        const start = inputEl.selectionStart ?? inputEl.value.length;
+        const end = inputEl.selectionEnd ?? inputEl.value.length;
+        const nextVal = `${inputEl.value.slice(0, start)}?${inputEl.value.slice(end)}`;
+        inputEl.value = nextVal;
+        ta.typedValue = nextVal;
+        ta.inputHint = '';
+        syncTaTypingSlotsDom();
+        inputEl.focus();
+        const caret = start + 1;
+        try { inputEl.setSelectionRange(caret, caret); } catch (_) {}
+      }
+      return;
+    }
+    if (action === 'ta-share') {
+      handleShareTaResult();
+      return;
+    }
+    if (action === 'ta-review-play') {
+      const idx = Number(btn.dataset.reviewIdx);
+      const item = state.ta?.reviewItems?.[idx];
+      if (item) {
+        if (!isMuted()) ensureAudioCtx();
+        playMorseCode(item.code, state.wpm);
+      }
       return;
     }
     if (action === 'preview-char') {
@@ -3873,6 +5310,14 @@ export function mount(container, ctx = {}) {
 
   function handleInput(e) {
     if (destroyed) return;
+    if (e.target.matches?.('.mlrn-ta-input')) {
+      const ta = state.ta;
+      if (!ta || ta.phase !== 'playing' || ta.locked || ta.currentQuestion?.inputMode !== 'text') return;
+      ta.typedValue = e.target.value;
+      ta.inputHint = '';
+      syncTaTypingSlotsDom();
+      return;
+    }
     if (!e.target.matches?.('.mlrn-type-input')) return;
     const q = state.quiz;
     if (!q || q.finished || q.answered || q.inputMode !== 'text') return;
@@ -3883,6 +5328,13 @@ export function mount(container, ctx = {}) {
 
   function handleSubmit(e) {
     if (destroyed) return;
+    const taForm = e.target.closest?.('[data-action="ta-text-form"]');
+    if (taForm) {
+      e.preventDefault();
+      const inputEl = taForm.querySelector('.mlrn-ta-input');
+      answerTimeAttackText(inputEl ? inputEl.value : state.ta?.typedValue || '');
+      return;
+    }
     const form = e.target.closest?.('[data-action="quiz-text-form"]');
     if (!form) return;
     e.preventDefault();
@@ -3906,6 +5358,32 @@ export function mount(container, ctx = {}) {
         return;
       }
     } else if (state.tab === 'quiz' || state.tab === 'comp') {
+      if (state.tab === 'comp' && state.ta && state.ta.phase === 'playing') {
+        const ta = state.ta;
+        const tq = ta.currentQuestion;
+        if (!tq || tq.inputMode === 'text') {
+          return;
+        }
+        if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          replayTimeAttackAudio();
+          return;
+        }
+        if (e.key === '?' || e.key === '/' || e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          answerTimeAttackPass();
+          return;
+        }
+        const num = Number(e.key);
+        if (num >= 1 && num <= tq.choices.length && !ta.locked) {
+          const ch = tq.choices[num - 1];
+          if (ch) {
+            e.preventDefault();
+            answerTimeAttackChoice(ch);
+          }
+        }
+        return;
+      }
       const q = state.quiz;
       if (q && !q.finished) {
         // Lv.4 綴り入力画面中はグローバルショートカット（R / Space / 1〜4）を完全ガード
@@ -3955,6 +5433,16 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  function handleVisibilityChange() {
+    if (document.hidden) {
+      stopScheduledCw();
+    }
+  }
+
+  function handlePageHide() {
+    stopScheduledCw();
+  }
+
   container.addEventListener('click', handleClick);
   container.addEventListener('input', handleInput);
   container.addEventListener('submit', handleSubmit);
@@ -3964,6 +5452,8 @@ export function mount(container, ctx = {}) {
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
   window.addEventListener('blur', handleWindowBlur);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pagehide', handlePageHide);
 
   render();
 
@@ -3988,6 +5478,8 @@ export function mount(container, ctx = {}) {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
 
       if (audioCtx) {
         try {
