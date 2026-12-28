@@ -48,12 +48,13 @@ import * as morseTyping from './morse-typing/index.js';
 import * as coinPusher from './coin-pusher/index.js';
 import * as fieldGoalNfl from './field-goal-nfl/index.js';
 import * as ama3Morse from './ama3-morse/index.js';
+import * as morseTimeattack from './morse-timeattack/index.js';
 
 /**
- * 現在プレイ可能なゲーム一覧（登録順 = おすすめ順のベース / 後ろほど新着！）
+ * 登録済み全ゲーム一覧（hidden: true のURL直叩き専用タイトルも含む）
  * 各要素は { meta, mount } をエクスポートするゲームモジュール
  */
-export const games = [
+export const allGames = [
   connect4Ai,
   leverLab,
   morseLearn,
@@ -95,16 +96,31 @@ export const games = [
   coinPusher,
   fieldGoalNfl,
   ama3Morse,
+  morseTimeattack,
 ];
 
 /**
- * ID からゲームモジュールを取得する
+ * ポータル一覧・カテゴリ・おまかせガチャ・コンシェルジュに表示される可視ゲーム一覧
+ * （meta.hidden === true のゲームは除外される）
+ */
+export const games = allGames.filter((g) => g && g.meta && !g.meta.hidden);
+
+/**
+ * ポータルに表示される可視ゲーム一覧を返す
+ * @returns {Array<{ meta: object, mount: Function }>}
+ */
+export function getVisibleGames() {
+  return games;
+}
+
+/**
+ * ID からゲームモジュールを取得する（hidden: true のURL直叩き専用タイトルも解決する）
  * @param {string} id
  * @returns {{ meta: object, mount: Function } | null}
  */
 export function getGameById(id) {
   if (!id) return null;
-  return games.find((g) => g && g.meta && g.meta.id === id) || null;
+  return allGames.find((g) => g && g.meta && g.meta.id === id) || null;
 }
 
 /**

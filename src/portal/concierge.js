@@ -54,11 +54,14 @@ function escapeHtml(str) {
  * @param {{ getBest?: (id: string) => number }} score
  */
 export function rankGamesByAnswers(games, answers, score) {
+  const visibleList = Array.isArray(games)
+    ? games.filter((g) => g && g.meta && !g.meta.hidden)
+    : [];
   const answeredQuestions = QUESTIONS.filter(
     (q) => answers[q.key] === true || answers[q.key] === false
   );
 
-  return games
+  return visibleList
     .map((game, index) => {
       const meta = game.meta || {};
       const c = meta.concierge || {};
@@ -111,6 +114,9 @@ export function rankGamesByAnswers(games, answers, score) {
  * }} options
  */
 export function createConcierge({ games = [], sound, score, onSelectGame }) {
+  const visibleGames = Array.isArray(games)
+    ? games.filter((g) => g && g.meta && !g.meta.hidden)
+    : [];
   let overlayEl = null;
   let mode = 'question'; // 'question' | 'result' | 'gacha'
   let stepIndex = 0;
@@ -229,7 +235,7 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
   }
 
   function renderResultView() {
-    const ranked = rankGamesByAnswers(games, answers, score);
+    const ranked = rankGamesByAnswers(visibleGames, answers, score);
 
     const cardsHtml = ranked
       .map((item, idx) => {
@@ -284,7 +290,7 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
   }
 
   function renderGachaView() {
-    const active = gachaWinner || games[0] || null;
+    const active = gachaWinner || visibleGames[0] || null;
     const meta = active ? active.meta || {} : null;
     const accent = (meta && meta.accent) || '#f97316';
 
@@ -402,7 +408,7 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
 
   function startGacha() {
     clearGachaTimer();
-    if (!games.length) {
+    if (!visibleGames.length) {
       mode = 'gacha';
       gachaWinner = null;
       render();
@@ -415,10 +421,10 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
 
     // 前回と同じゲームが連続しにくいように抽選
     const pool =
-      games.length > 1
-        ? games.filter((g) => g.meta && g.meta.id !== lastGachaId)
-        : games;
-    const finalPick = pool[Math.floor(Math.random() * pool.length)] || games[0];
+      visibleGames.length > 1
+        ? visibleGames.filter((g) => g.meta && g.meta.id !== lastGachaId)
+        : visibleGames;
+    const finalPick = pool[Math.floor(Math.random() * pool.length)] || visibleGames[0];
     lastGachaId = finalPick.meta ? finalPick.meta.id : null;
 
     let ticks = 0;
@@ -427,7 +433,7 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
     const spinStep = () => {
       ticks += 1;
       if (ticks < maxTicks) {
-        gachaWinner = games[ticks % games.length];
+        gachaWinner = visibleGames[ticks % visibleGames.length];
         playSfx('move');
         render();
         gachaTimerId = setTimeout(spinStep, 55 + ticks * 14);
@@ -440,7 +446,7 @@ export function createConcierge({ games = [], sound, score, onSelectGame }) {
       }
     };
 
-    gachaWinner = games[0];
+    gachaWinner = visibleGames[0];
     render();
     gachaTimerId = setTimeout(spinStep, 60);
   }

@@ -220,7 +220,7 @@ function getFilteredAndSortedGames() {
   const filtered = games
     .map((game, index) => ({ game, index }))
     .filter(({ game }) => {
-      if (!game || !game.meta) return false;
+      if (!game || !game.meta || game.meta.hidden) return false;
       const meta = game.meta;
 
       if (state.category === 'liked') {
@@ -514,7 +514,7 @@ function renderFeaturedCards() {
 
   const cardsHtml = FEATURED_GAME_PICKS.map((pick) => {
     const game = getGameById(pick.id);
-    if (!game || !game.meta) return '';
+    if (!game || !game.meta || game.meta.hidden) return '';
     const m = game.meta;
     const accent = m.accent || '#0ea5e9';
     const best = score.getBest(m.id);

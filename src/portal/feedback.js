@@ -189,7 +189,7 @@ export function openFeedbackModal({
     activeModalState.close({ silent: true });
   }
 
-  const gamesList = Array.isArray(games) ? games.filter((g) => g && g.meta) : [];
+  const gamesList = Array.isArray(games) ? games.filter((g) => g && g.meta && !g.meta.hidden) : [];
   const defaultGameId = resolveGameSelection(currentGame, gamesList);
   const isPlayingGame = Boolean(currentGame && defaultGameId !== '__portal__');
 
