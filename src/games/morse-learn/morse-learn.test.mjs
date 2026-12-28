@@ -14,8 +14,19 @@ import assert from 'node:assert/strict';
 import {
   ALPHA_CHARS,
   COMPREHENSIVE_LEVELS,
+  COMP_WORDS_ALPHANUM,
+  DEFAULT_STEP_WPM,
+  DEFAULT_COMP_WPM,
   STAGES,
+  resolveModeWpm,
+  applyManualWpm,
   buildQuizQuestions,
+  buildLv2Choices,
+  buildLv3Choices,
+  buildComprehensiveQuestions,
+  normalizeMorseAnswer,
+  judgeMorseAnswer,
+  compareAnswerChars,
   calcDashThresholdMs,
   countValidClearedStages,
   buildSharePayload,
@@ -236,4 +247,249 @@ test('sound.onMuteChange notifies listeners and unsubscribes cleanly', () => {
   assert.equal(after2, initial);
   // Listener must not be called after unsubscribe
   assert.deepEqual(events, [after1]);
+});
+
+function hammingDist(a, b) {
+  if (a.length !== b.length) return Infinity;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) d += 1;
+  }
+  return d;
+}
+
+function parseLv3(code) {
+  if (/^[A-Z]{3}[0-9]$/.test(code)) {
+    return { word: code.slice(0, 3), digit: code[3], digitFirst: false };
+  }
+  if (/^[0-9][A-Z]{3}$/.test(code)) {
+    return { word: code.slice(1, 4), digit: code[0], digitFirst: true };
+  }
+  return null;
+}
+
+test('Lv.2 near-miss 4-choice questions include multiple choices sharing the target first letter across many runs', () => {
+  const lv2 = COMPREHENSIVE_LEVELS.find((l) => l.id === 'lv2');
+  assert.ok(lv2);
+  assert.equal(lv2.count, 10);
+
+  for (let run = 0; run < 50; run++) {
+    const questions = buildComprehensiveQuestions(lv2);
+    assert.equal(questions.length, 10);
+    assert.equal(new Set(questions.map((q) => q.target)).size, 10);
+
+    for (const q of questions) {
+      assert.equal(q.choices.length, 4);
+      assert.equal(new Set(q.choices).size, 4);
+      assert.ok(q.choices.includes(q.target));
+
+      const sameFirstCount = q.choices.filter((c) => c[0] === q.target[0]).length;
+      assert.ok(
+        sameFirstCount >= 2,
+        `Lv.2 target=${q.target} choices=${q.choices.join(',')} must have >=2 same-first-letter choices (got ${sameFirstCount})`
+      );
+    }
+  }
+
+  // Edge cases: rare initial letters in COMP_WORDS_3 (Y, J, I, Z, O, W)
+  for (const edgeWord of ['YOR', 'JAM', 'ICE', 'ZOO', 'OLD', 'WEB', 'CAT']) {
+    for (let i = 0; i < 10; i++) {
+      const choices = buildLv2Choices(edgeWord);
+      assert.equal(choices.length, 4);
+      assert.equal(new Set(choices).size, 4);
+      assert.ok(choices.includes(edgeWord));
+      const sameFirst = choices.filter((c) => c[0] === edgeWord[0]).length;
+      assert.ok(
+        sameFirst >= 2,
+        `Edge word ${edgeWord} choices=${choices.join(',')} must have >=2 same-first-letter choices`
+      );
+    }
+  }
+});
+
+test('Lv.3 near-miss 4-choice questions combine same-word/diff-digit AND similar-word/same-digit across many runs', () => {
+  const lv3 = COMPREHENSIVE_LEVELS.find((l) => l.id === 'lv3');
+  assert.ok(lv3);
+  assert.equal(lv3.count, 10);
+
+  for (let run = 0; run < 50; run++) {
+    const questions = buildComprehensiveQuestions(lv3);
+    assert.equal(questions.length, 10);
+    assert.equal(new Set(questions.map((q) => q.target)).size, 10);
+
+    for (const q of questions) {
+      assert.equal(q.choices.length, 4);
+      assert.equal(new Set(q.choices).size, 4);
+      assert.ok(q.choices.includes(q.target));
+
+      const t = parseLv3(q.target);
+      assert.ok(t, `Invalid Lv.3 target format: ${q.target}`);
+
+      const distractors = q.choices.filter((c) => c !== q.target);
+      let sameWordDiffDigit = 0;
+      let similarWordSameDigit = 0;
+
+      for (const d of distractors) {
+        const p = parseLv3(d);
+        assert.ok(p, `Invalid Lv.3 choice format: ${d}`);
+        assert.equal(p.digitFirst, t.digitFirst, 'Choice digit position must match target');
+
+        if (p.word === t.word && p.digit !== t.digit) {
+          sameWordDiffDigit += 1;
+        } else if (
+          p.digit === t.digit &&
+          p.word !== t.word &&
+          (p.word[0] === t.word[0] || hammingDist(p.word, t.word) === 1)
+        ) {
+          similarWordSameDigit += 1;
+        }
+      }
+
+      assert.ok(
+        sameWordDiffDigit >= 1 && sameWordDiffDigit <= 2,
+        `Lv.3 target=${q.target} choices=${q.choices.join(',')} expected 1-2 same-word/diff-digit (got ${sameWordDiffDigit})`
+      );
+      assert.ok(
+        similarWordSameDigit >= 1 && similarWordSameDigit <= 2,
+        `Lv.3 target=${q.target} choices=${q.choices.join(',')} expected 1-2 similar-word/same-digit (got ${similarWordSameDigit})`
+      );
+    }
+  }
+
+  // Explicitly test both suffix (CAT5) and prefix (5CAT)
+  for (const sample of ['CAT5', '5CAT', 'YOR9', '0WEB']) {
+    const choices = buildLv3Choices(sample);
+    assert.equal(choices.length, 4);
+    assert.equal(new Set(choices).size, 4);
+    assert.ok(choices.includes(sample));
+    const t = parseLv3(sample);
+    const others = choices.filter((c) => c !== sample).map(parseLv3);
+    assert.ok(others.some((p) => p.word === t.word && p.digit !== t.digit));
+    assert.ok(
+      others.some(
+        (p) => p.digit === t.digit && p.word !== t.word && (p.word[0] === t.word[0] || hammingDist(p.word, t.word) === 1)
+      )
+    );
+  }
+});
+
+test('Lv.4 typing mode has 10 distinct questions with 3-4 alphanumeric words, 30+ word bank, and accurate normalization/judging', () => {
+  assert.ok(COMP_WORDS_ALPHANUM.length >= 30, `Expected >=30 alphanumeric words, got ${COMP_WORDS_ALPHANUM.length}`);
+  assert.equal(new Set(COMP_WORDS_ALPHANUM).size, COMP_WORDS_ALPHANUM.length, 'COMP_WORDS_ALPHANUM must have no duplicates');
+  for (const w of COMP_WORDS_ALPHANUM) {
+    assert.match(w, /^[A-Z0-9]+$/, `Invalid Morse chars in ${w}`);
+    assert.match(w, /\d/, `Expected digit in alphanumeric word ${w}`);
+  }
+
+  const lv4 = COMPREHENSIVE_LEVELS.find((l) => l.id === 'lv4');
+  assert.ok(lv4);
+  assert.equal(lv4.count, 10);
+  assert.equal(lv4.inputMode, 'text');
+
+  for (let run = 0; run < 50; run++) {
+    const questions = buildComprehensiveQuestions(lv4);
+    assert.equal(questions.length, 10);
+    assert.equal(new Set(questions.map((q) => q.target)).size, 10, 'Lv.4 must have zero duplicate targets');
+
+    let digitWordCount = 0;
+    for (const q of questions) {
+      assert.equal(q.inputMode, 'text');
+      assert.deepEqual(q.choices, []);
+      if (/\d/.test(q.target)) digitWordCount += 1;
+    }
+    assert.ok(
+      digitWordCount >= 3 && digitWordCount <= 4,
+      `Lv.4 must contain 3-4 alphanumeric words per 10 questions (got ${digitWordCount})`
+    );
+  }
+
+  // Normalization: lowercase, full-width alphanumeric, ASCII & full-width whitespace
+  assert.equal(normalizeMorseAnswer('html5'), 'HTML5');
+  assert.equal(normalizeMorseAnswer('  ｈｔｍｌ５　 '), 'HTML5');
+  assert.equal(normalizeMorseAnswer('Ｒ２Ｄ２'), 'R2D2');
+  assert.equal(normalizeMorseAnswer('　eva01  '), 'EVA01');
+  assert.equal(normalizeMorseAnswer('５９９ｔｕ'), '599TU');
+
+  // Judging
+  assert.equal(judgeMorseAnswer('  ｈｔｍｌ５ ', 'HTML5').isCorrect, true);
+  assert.equal(judgeMorseAnswer('r2d2', 'R2D2').isCorrect, true);
+  assert.equal(judgeMorseAnswer('r2d3', 'R2D2').isCorrect, false);
+  assert.equal(judgeMorseAnswer('   ', 'HTML5').isCorrect, false);
+
+  // Character-by-character comparison
+  const diff = compareAnswerChars('htnl5', 'HTML5');
+  assert.equal(diff.length, 5);
+  assert.equal(diff[0].status, 'match');
+  assert.equal(diff[2].status, 'mismatch');
+  assert.equal(diff[2].expected, 'M');
+  assert.equal(diff[2].actual, 'N');
+  assert.equal(diff[4].status, 'match');
+
+  const shortDiff = compareAnswerChars('HTM', 'HTML5');
+  assert.equal(shortDiff[3].status, 'missing');
+  assert.equal(shortDiff[4].status, 'missing');
+
+  const longDiff = compareAnswerChars('HTML55', 'HTML5');
+  assert.equal(longDiff[5].status, 'extra');
+
+  // Share payload for Lv.4 mentions typing & alphanumeric words
+  const share = buildSharePayload({
+    stage: STAGES[0],
+    progress: { cleared: { 1: true, 2: true, 3: true } },
+    quiz: {
+      isComprehensive: true,
+      finished: true,
+      correct: 9,
+      score: 3200,
+      wpm: 15,
+      questions: Array.from({ length: 10 }, () => ({ target: 'HTML5' })),
+    },
+    wpm: 15,
+    best: 3200,
+    compLevel: lv4,
+  });
+  assert.equal(share.rank, 'A');
+  assert.equal(share.scoreText, '9/10問正解 (3200点)');
+  assert.match(share.extra, /綴り入力/);
+  assert.match(share.extra, /数字入りワードあり/);
+  assert.match(share.extra, /15 WPM/);
+
+  // IME composing keydown must also be ignored
+  assert.equal(shouldIgnoreKeyEvent({ key: 'Enter', isComposing: true, target: { tagName: 'BODY' } }), true);
+});
+
+test('Comprehensive test defaults to 15 WPM across Lv.1-Lv.4 while preserving manual WPM overrides per mode', () => {
+  assert.equal(DEFAULT_STEP_WPM, 10);
+  assert.equal(DEFAULT_COMP_WPM, 15);
+  assert.equal(COMPREHENSIVE_LEVELS.length, 4);
+  for (const lv of COMPREHENSIVE_LEVELS) {
+    assert.equal(lv.recWpm, 15, `${lv.id} recWpm must be 15`);
+  }
+
+  // Initial state: Step 1-4 defaults to 10 WPM, entering Comprehensive defaults to 15 WPM
+  let prefs = { step: null, comp: null };
+  assert.equal(resolveModeWpm('step', prefs), 10);
+  assert.equal(resolveModeWpm('comp', prefs), 15);
+
+  // User manually selects 10 WPM or 20 WPM inside Comprehensive -> stays sticky across retries/level switches
+  prefs = applyManualWpm('comp', 10, prefs);
+  assert.equal(resolveModeWpm('comp', prefs), 10);
+  // Returning to Step 1-4 still defaults to 10 WPM (unmodified on step side)
+  assert.equal(resolveModeWpm('step', prefs), 10);
+
+  prefs = applyManualWpm('comp', 20, prefs);
+  assert.equal(resolveModeWpm('comp', prefs), 20);
+  // Step side remains 10 WPM when user has not overridden Step WPM
+  assert.equal(resolveModeWpm('step', prefs), 10);
+
+  // If user manually changes Step side to 5 WPM, Step keeps 5 WPM while Comprehensive keeps its own setting
+  prefs = applyManualWpm('step', 5, prefs);
+  assert.equal(resolveModeWpm('step', prefs), 5);
+  assert.equal(resolveModeWpm('comp', prefs), 20);
+
+  // Fresh session: changing Step to 5 WPM before first entry to Comprehensive still gives 15 WPM on Comprehensive entry
+  let freshPrefs = { step: null, comp: null };
+  freshPrefs = applyManualWpm('step', 5, freshPrefs);
+  assert.equal(resolveModeWpm('step', freshPrefs), 5);
+  assert.equal(resolveModeWpm('comp', freshPrefs), 15);
 });
