@@ -31,6 +31,17 @@ import {
   countValidClearedStages,
   buildSharePayload,
   shouldIgnoreKeyEvent,
+  TA_DURATION_SEC,
+  getTaWpmMultiplier,
+  normalizeTaAnswer,
+  evaluateTaTextAnswer,
+  scoreTaAnswer,
+  evaluateTaResult,
+  isTimeAttackUnlocked,
+  shouldShowTimeAttackOnCompResult,
+  updateTaBestProgress,
+  buildTaSharePayload,
+  buildTimeAttackQuestion,
 } from './index.js';
 import { sound } from '../../core/sound.js';
 
@@ -492,4 +503,224 @@ test('Comprehensive test defaults to 15 WPM across Lv.1-Lv.4 while preserving ma
   freshPrefs = applyManualWpm('step', 5, freshPrefs);
   assert.equal(resolveModeWpm('step', freshPrefs), 5);
   assert.equal(resolveModeWpm('comp', freshPrefs), 15);
+});
+
+// =========================================================================
+// 2分間タイムアタック統合テスト（Lv.1〜Lv.4 解放・3段階採点・?部分受信・品質評価）
+// =========================================================================
+test('Time Attack 3-tier scoring handles WPM multipliers, combo, pass(-20), wrong(-150), and partial(+40..+70)', () => {
+  assert.equal(TA_DURATION_SEC, 120);
+  assert.equal(getTaWpmMultiplier(5), 0.8);
+  assert.equal(getTaWpmMultiplier(10), 1.0);
+  assert.equal(getTaWpmMultiplier(15), 1.3);
+  assert.equal(getTaWpmMultiplier(20), 1.6);
+
+  // 正解 + コンボ + WPM倍率
+  assert.equal(scoreTaAnswer({ outcome: 'correct', combo: 0, wpm: 5 }).delta, 80);
+  assert.equal(scoreTaAnswer({ outcome: 'correct', combo: 0, wpm: 10 }).delta, 100);
+  assert.equal(scoreTaAnswer({ outcome: 'correct', combo: 0, wpm: 15 }).delta, 130);
+  assert.equal(scoreTaAnswer({ outcome: 'correct', combo: 0, wpm: 20 }).delta, 160);
+
+  const c2 = scoreTaAnswer({ outcome: 'correct', combo: 1, wpm: 10 });
+  assert.equal(c2.nextCombo, 2);
+  assert.equal(c2.delta, 115);
+
+  // パス (-20点, コンボリセット)
+  const p = scoreTaAnswer({ outcome: 'pass', combo: 4, wpm: 15 });
+  assert.equal(p.delta, -20);
+  assert.equal(p.nextCombo, 0);
+
+  // 誤答 (-150点, コンボリセット)
+  const w = scoreTaAnswer({ outcome: 'wrong', combo: 4, wpm: 20 });
+  assert.equal(w.delta, -150);
+  assert.equal(w.nextCombo, 0);
+
+  // 部分受信 (+40〜+70点, コンボリセット)
+  const part = scoreTaAnswer({ outcome: 'partial', combo: 3, wpm: 15, partialPoints: 70 });
+  assert.equal(part.delta, 70);
+  assert.equal(part.nextCombo, 0);
+});
+
+test('Time Attack Lv.4 ?-mixed partial reception accepts MA?IO, rejects MX?IO, and normalizes full-width/lowercase', () => {
+  assert.equal(normalizeTaAnswer('　ｈｔｍｌ５ '), 'HTML5');
+  assert.equal(normalizeTaAnswer('ｍａ？ｉｏ'), 'MA?IO');
+
+  assert.equal(evaluateTaTextAnswer('ｈｔｍｌ５', 'HTML5').status, 'correct');
+
+  const okPartial = evaluateTaTextAnswer('MA?IO', 'MARIO');
+  assert.equal(okPartial.status, 'partial');
+  assert.equal(okPartial.matchedCount, 4);
+  assert.equal(okPartial.partialPoints, 70);
+
+  const fwPartial = evaluateTaTextAnswer('ｍａ？ｉｏ', 'MARIO');
+  assert.equal(fwPartial.status, 'partial');
+  assert.equal(fwPartial.partialPoints, 70);
+
+  const lowPartial = evaluateTaTextAnswer('M???O', 'MARIO');
+  assert.equal(lowPartial.status, 'partial');
+  assert.equal(lowPartial.partialPoints, 50);
+
+  // ? 以外に誤字がある場合は通常誤答 (-150点扱い)
+  assert.equal(evaluateTaTextAnswer('MX?IO', 'MARIO').status, 'wrong');
+  assert.equal(evaluateTaTextAnswer('MA?I', 'MARIO').status, 'wrong');
+
+  // ? のみはパス扱い (-20点)
+  assert.equal(evaluateTaTextAnswer('?', 'MARIO').status, 'pass');
+  assert.equal(evaluateTaTextAnswer('？？？？？', 'MARIO').status, 'pass');
+  assert.equal(evaluateTaTextAnswer('   ', 'MARIO').status, 'empty');
+});
+
+test('Time Attack result evaluation applies No-Miss 1.25x, 95% 1.1x, and <80% accuracy gate', () => {
+  // ノーミスボーナス 1.25x + ノーミス通信バッジ
+  const noMiss = evaluateTaResult({
+    rawScore: 2000,
+    correct: 12,
+    pass: 0,
+    wrong: 0,
+    maxCombo: 12,
+    wpm: 15,
+  });
+  assert.equal(noMiss.passedAccuracyGate, true);
+  assert.equal(noMiss.noMissBonus, true);
+  assert.equal(noMiss.qualityMultiplier, 1.25);
+  assert.equal(noMiss.finalScore, 2500);
+  assert.equal(noMiss.rank, 'S');
+  assert.ok(noMiss.badges.some((b) => b.label.includes('ノーミス通信')));
+
+  // 正答率 95% 以上（ミスあり）→ 高精度ボーナス 1.1x
+  const highAcc = evaluateTaResult({
+    rawScore: 2000,
+    correct: 19,
+    pass: 0,
+    wrong: 1,
+    maxCombo: 11,
+    wpm: 15,
+  });
+  assert.equal(highAcc.accuracy, 95);
+  assert.equal(highAcc.passedAccuracyGate, true);
+  assert.equal(highAcc.noMissBonus, false);
+  assert.equal(highAcc.highAccuracyBonus, true);
+  assert.equal(highAcc.qualityMultiplier, 1.1);
+  assert.equal(highAcc.finalScore, 2200);
+
+  // 正答率 80% 未満 → 合格ランク未達（精度見直し）、ボーナスなし
+  const failedGate = evaluateTaResult({
+    rawScore: 1200,
+    correct: 7,
+    pass: 0,
+    wrong: 3,
+    maxCombo: 4,
+    wpm: 15,
+  });
+  assert.equal(failedGate.accuracy, 70);
+  assert.equal(failedGate.passedAccuracyGate, false);
+  assert.equal(failedGate.qualityMultiplier, 1.0);
+  assert.equal(failedGate.rank, '未達');
+  assert.match(failedGate.rankLabel, /精度見直し/);
+
+  // マイナス素点は 0 点で下限クランプ
+  const neg = evaluateTaResult({ rawScore: -300, correct: 0, pass: 0, wrong: 2, wpm: 15 });
+  assert.equal(neg.finalScore, 0);
+  assert.equal(neg.passedAccuracyGate, false);
+});
+
+test('Time Attack unlock gating and backward-compatible progress updates protect beginners and existing saves', () => {
+  // 未クリア時は解放されない
+  assert.equal(isTimeAttackUnlocked('lv1', {}), false);
+  assert.equal(isTimeAttackUnlocked('lv1', { compCleared: { lv2: true } }), false);
+  assert.equal(isTimeAttackUnlocked('lv1', { compCleared: { lv1: true } }), true);
+
+  // 総合テスト結果画面の TA ボタン表示条件（クリア時のみ true）
+  assert.equal(shouldShowTimeAttackOnCompResult(null), false);
+  assert.equal(
+    shouldShowTimeAttackOnCompResult({ isComprehensive: true, finished: true, clearAchieved: false }),
+    false
+  );
+  assert.equal(
+    shouldShowTimeAttackOnCompResult({ isComprehensive: false, finished: true, clearAchieved: true }),
+    false
+  );
+  assert.equal(
+    shouldShowTimeAttackOnCompResult({ isComprehensive: true, finished: true, clearAchieved: true }),
+    true
+  );
+
+  // 旧 localStorage 構造（taBest なし）へ後方互換で保存しても既存データを壊さない
+  const legacyProgress = {
+    cleared: { 1: true, 2: true, 3: true },
+    bestQuiz: { 1: 9 },
+    keyedChars: { E: true },
+    compCleared: { lv1: true },
+    compBest: { lv1: 26 },
+  };
+  const r1 = evaluateTaResult({ rawScore: 1800, correct: 12, pass: 0, wrong: 0, maxCombo: 12, wpm: 15 });
+  const updated1 = updateTaBestProgress(legacyProgress, 'lv1', r1);
+  assert.deepEqual(updated1.cleared, legacyProgress.cleared);
+  assert.deepEqual(updated1.compCleared, legacyProgress.compCleared);
+  assert.deepEqual(updated1.compBest, legacyProgress.compBest);
+  assert.equal(updated1.taBest.lv1.score, 2250);
+  assert.equal(updated1.taBest.lv1.rank, 'A');
+
+  // より低いスコアでは上書きしない
+  const rLower = evaluateTaResult({ rawScore: 500, correct: 5, pass: 0, wrong: 0, maxCombo: 5, wpm: 10 });
+  const updated2 = updateTaBestProgress(updated1, 'lv1', rLower);
+  assert.equal(updated2.taBest.lv1.score, 2250);
+
+  // Discord シェア文字列
+  const share = buildTaSharePayload({ compLevel: COMPREHENSIVE_LEVELS[0], result: r1 });
+  assert.equal(share.gameTitle, 'モールス入門ラボ');
+  assert.equal(share.rank, 'A');
+  assert.match(share.scoreText, /2,250点/);
+  assert.match(share.extra, /2分間タイムアタック/);
+  assert.match(share.extra, /15 WPM/);
+  assert.match(share.extra, /ノーミス通信/);
+});
+
+test('Time Attack continuous question generator reuses Lv.1-Lv.4 pools and near-miss rules', () => {
+  // Lv.1
+  let bag = {};
+  for (let i = 0; i < 10; i++) {
+    const res = buildTimeAttackQuestion('lv1', bag);
+    bag = res.bagState;
+    assert.equal(res.question.inputMode, 'choice');
+    assert.equal(res.question.choices.length, 4);
+    assert.ok(res.question.choices.includes(res.question.target));
+    assert.ok(ALPHA_CHARS.includes(res.question.target));
+  }
+
+  // Lv.2: 類似4択（同頭文字 >= 2）
+  bag = {};
+  for (let i = 0; i < 15; i++) {
+    const res = buildTimeAttackQuestion('lv2', bag);
+    bag = res.bagState;
+    assert.equal(res.question.choices.length, 4);
+    assert.ok(res.question.choices.includes(res.question.target));
+    const sameFirst = res.question.choices.filter((c) => c[0] === res.question.target[0]).length;
+    assert.ok(sameFirst >= 2);
+  }
+
+  // Lv.3: 同単語・別数字を含む類似4択
+  bag = {};
+  for (let i = 0; i < 15; i++) {
+    const res = buildTimeAttackQuestion('lv3', bag);
+    bag = res.bagState;
+    assert.equal(res.question.choices.length, 4);
+    assert.ok(res.question.choices.includes(res.question.target));
+    const t = parseLv3(res.question.target);
+    assert.ok(t);
+    const others = res.question.choices.filter((c) => c !== res.question.target).map(parseLv3);
+    assert.ok(others.some((p) => p && p.word === t.word && p.digit !== t.digit));
+  }
+
+  // Lv.4: 綴り入力・数字入りワードを含む
+  bag = {};
+  let alnumHits = 0;
+  for (let i = 0; i < 15; i++) {
+    const res = buildTimeAttackQuestion('lv4', bag);
+    bag = res.bagState;
+    assert.equal(res.question.inputMode, 'text');
+    assert.deepEqual(res.question.choices, []);
+    if (/\d/.test(res.question.target)) alnumHits += 1;
+  }
+  assert.ok(alnumHits >= 3, `Expected Lv.4 TA to mix alphanumeric words, got ${alnumHits}/15`);
 });
