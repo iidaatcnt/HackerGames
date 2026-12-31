@@ -468,6 +468,117 @@ export function countValidClearedStages(clearedMap) {
   return STAGES.filter((s) => Boolean(clearedMap[s.id])).length;
 }
 
+/**
+ * 電鍵練習セッションの初期状態を生成する
+ * localStorage の過去打電記録（progress.keyedChars）とは分離し、
+ * 各セッションを常に 0/N から開始して全文字を実打電したときのみマスター判定する。
+ */
+export function createKeyerSession(stage) {
+  const chars = Array.isArray(stage?.chars) ? stage.chars : [];
+  return {
+    stageId: stage?.id ?? 1,
+    keyedChars: {},
+    targetChar: chars[0] || 'E',
+    streak: 0,
+    mastered: false,
+    masterSubmitted: false,
+  };
+}
+
+/**
+ * 電鍵タブへ入ったときのセッション状態を解決する
+ * ステージが変わった場合や前回セッションが全文字マスター済みの場合は新規 0/N から再開し、
+ * 同一ステージの途中（カード確認からの戻り等）であればセッション進捗を保持する。
+ */
+export function ensureKeyerTabSession(stage, session) {
+  if (!session || session.stageId !== stage?.id || session.mastered) {
+    return createKeyerSession(stage);
+  }
+  return session;
+}
+
+/**
+ * 現在の電鍵セッションの進捗サマリを計算する
+ */
+export function getKeyerSessionProgress(stage, session) {
+  const chars = Array.isArray(stage?.chars) ? stage.chars : [];
+  const keyedMap =
+    session && session.stageId === stage?.id && session.keyedChars && typeof session.keyedChars === 'object'
+      ? session.keyedChars
+      : {};
+  const keyedCount = chars.filter((c) => Boolean(keyedMap[c])).length;
+  const total = chars.length;
+  const allDone = total > 0 && keyedCount === total;
+  return { keyedCount, total, allDone, keyedMap };
+}
+
+/**
+ * 電鍵セッション内の次の未打電文字を返す（全文字打電済みなら null）
+ */
+export function getNextUnkeyedChar(stage, currentChar, keyedMap) {
+  const chars = Array.isArray(stage?.chars) ? stage.chars : [];
+  if (chars.length === 0) return null;
+  const map = keyedMap && typeof keyedMap === 'object' ? keyedMap : {};
+  const curIdx = chars.indexOf(currentChar);
+  const startIdx = curIdx >= 0 ? curIdx + 1 : 0;
+  for (let offset = 0; offset < chars.length; offset++) {
+    const candidate = chars[(startIdx + offset) % chars.length];
+    if (!map[candidate]) return candidate;
+  }
+  return null;
+}
+
+/**
+ * 電鍵で1文字を正しく打電したときのセッション更新を行う純粋関数
+ */
+export function recordKeyerSuccess(stage, session, char) {
+  const base =
+    session && session.stageId === stage?.id
+      ? session
+      : createKeyerSession(stage);
+  const chars = Array.isArray(stage?.chars) ? stage.chars : [];
+  const nextKeyedChars = { ...base.keyedChars };
+  if (chars.includes(char)) {
+    nextKeyedChars[char] = true;
+  }
+  const nextStreak = (base.streak || 0) + 1;
+  const keyedCount = chars.filter((c) => Boolean(nextKeyedChars[c])).length;
+  const allDone = chars.length > 0 && keyedCount === chars.length;
+  const newlyMastered = allDone && !base.masterSubmitted;
+  const nextTarget = allDone ? null : getNextUnkeyedChar(stage, char, nextKeyedChars);
+  const nextSession = {
+    ...base,
+    stageId: stage?.id ?? base.stageId,
+    keyedChars: nextKeyedChars,
+    targetChar: nextTarget || char,
+    streak: nextStreak,
+    mastered: allDone,
+    masterSubmitted: base.masterSubmitted || newlyMastered,
+  };
+  return {
+    session: nextSession,
+    keyedCount,
+    total: chars.length,
+    allDone,
+    newlyMastered,
+    nextTarget,
+  };
+}
+
+/**
+ * 電鍵で誤入力したときのセッション更新（連続記録のみリセットし、セッション内クリア文字は維持）
+ */
+export function recordKeyerMiss(stage, session) {
+  const base =
+    session && session.stageId === stage?.id
+      ? session
+      : createKeyerSession(stage);
+  return {
+    ...base,
+    streak: 0,
+  };
+}
+
 export function shouldIgnoreKeyEvent(e) {
   if (!e) return true;
   if (e.isComposing) return true;
@@ -3010,17 +3121,16 @@ export function mount(container, ctx = {}) {
     ta: null, // { phase: 'ready'|'playing'|'result', levelId, wpm, endAtMs, remainingMs, questionNumber, currentQuestion, bagState, locked, selectedChoice, typedValue, inputHint, feedback, rawScore, combo, maxCombo, correct, partial, partialCreditSum, pass, wrong, reviewItems, result, submitRes }
 
     // Key pad state
+    keySession: createKeyerSession(STAGES[0]),
     keyTarget: 'E',
     keyShowHint: true,
     keyInput: '',
     keyFeedback: '',
     keyFeedbackType: 'info', // 'info' | 'ok' | 'ng'
-    keyStreak: 0,
     keyIsDown: false,
     keyDownAt: 0,
     keyJudgeTimer: null,
     keyAutoAdvanceTimer: null,
-    keyMasterSubmitted: false,
   };
 
   function getStage() {
@@ -3957,50 +4067,63 @@ export function mount(container, ctx = {}) {
     }, waitMs);
   }
 
+  function resetKeyerSession(stage = getStage()) {
+    clearKeyTimers();
+    state.keySession = createKeyerSession(stage);
+    state.keyTarget = stage.chars[0];
+    state.keyInput = '';
+    state.keyFeedback = '';
+    state.keyFeedbackType = 'info';
+  }
+
   function judgeKeyInput() {
     if (state.tab !== 'key' || !state.keyInput) return;
     const targetItem = MORSE_DICT[state.keyTarget];
     if (!targetItem) return;
+    const stage = getStage();
 
     if (state.keyInput === targetItem.code) {
-      state.keyStreak += 1;
-      state.keyFeedback = `⭕ 完璧！「${targetItem.char}」(${formatMorseDots(targetItem.code)}) を打てたよ！`;
-      state.keyFeedbackType = 'ok';
+      const res = recordKeyerSuccess(stage, state.keySession, targetItem.char);
+      state.keySession = res.session;
       state.progress.keyedChars[targetItem.char] = true;
       saveProgress(state.progress);
-      playSfx('correct');
 
-      const stage = getStage();
-      const allKeyedInStage = stage.chars.every((c) => state.progress.keyedChars[c]);
-      if (allKeyedInStage && !state.keyMasterSubmitted) {
-        state.keyMasterSubmitted = true;
-        const totalKeyed = Object.keys(state.progress.keyedChars).length;
-        const keyScore = 400 + totalKeyed * 50 + state.keyStreak * 30;
+      if (res.newlyMastered) {
+        state.keyFeedback = `🎉 全${stage.chars.length}文字マスター！「${targetItem.char}」(${formatMorseDots(targetItem.code)}) まで全文字打電クリア！`;
+        state.keyFeedbackType = 'ok';
+        const totalKeyed = Object.keys(state.progress.keyedChars).filter(
+          (c) => Boolean(MORSE_DICT[c] && state.progress.keyedChars[c])
+        ).length;
+        const keyScore = 400 + totalKeyed * 50 + state.keySession.streak * 30;
         try {
           ctx.score?.submit?.(meta.id, keyScore);
         } catch (_) {}
         playSfx('fanfare');
+      } else {
+        state.keyFeedback = `⭕ 完璧！「${targetItem.char}」(${formatMorseDots(targetItem.code)}) を打てたよ！`;
+        state.keyFeedbackType = 'ok';
+        playSfx('correct');
       }
       render();
 
-      // Auto-advance to next character in stage (cancelled if user picks/switches/types)
-      const judgedChar = targetItem.char;
-      const judgedStageId = state.stageId;
-      clearKeyAutoAdvanceTimer();
-      state.keyAutoAdvanceTimer = safeTimeout(() => {
-        state.keyAutoAdvanceTimer = null;
-        if (destroyed || state.tab !== 'key' || state.keyIsDown || state.keyTarget !== judgedChar || state.stageId !== judgedStageId) return;
-        const stg = getStage();
-        const curIdx = stg.chars.indexOf(state.keyTarget);
-        const nextChar = stg.chars[(curIdx + 1) % stg.chars.length];
-        state.keyTarget = nextChar;
-        state.keyInput = '';
-        state.keyFeedback = `つぎは「${nextChar}」を打ってみよう！`;
-        state.keyFeedbackType = 'info';
-        render();
-      }, 1150);
+      // Auto-advance to next unkeyed character in current session (stop once all mastered)
+      if (!res.allDone && res.nextTarget) {
+        const judgedChar = targetItem.char;
+        const judgedStageId = state.stageId;
+        const nextChar = res.nextTarget;
+        clearKeyAutoAdvanceTimer();
+        state.keyAutoAdvanceTimer = safeTimeout(() => {
+          state.keyAutoAdvanceTimer = null;
+          if (destroyed || state.tab !== 'key' || state.keyIsDown || state.keyTarget !== judgedChar || state.stageId !== judgedStageId) return;
+          state.keyTarget = nextChar;
+          state.keyInput = '';
+          state.keyFeedback = `つぎは「${nextChar}」を打ってみよう！`;
+          state.keyFeedbackType = 'info';
+          render();
+        }, 1150);
+      }
     } else {
-      state.keyStreak = 0;
+      state.keySession = recordKeyerMiss(stage, state.keySession);
       state.keyFeedback = `おしい！あなたの入力: ${formatMorseDots(state.keyInput)}（正解は ${formatMorseDots(targetItem.code)}）`;
       state.keyFeedbackType = 'ng';
       playSfx('wrong');
@@ -4023,6 +4146,10 @@ export function mount(container, ctx = {}) {
       fb.className = `mlrn-key-feedback is-${state.keyFeedbackType}`;
       fb.textContent = state.keyFeedback || '';
     }
+    const streakEl = container.querySelector('.mlrn-key-streak');
+    if (streakEl) {
+      streakEl.textContent = `🔥 ${state.keySession?.streak || 0}`;
+    }
   }
 
   // =========================================================
@@ -4041,11 +4168,7 @@ export function mount(container, ctx = {}) {
     const stage = getStage();
     state.selectedChar = stage.chars[0];
     state.playingChar = null;
-    state.keyTarget = stage.chars[0];
-    state.keyInput = '';
-    state.keyFeedback = '';
-    state.keyFeedbackType = 'info';
-    state.keyMasterSubmitted = false;
+    resetKeyerSession(stage);
     playSfx('click');
 
     if (state.tab === 'quiz') {
@@ -4096,7 +4219,10 @@ export function mount(container, ctx = {}) {
       render();
     } else if (tab === 'key') {
       const stage = getStage();
-      if (!stage.chars.includes(state.keyTarget)) {
+      const nextSession = ensureKeyerTabSession(stage, state.keySession);
+      const isReset = nextSession !== state.keySession;
+      state.keySession = nextSession;
+      if (isReset || !stage.chars.includes(state.keyTarget)) {
         state.keyTarget = stage.chars[0];
       }
       state.keyInput = '';
@@ -4111,11 +4237,13 @@ export function mount(container, ctx = {}) {
   async function handleShareResult(extraSummary) {
     const stage = getStage();
     const best = ctx.score?.getBest?.(meta.id) || 0;
-    const compLevel = state.quiz?.isComprehensive ? getCompLevel(state.quiz.levelId) : null;
+    const isKeyShare = state.tab === 'key';
+    const shareQuiz = isKeyShare ? null : state.quiz;
+    const compLevel = shareQuiz?.isComprehensive ? getCompLevel(shareQuiz.levelId) : null;
     const payload = buildSharePayload({
       stage,
       progress: state.progress,
-      quiz: state.quiz,
+      quiz: shareQuiz,
       wpm: state.wpm,
       best,
       extraSummary,
@@ -4875,12 +5003,12 @@ export function mount(container, ctx = {}) {
 
   function renderKeyTab(stage) {
     const targetItem = MORSE_DICT[state.keyTarget] || MORSE_DICT[stage.chars[0]];
-    const keyedCount = stage.chars.filter((c) => state.progress.keyedChars[c]).length;
-    const allDone = keyedCount === stage.chars.length;
+    const { keyedCount, total, allDone, keyedMap } = getKeyerSessionProgress(stage, state.keySession);
+    const keyStreak = state.keySession?.stageId === stage.id ? (state.keySession.streak || 0) : 0;
 
     const pillsHtml = stage.chars
       .map((ch) => {
-        const isDone = Boolean(state.progress.keyedChars[ch]);
+        const isDone = Boolean(keyedMap[ch]);
         const isActive = ch === targetItem.char;
         return `
           <button type="button" class="mlrn-key-pill${isDone ? ' is-done' : ''}${isActive ? ' is-active' : ''}" data-action="key-pick" data-char="${ch}">
@@ -4901,7 +5029,8 @@ export function mount(container, ctx = {}) {
       : `<div style="font-size:12.5px;font-weight:800;color:#64748b;">ヒントOFF中：思い出して打ってみよう！</div>`;
 
     const masterInline = allDone
-      ? `<span class="mlrn-clear-tag">🎉 全${stage.chars.length}文字マスター！</span>
+      ? `<span class="mlrn-clear-tag">🎉 全${total}文字マスター！</span>
+         <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11.5px;" data-action="key-reset">🔁 もう1回</button>
          <button type="button" class="mlrn-btn mlrn-btn-emerald" style="padding:4px 10px;font-size:11.5px;" data-action="share-key">📋 結果コピー</button>`
       : '';
 
@@ -4910,7 +5039,7 @@ export function mount(container, ctx = {}) {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <div class="mlrn-key-pills">${pillsHtml}</div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:800;color:#475569;">
-            <span>打電：${keyedCount}/${stage.chars.length}　🔥 ${state.keyStreak}</span>
+            <span>打電：${keyedCount}/${total}　<span class="mlrn-key-streak">🔥 ${keyStreak}</span></span>
             ${masterInline}
           </div>
         </div>
@@ -5277,6 +5406,13 @@ export function mount(container, ctx = {}) {
     }
     if (action === 'key-toggle-hint') {
       state.keyShowHint = !state.keyShowHint;
+      playSfx('click');
+      render();
+      return;
+    }
+    if (action === 'key-reset') {
+      stopScheduledCw();
+      resetKeyerSession(getStage());
       playSfx('click');
       render();
       return;
