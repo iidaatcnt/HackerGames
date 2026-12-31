@@ -29,6 +29,12 @@ import {
   compareAnswerChars,
   calcDashThresholdMs,
   countValidClearedStages,
+  createKeyerSession,
+  ensureKeyerTabSession,
+  getKeyerSessionProgress,
+  getNextUnkeyedChar,
+  recordKeyerSuccess,
+  recordKeyerMiss,
   buildSharePayload,
   shouldIgnoreKeyEvent,
   TA_DURATION_SEC,
@@ -723,4 +729,106 @@ test('Time Attack continuous question generator reuses Lv.1-Lv.4 pools and near-
     if (/\d/.test(res.question.target)) alnumHits += 1;
   }
   assert.ok(alnumHits >= 3, `Expected Lv.4 TA to mix alphanumeric words, got ${alnumHits}/15`);
+});
+
+// =========================================================================
+// 電鍵タブ（③ 電鍵）セッション進捗＆全文字マスター判定の再発防止テスト
+// =========================================================================
+test('Keyer session starts at 0/N across Step 1-4 and 1st success yields 1/N without premature mastery', () => {
+  const expectedTotals = { 1: 9, 2: 9, 3: 8, 4: 10 };
+
+  for (const stage of STAGES) {
+    const expectedTotal = expectedTotals[stage.id];
+    let session = createKeyerSession(stage);
+
+    const initial = getKeyerSessionProgress(stage, session);
+    assert.equal(initial.keyedCount, 0, `Step ${stage.id} must start at 0/${expectedTotal}`);
+    assert.equal(initial.total, expectedTotal);
+    assert.equal(initial.allDone, false);
+
+    // 1問目（先頭文字）だけ成功
+    const firstChar = stage.chars[0];
+    const r1 = recordKeyerSuccess(stage, session, firstChar);
+    session = r1.session;
+
+    assert.equal(r1.keyedCount, 1, `Step ${stage.id} after 1st char must be 1/${expectedTotal}`);
+    assert.equal(r1.total, expectedTotal);
+    assert.equal(r1.allDone, false, `Step ${stage.id} must NOT be mastered after 1st char`);
+    assert.equal(r1.newlyMastered, false);
+    assert.equal(r1.session.streak, 1);
+    assert.equal(r1.nextTarget, stage.chars[1]);
+
+    // 同じ1文字目をもう一度打っても 1/N のまま（重複カウント・早期クリアしない）
+    const rDup = recordKeyerSuccess(stage, session, firstChar);
+    session = rDup.session;
+    assert.equal(rDup.keyedCount, 1);
+    assert.equal(rDup.allDone, false);
+    assert.equal(rDup.newlyMastered, false);
+    assert.equal(rDup.nextTarget, stage.chars[1]);
+
+    // 残り全文字を1文字ずつ打電すると、最終文字で初めて N/N マスターになる
+    for (let i = 1; i < stage.chars.length; i++) {
+      const ch = stage.chars[i];
+      const res = recordKeyerSuccess(stage, session, ch);
+      session = res.session;
+      const isLast = i === stage.chars.length - 1;
+      assert.equal(res.keyedCount, i + 1);
+      assert.equal(res.allDone, isLast, `Step ${stage.id} char #${i + 1} (${ch}) allDone mismatch`);
+      assert.equal(res.newlyMastered, isLast, `Step ${stage.id} char #${i + 1} (${ch}) newlyMastered mismatch`);
+      if (isLast) {
+        assert.equal(res.nextTarget, null);
+      } else {
+        assert.equal(res.nextTarget, stage.chars[i + 1]);
+      }
+    }
+
+    // マスター達成後にさらに同じステージの文字を打っても newlyMastered は二重発火しない
+    const rExtra = recordKeyerSuccess(stage, session, firstChar);
+    assert.equal(rExtra.allDone, true);
+    assert.equal(rExtra.newlyMastered, false);
+    assert.equal(rExtra.keyedCount, expectedTotal);
+  }
+});
+
+test('Keyer session handles out-of-order picks, misses, tab re-entry, and stage switches cleanly', () => {
+  const step1 = STAGES[0]; // E T A N I M S O R
+  const step3 = STAGES[2]; // B C J P Q X Y Z
+
+  // 途中（1/9）で誤入力しても streak だけ 0 になり既打電文字は保持
+  let session = createKeyerSession(step1);
+  session = recordKeyerSuccess(step1, session, 'E').session;
+  session = recordKeyerMiss(step1, session);
+  assert.equal(session.streak, 0);
+  assert.equal(getKeyerSessionProgress(step1, session).keyedCount, 1);
+
+  // 順不同で打電した場合、次の未打電文字へ進む
+  assert.equal(getNextUnkeyedChar(step1, 'R', { E: true, R: true }), 'T');
+
+  // 同一ステージで未完了のままタブ復帰しても途中進捗 (1/9) は維持
+  const kept = ensureKeyerTabSession(step1, session);
+  assert.equal(kept, session);
+  assert.equal(getKeyerSessionProgress(step1, kept).keyedCount, 1);
+
+  // ステージ切り替え（Step 1 -> Step 3）では新規 0/8 セッションへリセット
+  const switched = ensureKeyerTabSession(step3, kept);
+  assert.equal(switched.stageId, step3.id);
+  assert.equal(getKeyerSessionProgress(step3, switched).keyedCount, 0);
+  assert.equal(getKeyerSessionProgress(step3, switched).allDone, false);
+
+  // Step 3 を全8文字クリアしたあと再度電鍵タブへ入ると 0/8 にリセットされ、1文字目で全クリアにならない
+  let s3 = switched;
+  for (const ch of step3.chars) {
+    s3 = recordKeyerSuccess(step3, s3, ch).session;
+  }
+  assert.equal(s3.mastered, true);
+
+  const restarted = ensureKeyerTabSession(step3, s3);
+  assert.equal(getKeyerSessionProgress(step3, restarted).keyedCount, 0);
+  assert.equal(restarted.mastered, false);
+  assert.equal(restarted.masterSubmitted, false);
+
+  const afterOne = recordKeyerSuccess(step3, restarted, step3.chars[0]);
+  assert.equal(afterOne.keyedCount, 1);
+  assert.equal(afterOne.allDone, false);
+  assert.equal(afterOne.newlyMastered, false);
 });
