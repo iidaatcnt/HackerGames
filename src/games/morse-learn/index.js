@@ -28,6 +28,20 @@ import {
   buildTaSharePayload,
 } from './timeattack-logic.js';
 
+import {
+  CHEATSHEET_PDF_PATH,
+  CHEATSHEET_BODY_PRINT_CLASS,
+  CHEATSHEET_PRINT_STYLE_ID,
+  CHEATSHEET_PRINT_ROOT_ID,
+  CHEATSHEET_RHYTHM_RULES,
+  CHEATSHEET_COMMON_PHRASES,
+  buildCheatsheetData,
+  buildCheatsheetHtml,
+  buildCheatsheetPrintCss,
+  buildCheatsheetDocumentHtml,
+  createCheatsheetPrintController,
+} from './cheatsheet.js';
+
 export {
   TA_DURATION_SEC,
   TA_WPM_MULTIPLIERS,
@@ -42,6 +56,20 @@ export {
   updateTaBestProgress,
   buildTaSharePayload,
 } from './timeattack-logic.js';
+
+export {
+  CHEATSHEET_PDF_PATH,
+  CHEATSHEET_BODY_PRINT_CLASS,
+  CHEATSHEET_PRINT_STYLE_ID,
+  CHEATSHEET_PRINT_ROOT_ID,
+  CHEATSHEET_RHYTHM_RULES,
+  CHEATSHEET_COMMON_PHRASES,
+  buildCheatsheetData,
+  buildCheatsheetHtml,
+  buildCheatsheetPrintCss,
+  buildCheatsheetDocumentHtml,
+  createCheatsheetPrintController,
+} from './cheatsheet.js';
 
 export const meta = {
   id: 'morse-learn',
@@ -80,7 +108,7 @@ const WPM_OPTIONS = [
  * 国際モールス符号データ（欧文A〜Z + 数字0〜9）
  * 覚えやすい日本語の合調（語呂・イメージ）付き
  */
-const MORSE_DICT = {
+export const MORSE_DICT = {
   E: { char: 'E', code: '.', kana: 'ト', phonetic: 'Echo', gocho: 'エ（絵）', mnemonic: '合調法「エ（絵）」：短く1回だけ！英語でいちばんよく使う超基本文字。' },
   T: { char: 'T', code: '-', kana: 'ツー', phonetic: 'Tango', gocho: 'ティー（Tea）', mnemonic: '合調法「ティー」：長く1回だけ！E(・)とペアで覚えよう。' },
   A: { char: 'A', code: '.-', kana: 'トツー', phonetic: 'Alfa', gocho: 'アレー（亜鈴）', mnemonic: '合調法「ア・レー！」：短く押して長く伸ばす、いちばん定番のリズム。' },
@@ -1132,6 +1160,80 @@ const STYLES = `
   background: #f8fafc;
   border-color: #94a3b8;
 }
+.mlrn-cheatsheet-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.mlrn-print-btn,
+.mlrn-pdf-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.mlrn-print-btn {
+  border: 1.5px solid #0284c7;
+  background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0c4a6e;
+  box-shadow: 0 2px 0 rgba(2, 132, 199, 0.22);
+}
+.mlrn-print-btn:hover {
+  background: linear-gradient(180deg, #bae6fd 0%, #7dd3fc 100%);
+  transform: translateY(-1px);
+}
+.mlrn-print-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.mlrn-pdf-link {
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  box-shadow: 0 2px 0 rgba(148, 163, 184, 0.24);
+}
+.mlrn-pdf-link:hover {
+  background: #ffffff;
+  border-color: #64748b;
+  color: #0f172a;
+}
+.mlrn-pdf-link:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+@media (max-width: 560px) {
+  .mlrn-progress-row {
+    gap: 6px;
+  }
+  .mlrn-cheatsheet-actions {
+    width: 100%;
+    order: 3;
+    gap: 6px;
+  }
+  .mlrn-print-btn,
+  .mlrn-pdf-link {
+    min-height: 34px;
+    font-size: 12px;
+    padding: 6px 12px;
+  }
+  .mlrn-print-btn {
+    flex: 1 1 auto;
+  }
+  .mlrn-pdf-link {
+    flex: 0 0 auto;
+  }
+}
 
 /* Stage Selector (Compact Combined Header) */
 .mlrn-stage-panel {
@@ -1145,7 +1247,7 @@ const STYLES = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 7px;
   margin-bottom: 7px;
   flex-wrap: wrap;
 }
@@ -1159,7 +1261,7 @@ const STYLES = `
 }
 .mlrn-progress-bar-wrap {
   flex: 1;
-  min-width: 90px;
+  min-width: 48px;
   height: 8px;
   background: #e2e8f0;
   border-radius: 999px;
@@ -2844,6 +2946,18 @@ export function mount(container, ctx = {}) {
   let taAudioTimer = null;
   let playAllTimer = null;
   let playAllToken = 0;
+
+  const cheatsheetData = buildCheatsheetData({
+    stages: STAGES,
+    morseDict: MORSE_DICT,
+    alphaChars: ALPHA_CHARS,
+  });
+  const cheatsheetPrintController = createCheatsheetPrintController({
+    documentRef: document,
+    windowRef: window,
+    getHtml: () => buildCheatsheetHtml(cheatsheetData),
+    getCss: () => buildCheatsheetPrintCss(),
+  });
 
   function safeTimeout(fn, ms) {
     const id = setTimeout(() => {
@@ -5173,6 +5287,14 @@ export function mount(container, ctx = {}) {
                   <span class="mlrn-led-text" style="font-size:11px;min-width:66px;">LED 待機中</span>
                 </div>
               </div>
+              <div class="mlrn-cheatsheet-actions" aria-label="学習用チートシート">
+                <button type="button" class="mlrn-print-btn" data-action="print-cheatsheet" title="A4 1枚に切り抜いて使える小型チートシートを印刷">
+                  🖨️ チートシート印刷
+                </button>
+                <a class="mlrn-pdf-link" href="${CHEATSHEET_PDF_PATH}" target="_blank" rel="noopener noreferrer" title="学習用小型チートシートのPDFを直接開く">
+                  📄 PDF
+                </a>
+              </div>
             </div>
             <div class="mlrn-stage-grid">
               ${stageButtonsHtml}
@@ -5227,6 +5349,15 @@ export function mount(container, ctx = {}) {
     if (action === 'exit') {
       playSfx('click');
       ctx.onExit?.();
+      return;
+    }
+    if (action === 'print-cheatsheet') {
+      stopPlayAll();
+      stopScheduledCw();
+      stopLiveKeyTone();
+      state.playingChar = null;
+      playSfx('click');
+      cheatsheetPrintController.print();
       return;
     }
     if (action === 'wpm') {
@@ -5596,6 +5727,7 @@ export function mount(container, ctx = {}) {
   return {
     destroy() {
       destroyed = true;
+      cheatsheetPrintController.cleanup();
       stopPlayAll();
       stopScheduledCw();
       stopLiveKeyTone(false);
