@@ -60,6 +60,24 @@ import {
   updateTaBestProgress,
   buildTaSharePayload,
   buildTimeAttackQuestion,
+  TA_HISTORY_MAX,
+  HEATMAP_DEFAULT_WEEKS,
+  HEATMAP_COLORS,
+  toLocalDateKey,
+  parseLocalDateKey,
+  addDaysLocal,
+  normalizeProgress,
+  recordDailyActivity,
+  recordTaHistoryEntry,
+  filterTaHistory,
+  computeTaRunComparison,
+  getActivityIntensity,
+  computeActivityStats,
+  buildHeatmapModel,
+  renderHeatmapSvg,
+  summarizeTaHistory,
+  renderTaProgressChartSvg,
+  renderGrowthDashboardHtml,
 } from './index.js';
 import { sound } from '../../core/sound.js';
 
@@ -1042,4 +1060,244 @@ test('Static assets/morse-cheatsheet.pdf exists, is valid PDF, and has strictly 
     ? Math.max(...counts)
     : (raw.match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
   assert.equal(pageCount, 1, `Expected strictly 1 PDF page, got ${pageCount}`);
+});
+
+// =========================================================================
+// 成長記録＆上達グラフ（ヒートマップ・2分TA履歴・後方互換・SVG描画）
+// =========================================================================
+test('Growth local date keys stay in local timezone without UTC shift and cross year/leap boundaries', () => {
+  // 深夜 00:15 でもローカル日付のまま（UTC -9h の前日にズレないこと）
+  assert.equal(toLocalDateKey(new Date(2027, 0, 2, 0, 15, 0)), '2027-01-02');
+  assert.equal(toLocalDateKey(new Date(2027, 0, 2, 23, 55, 0)), '2027-01-02');
+  assert.equal(toLocalDateKey('2027-01-02'), '2027-01-02');
+  assert.equal(parseLocalDateKey('2027-02-30'), null);
+  assert.equal(parseLocalDateKey('invalid'), null);
+
+  assert.equal(addDaysLocal('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDaysLocal('2027-01-01', -1), '2026-12-31');
+  assert.equal(addDaysLocal('2024-02-28', 1), '2024-02-29');
+  assert.equal(addDaysLocal('2024-02-29', 1), '2024-03-01');
+});
+
+test('Growth normalizeProgress preserves legacy localStorage saves safely', () => {
+  const legacy = {
+    cleared: { 1: true, 2: true, 3: true },
+    bestQuiz: { 1: 9, 2: 8 },
+    keyedChars: { E: true, T: true },
+    compCleared: { lv1: true, lv2: true },
+    compBest: { lv1: 26, lv2: 9 },
+    taBest: { lv1: { score: 4200, rank: 'S', accuracy: 96, wpm: 15 } },
+  };
+  const norm = normalizeProgress(legacy);
+  assert.deepEqual(norm.cleared, legacy.cleared);
+  assert.deepEqual(norm.bestQuiz, legacy.bestQuiz);
+  assert.deepEqual(norm.keyedChars, legacy.keyedChars);
+  assert.deepEqual(norm.compCleared, legacy.compCleared);
+  assert.deepEqual(norm.compBest, legacy.compBest);
+  assert.deepEqual(norm.taBest, legacy.taBest);
+  assert.deepEqual(norm.dailyActivity, {});
+  assert.deepEqual(norm.taHistory, []);
+
+  // null・壊れた値でも安全に初期化
+  const empty = normalizeProgress(null);
+  assert.deepEqual(empty.dailyActivity, {});
+  assert.deepEqual(empty.taHistory, []);
+
+  const dirty = normalizeProgress({
+    dailyActivity: {
+      '2027-01-02': { sessions: 2, actions: 25 },
+      'bad-key': { sessions: 5, actions: 10 },
+      '2027-01-01': { sessions: 0, actions: 0 },
+    },
+    taHistory: [
+      null,
+      { broken: true },
+      { at: new Date(2027, 0, 2, 10, 0).getTime(), level: 'lv1', score: 1500, correct: 12, wrong: 2, pass: 1, accuracy: 80, rank: 'B', wpm: 15 },
+    ],
+  });
+  assert.deepEqual(Object.keys(dirty.dailyActivity), ['2027-01-02']);
+  assert.equal(dirty.taHistory.length, 1);
+  assert.equal(dirty.taHistory[0].miss, 2);
+  assert.equal(dirty.taHistory[0].dateKey, '2027-01-02');
+});
+
+test('Growth dailyActivity records immutably, classifies 5 heatmap levels, computes streaks, and builds 16-week SVG', () => {
+  const day0 = new Date(2027, 0, 2, 12, 0, 0); // 2027-01-02 (土)
+  const dayMinus1 = new Date(2027, 0, 1, 12, 0, 0);
+  const dayMinus2 = new Date(2026, 11, 31, 12, 0, 0);
+
+  const p0 = normalizeProgress({});
+  const p1 = recordDailyActivity(p0, { sessions: 1, actions: 9, now: day0 });
+  const p2 = recordDailyActivity(p1, { sessions: 1, actions: 20, now: day0 });
+  // 元オブジェクトを変更しない（イミュータブル）
+  assert.deepEqual(p0.dailyActivity, {});
+  assert.deepEqual(p1.dailyActivity['2027-01-02'], { sessions: 1, actions: 9 });
+  assert.deepEqual(p2.dailyActivity['2027-01-02'], { sessions: 2, actions: 29 });
+
+  // 5段階強度 (0〜4)
+  assert.equal(getActivityIntensity(null), 0);
+  assert.equal(getActivityIntensity({ sessions: 0, actions: 0 }), 0);
+  assert.equal(getActivityIntensity({ sessions: 1, actions: 5 }), 1);  // effort 10
+  assert.equal(getActivityIntensity({ sessions: 1, actions: 20 }), 2); // effort 25
+  assert.equal(getActivityIntensity({ sessions: 2, actions: 40 }), 3); // effort 50
+  assert.equal(getActivityIntensity({ sessions: 4, actions: 60 }), 4); // effort 80
+  assert.equal(HEATMAP_COLORS.length, 5);
+
+  // ストリーク: 今日含む3日連続
+  const withStreak = recordDailyActivity(
+    recordDailyActivity(p2, { sessions: 1, actions: 10, now: dayMinus1 }),
+    { sessions: 1, actions: 10, now: dayMinus2 }
+  );
+  const stActive = computeActivityStats(withStreak.dailyActivity, { now: day0 });
+  assert.equal(stActive.currentStreak, 3);
+  assert.equal(stActive.longestStreak, 3);
+  assert.equal(stActive.totalActiveDays, 3);
+  assert.equal(stActive.todaySessions, 2);
+  assert.equal(stActive.todayActions, 29);
+
+  // ストリーク: 今日未練習でも昨日・一昨日が連続していれば2日継続扱い
+  const yesterdayOnly = {
+    '2027-01-01': { sessions: 1, actions: 12 },
+    '2026-12-31': { sessions: 1, actions: 10 },
+    '2026-12-20': { sessions: 1, actions: 10 },
+    '2026-12-21': { sessions: 1, actions: 10 },
+    '2026-12-22': { sessions: 1, actions: 10 },
+    '2026-12-23': { sessions: 1, actions: 10 },
+  };
+  const stYesterday = computeActivityStats(yesterdayOnly, { now: day0 });
+  assert.equal(stYesterday.currentStreak, 2);
+  assert.equal(stYesterday.longestStreak, 4);
+  assert.equal(stYesterday.totalActiveDays, 6);
+
+  // ストリーク: 2日以上空いたら currentStreak = 0
+  const stBroken = computeActivityStats({ '2026-12-30': { sessions: 1, actions: 10 } }, { now: day0 });
+  assert.equal(stBroken.currentStreak, 0);
+  assert.equal(stBroken.longestStreak, 1);
+
+  // 16週間ヒートマップモデルと SVG
+  const model = buildHeatmapModel(withStreak.dailyActivity, { weeks: HEATMAP_DEFAULT_WEEKS, now: day0 });
+  assert.equal(model.weeks, 16);
+  assert.equal(model.cells.length, 16 * 7);
+  assert.equal(model.endDateKey, '2027-01-02');
+  assert.ok(model.monthLabels.length >= 3);
+  const rows = new Set(model.cells.map((c) => c.row));
+  assert.deepEqual([...rows].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6]);
+
+  const svg = renderHeatmapSvg(model, { selectedDateKey: '2027-01-02' });
+  assert.match(svg, /<svg/);
+  assert.match(svg, /data-action="hm-select"/);
+  assert.match(svg, /data-date="2027-01-02"/);
+  assert.match(svg, /is-selected/);
+  assert.match(svg, /月/);
+  assert.doesNotMatch(svg, /NaN|Infinity/);
+});
+
+test('Growth TA history enforces 200-entry cap, filters by level, computes comparisons, and renders 0/1/multi/35-point SVGs', () => {
+  const baseMs = new Date(2027, 0, 1, 10, 0, 0).getTime();
+  let p = normalizeProgress({});
+
+  // 初回記録前の比較
+  const firstCmp = computeTaRunComparison(p, 'lv1', { finalScore: 3000, correct: 12, accuracy: 92 });
+  assert.equal(firstCmp.isNewBest, true);
+  assert.equal(firstCmp.hadPreviousBest, false);
+  assert.equal(firstCmp.prevRun, null);
+  assert.equal(firstCmp.scoreDelta, null);
+
+  // 215件保存して上限200件＆最新保持を確認
+  for (let i = 1; i <= 215; i++) {
+    p = recordTaHistoryEntry(p, {
+      levelId: i % 5 === 0 ? 'lv2' : 'lv1',
+      stageName: i % 5 === 0 ? 'Lv.2 第2段階' : 'Lv.1 第1段階',
+      result: {
+        wpm: 15,
+        finalScore: 1000 + i * 10,
+        correct: 8 + (i % 15),
+        partial: 0,
+        pass: 1,
+        wrong: i % 3,
+        accuracy: 80 + (i % 20),
+        rank: i % 2 === 0 ? 'A' : 'S',
+      },
+      now: baseMs + i * 60000,
+    });
+  }
+  assert.equal(p.taHistory.length, TA_HISTORY_MAX);
+  assert.equal(p.taHistory.length, 200);
+  // 最古は #16 (1160点)、最新は #215 (3150点)
+  assert.equal(p.taHistory[0].score, 1160);
+  assert.equal(p.taHistory[199].score, 3150);
+
+  // 保存フィールド検証
+  const sample = p.taHistory[199];
+  for (const key of ['at', 'dateKey', 'level', 'stage', 'wpm', 'score', 'correct', 'pass', 'miss', 'accuracy', 'rank']) {
+    assert.ok(key in sample, `Missing required taHistory field: ${key}`);
+  }
+
+  // レベル絞り込み
+  const lv2Only = filterTaHistory(p.taHistory, 'lv2');
+  assert.ok(lv2Only.length > 0 && lv2Only.every((e) => e.level === 'lv2'));
+
+  // 前回比計算（別レベルを挟んでも同一レベルの直前記録と比較）
+  const pWithBest = {
+    ...p,
+    taBest: { lv1: { score: 5000, rank: 'S', accuracy: 98, wpm: 15 } },
+  };
+  const lastLv2 = lv2Only[lv2Only.length - 1];
+  const cmpLv2 = computeTaRunComparison(pWithBest, 'lv2', {
+    finalScore: lastLv2.score + 400,
+    correct: lastLv2.correct + 3,
+    accuracy: lastLv2.accuracy + 2,
+  });
+  assert.equal(cmpLv2.isNewBest, true);
+  assert.equal(cmpLv2.scoreDelta, 400);
+  assert.equal(cmpLv2.correctDelta, 3);
+  assert.equal(cmpLv2.accuracyDelta, 2);
+
+  const cmpNoNewBest = computeTaRunComparison(pWithBest, 'lv1', {
+    finalScore: 3000,
+    correct: 10,
+    accuracy: 85,
+  });
+  assert.equal(cmpNoNewBest.isNewBest, false);
+
+  // 0件 SVG & ダッシュボード空状態
+  const c0 = renderTaProgressChartSvg([], { metric: 'score' });
+  assert.equal(c0.svgHtml, '');
+  assert.equal(c0.selectedIdx, -1);
+  const dash0 = renderGrowthDashboardHtml({ progress: normalizeProgress({}), metric: 'score', levelFilter: 'all' });
+  assert.match(dash0.html, /記録はまだありません/);
+  assert.doesNotMatch(dash0.html, /NaN|Infinity/);
+
+  // 1件 SVG（0/0 除算や NaN を起こさない）
+  const oneEntry = [sample];
+  for (const metric of ['score', 'correct', 'accuracy']) {
+    const c1 = renderTaProgressChartSvg(oneEntry, { metric });
+    assert.match(c1.svgHtml, /<circle/);
+    assert.match(c1.svgHtml, /BEST/);
+    assert.doesNotMatch(c1.svgHtml, /NaN|Infinity/);
+  }
+  const dash1 = renderGrowthDashboardHtml({
+    progress: { ...normalizeProgress({}), taHistory: oneEntry },
+    metric: 'score',
+    levelFilter: 'all',
+  });
+  assert.match(dash1.html, /あと1回|もう1回プレイすると折れ線グラフ/);
+  assert.doesNotMatch(dash1.html, /NaN|Infinity/);
+
+  // 複数件（35件）: グラフは最新30件、サマリーは全35件
+  const thirtyFive = filterTaHistory(p.taHistory, 'lv1').slice(-35);
+  const sum35 = summarizeTaHistory(thirtyFive, 'score');
+  assert.equal(sum35.count, 35);
+  assert.ok(sum35.bestScoreEntry);
+  assert.ok(sum35.bestCorrectEntry);
+  for (const metric of ['score', 'correct', 'accuracy']) {
+    const c35 = renderTaProgressChartSvg(thirtyFive, { metric, maxPoints: 30 });
+    assert.equal(c35.plottedEntries.length, 30);
+    assert.equal(c35.totalCount, 35);
+    assert.match(c35.svgHtml, /<polyline/);
+    assert.match(c35.svgHtml, /<path/);
+    assert.match(c35.svgHtml, /BEST/);
+    assert.match(c35.svgHtml, /data-action="ta-point-select"/);
+    assert.doesNotMatch(c35.svgHtml, /NaN|Infinity/);
+  }
 });
