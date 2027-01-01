@@ -10,6 +10,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   ALPHA_CHARS,
@@ -17,7 +20,16 @@ import {
   COMP_WORDS_ALPHANUM,
   DEFAULT_STEP_WPM,
   DEFAULT_COMP_WPM,
+  MORSE_DICT,
   STAGES,
+  CHEATSHEET_PDF_PATH,
+  CHEATSHEET_BODY_PRINT_CLASS,
+  CHEATSHEET_PRINT_STYLE_ID,
+  CHEATSHEET_PRINT_ROOT_ID,
+  buildCheatsheetData,
+  buildCheatsheetHtml,
+  buildCheatsheetPrintCss,
+  createCheatsheetPrintController,
   resolveModeWpm,
   applyManualWpm,
   buildQuizQuestions,
@@ -831,4 +843,203 @@ test('Keyer session handles out-of-order picks, misses, tab re-entry, and stage 
   assert.equal(afterOne.keyedCount, 1);
   assert.equal(afterOne.allDone, false);
   assert.equal(afterOne.newlyMastered, false);
+});
+
+// =========================================================================
+// 学習用小型チートシート（印刷＆PDF）データ一致・後片付け・1ページPDF検証
+// =========================================================================
+test('Cheatsheet data covers all 26 A-Z and 10 digits 0-9 matching MORSE_DICT and Step 1-4 order', () => {
+  const data = buildCheatsheetData({
+    stages: STAGES,
+    morseDict: MORSE_DICT,
+    alphaChars: ALPHA_CHARS,
+  });
+
+  // Step 1〜4 の学習順・文字数・全符号＆合調完全一致
+  const expectedStageChars = [
+    ['E', 'T', 'A', 'N', 'I', 'M', 'S', 'O', 'R'],
+    ['K', 'U', 'D', 'W', 'G', 'H', 'V', 'F', 'L'],
+    ['B', 'C', 'J', 'P', 'Q', 'X', 'Y', 'Z'],
+    ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+  ];
+  assert.equal(data.stageGroups.length, 4);
+
+  const seenStageChars = [];
+  for (let i = 0; i < 4; i++) {
+    const group = data.stageGroups[i];
+    assert.deepEqual(
+      group.items.map((it) => it.char),
+      expectedStageChars[i]
+    );
+    for (const item of group.items) {
+      const ref = MORSE_DICT[item.char];
+      assert.ok(ref, `MORSE_DICT missing ${item.char}`);
+      assert.equal(item.code, ref.code);
+      assert.equal(item.dots, ref.code.replace(/\./g, '・').replace(/-/g, '−'));
+      assert.equal(item.kana, ref.kana);
+      assert.equal(item.gocho, ref.gocho);
+      seenStageChars.push(item.char);
+    }
+  }
+
+  // 重複ゼロで A-Z 26文字 + 0-9 10数字 = 36文字完全収録
+  assert.equal(seenStageChars.length, 36);
+  assert.equal(new Set(seenStageChars).size, 36);
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') {
+    assert.ok(seenStageChars.includes(ch), `Cheatsheet stageGroups missing ${ch}`);
+  }
+
+  // A〜Z アルファベット順早見一覧
+  assert.deepEqual(
+    data.alphabetList.map((it) => it.char),
+    ALPHA_CHARS
+  );
+  for (const item of data.alphabetList) {
+    const ref = MORSE_DICT[item.char];
+    assert.equal(item.code, ref.code);
+    assert.equal(item.dots, ref.code.replace(/\./g, '・').replace(/-/g, '−'));
+    assert.equal(item.kana, ref.kana);
+  }
+
+  // 基本リズムルール (1:3:1:3:7)
+  assert.deepEqual(
+    data.rhythmRules.map((r) => r.units),
+    [1, 3, 1, 3, 7]
+  );
+
+  // 定番符号 (SOS / CQ 等) が MORSE_DICT と一致
+  const sos = data.commonCodes.find((c) => c.text === 'SOS');
+  const cq = data.commonCodes.find((c) => c.text === 'CQ');
+  assert.ok(sos);
+  assert.ok(cq);
+  assert.equal(sos.code, `${MORSE_DICT.S.code} ${MORSE_DICT.O.code} ${MORSE_DICT.S.code}`);
+  assert.equal(cq.code, `${MORSE_DICT.C.code} ${MORSE_DICT.Q.code}`);
+
+  // HTML に全36文字・合調・リズム・定番符号・切り取り線が含まれること
+  const html = buildCheatsheetHtml(data);
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') {
+    assert.ok(html.includes(MORSE_DICT[ch].gocho), `Cheatsheet HTML missing gocho for ${ch}`);
+  }
+  assert.match(html, /切り取り線/);
+  assert.match(html, /SOS/);
+  assert.match(html, /CQ/);
+  assert.match(html, /1:3:1:3:7/);
+  assert.equal(CHEATSHEET_PDF_PATH, './assets/morse-cheatsheet.pdf');
+});
+
+test('Cheatsheet print controller isolates print CSS/root and cleans up on afterprint and unmount', () => {
+  function createFakeElement(tagName) {
+    return {
+      tagName: tagName.toUpperCase(),
+      id: '',
+      textContent: '',
+      innerHTML: '',
+      attrs: {},
+      parent: null,
+      setAttribute(k, v) {
+        this.attrs[k] = v;
+      },
+      remove() {
+        if (this.parent) {
+          this.parent.children = this.parent.children.filter((c) => c !== this);
+          this.parent = null;
+        }
+      },
+    };
+  }
+
+  function createFakeContainer() {
+    const classSet = new Set();
+    return {
+      children: [],
+      classList: {
+        add(c) { classSet.add(c); },
+        remove(c) { classSet.delete(c); },
+        contains(c) { return classSet.has(c); },
+      },
+      appendChild(node) {
+        node.parent = this;
+        this.children.push(node);
+      },
+    };
+  }
+
+  const head = createFakeContainer();
+  const body = createFakeContainer();
+  const doc = {
+    head,
+    body,
+    createElement: createFakeElement,
+    getElementById(id) {
+      return [...head.children, ...body.children].find((el) => el.id === id) || null;
+    },
+  };
+
+  const listeners = new Map();
+  let printCallCount = 0;
+  let stateDuringPrint = null;
+  const win = {
+    addEventListener(name, fn) {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      listeners.get(name).add(fn);
+    },
+    removeEventListener(name, fn) {
+      listeners.get(name)?.delete(fn);
+    },
+    print() {
+      printCallCount += 1;
+      stateDuringPrint = {
+        hasClass: body.classList.contains(CHEATSHEET_BODY_PRINT_CLASS),
+        hasStyle: Boolean(doc.getElementById(CHEATSHEET_PRINT_STYLE_ID)),
+        hasRoot: Boolean(doc.getElementById(CHEATSHEET_PRINT_ROOT_ID)),
+      };
+    },
+  };
+
+  const controller = createCheatsheetPrintController({
+    documentRef: doc,
+    windowRef: win,
+    getHtml: () => '<div class="test-sheet">sheet</div>',
+    getCss: () => buildCheatsheetPrintCss(),
+  });
+
+  // 1) print() -> afterprint で完全後片付け
+  assert.equal(controller.print(), true);
+  assert.equal(printCallCount, 1);
+  assert.deepEqual(stateDuringPrint, { hasClass: true, hasStyle: true, hasRoot: true });
+  assert.equal(controller.isActive(), true);
+
+  for (const fn of listeners.get('afterprint') || []) fn();
+  assert.equal(controller.isActive(), false);
+  assert.equal(body.classList.contains(CHEATSHEET_BODY_PRINT_CLASS), false);
+  assert.equal(doc.getElementById(CHEATSHEET_PRINT_STYLE_ID), null);
+  assert.equal(doc.getElementById(CHEATSHEET_PRINT_ROOT_ID), null);
+  assert.equal(listeners.get('afterprint')?.size || 0, 0);
+
+  // 2) afterprint が発火しないまま unmount (cleanup) しても完全後片付け
+  controller.print();
+  assert.equal(body.classList.contains(CHEATSHEET_BODY_PRINT_CLASS), true);
+  controller.cleanup();
+  assert.equal(body.classList.contains(CHEATSHEET_BODY_PRINT_CLASS), false);
+  assert.equal(doc.getElementById(CHEATSHEET_PRINT_STYLE_ID), null);
+  assert.equal(doc.getElementById(CHEATSHEET_PRINT_ROOT_ID), null);
+  assert.equal(listeners.get('afterprint')?.size || 0, 0);
+});
+
+test('Static assets/morse-cheatsheet.pdf exists, is valid PDF, and has strictly 1 page', () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const pdfPath = path.resolve(testDir, '../../../assets/morse-cheatsheet.pdf');
+  assert.ok(fs.existsSync(pdfPath), `Missing static PDF at ${pdfPath}`);
+  const buf = fs.readFileSync(pdfPath);
+  assert.ok(buf.length > 1024, 'PDF file unexpectedly small');
+  assert.equal(buf.subarray(0, 5).toString('ascii'), '%PDF-');
+
+  const raw = buf.toString('latin1');
+  const counts = [...raw.matchAll(/\/Type\s*\/Pages\b[\s\S]{0,200}?\/Count\s+(\d+)/g)].map((m) =>
+    Number(m[1])
+  );
+  const pageCount = counts.length > 0
+    ? Math.max(...counts)
+    : (raw.match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+  assert.equal(pageCount, 1, `Expected strictly 1 PDF page, got ${pageCount}`);
 });
