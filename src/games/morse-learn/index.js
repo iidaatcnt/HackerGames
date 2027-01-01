@@ -42,6 +42,36 @@ import {
   createCheatsheetPrintController,
 } from './cheatsheet.js';
 
+import {
+  TA_HISTORY_MAX,
+  HEATMAP_DEFAULT_WEEKS,
+  HEATMAP_COLORS,
+  GROWTH_METRICS,
+  GROWTH_LEVEL_FILTERS,
+  TA_LEVEL_LABELS,
+  toLocalDateKey,
+  parseLocalDateKey,
+  addDaysLocal,
+  formatDateJa,
+  formatDateShort,
+  formatDateTimeLocal,
+  normalizeProgress,
+  recordDailyActivity,
+  recordTaHistoryEntry,
+  filterTaHistory,
+  computeTaRunComparison,
+  getActivityIntensity,
+  computeActivityStats,
+  buildHeatmapModel,
+  renderHeatmapSvg,
+  buildHeatmapDetailHtml,
+  getMetricValue,
+  summarizeTaHistory,
+  renderTaProgressChartSvg,
+  buildTaPointDetailHtml,
+  renderGrowthDashboardHtml,
+} from './growth.js';
+
 export {
   TA_DURATION_SEC,
   TA_WPM_MULTIPLIERS,
@@ -70,6 +100,36 @@ export {
   buildCheatsheetDocumentHtml,
   createCheatsheetPrintController,
 } from './cheatsheet.js';
+
+export {
+  TA_HISTORY_MAX,
+  HEATMAP_DEFAULT_WEEKS,
+  HEATMAP_COLORS,
+  GROWTH_METRICS,
+  GROWTH_LEVEL_FILTERS,
+  TA_LEVEL_LABELS,
+  toLocalDateKey,
+  parseLocalDateKey,
+  addDaysLocal,
+  formatDateJa,
+  formatDateShort,
+  formatDateTimeLocal,
+  normalizeProgress,
+  recordDailyActivity,
+  recordTaHistoryEntry,
+  filterTaHistory,
+  computeTaRunComparison,
+  getActivityIntensity,
+  computeActivityStats,
+  buildHeatmapModel,
+  renderHeatmapSvg,
+  buildHeatmapDetailHtml,
+  getMetricValue,
+  summarizeTaHistory,
+  renderTaProgressChartSvg,
+  buildTaPointDetailHtml,
+  renderGrowthDashboardHtml,
+} from './growth.js';
 
 export const meta = {
   id: 'morse-learn',
@@ -462,18 +522,10 @@ function buildTimeline(code, wpm) {
 function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {}, taBest: {} };
-    const parsed = JSON.parse(raw);
-    return {
-      cleared: parsed && typeof parsed.cleared === 'object' && parsed.cleared ? parsed.cleared : {},
-      bestQuiz: parsed && typeof parsed.bestQuiz === 'object' && parsed.bestQuiz ? parsed.bestQuiz : {},
-      keyedChars: parsed && typeof parsed.keyedChars === 'object' && parsed.keyedChars ? parsed.keyedChars : {},
-      compCleared: parsed && typeof parsed.compCleared === 'object' && parsed.compCleared ? parsed.compCleared : {},
-      compBest: parsed && typeof parsed.compBest === 'object' && parsed.compBest ? parsed.compBest : {},
-      taBest: parsed && typeof parsed.taBest === 'object' && parsed.taBest ? parsed.taBest : {},
-    };
+    if (!raw) return normalizeProgress(null);
+    return normalizeProgress(JSON.parse(raw));
   } catch (_) {
-    return { cleared: {}, bestQuiz: {}, keyedChars: {}, compCleared: {}, compBest: {}, taBest: {} };
+    return normalizeProgress(null);
   }
 }
 
@@ -510,6 +562,7 @@ export function createKeyerSession(stage) {
     streak: 0,
     mastered: false,
     masterSubmitted: false,
+    activitySessionCounted: false,
   };
 }
 
@@ -1047,7 +1100,7 @@ const STYLES = `
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 840px;
+  max-width: 880px;
   margin: 0 auto;
   padding: 6px 12px 12px;
   display: flex;
@@ -1166,6 +1219,7 @@ const STYLES = `
   gap: 5px;
   flex-shrink: 0;
 }
+.mlrn-growth-btn,
 .mlrn-print-btn,
 .mlrn-pdf-link {
   display: inline-flex;
@@ -1182,6 +1236,26 @@ const STYLES = `
   text-decoration: none;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.mlrn-growth-btn {
+  border: 1.5px solid #10b981;
+  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+  color: #065f46;
+  box-shadow: 0 2px 0 rgba(16, 185, 129, 0.22);
+}
+.mlrn-growth-btn:hover {
+  background: linear-gradient(180deg, #d1fae5 0%, #a7f3d0 100%);
+  transform: translateY(-1px);
+}
+.mlrn-growth-btn.is-active {
+  border-color: #059669;
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.28);
+}
+.mlrn-growth-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
 }
 .mlrn-print-btn {
   border: 1.5px solid #0284c7;
@@ -1219,16 +1293,21 @@ const STYLES = `
   .mlrn-cheatsheet-actions {
     width: 100%;
     order: 3;
-    gap: 6px;
+    gap: 5px;
+    flex-wrap: wrap;
   }
+  .mlrn-growth-btn,
   .mlrn-print-btn,
   .mlrn-pdf-link {
     min-height: 34px;
-    font-size: 12px;
-    padding: 6px 12px;
+    font-size: 11.5px;
+    padding: 6px 10px;
+  }
+  .mlrn-growth-btn {
+    flex: 1 1 auto;
   }
   .mlrn-print-btn {
-    flex: 1 1 auto;
+    flex: 1.15 1 auto;
   }
   .mlrn-pdf-link {
     flex: 0 0 auto;
@@ -2924,6 +3003,650 @@ const STYLES = `
     font-size: 10.5px;
   }
 }
+
+/* =========================================================
+   Growth Dashboard (Heatmap & 2-min TA Progress Graphs)
+   ========================================================= */
+.mlrn-btn-growth {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+}
+.mlrn-btn-growth:hover {
+  filter: brightness(1.05);
+}
+.mlrn-ta-best-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.28);
+}
+.mlrn-ta-compare-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #f0fdf4;
+  border: 1.5px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #166534;
+}
+.mlrn-ta-compare-bar.is-first {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+.mlrn-ta-compare-bar.is-muted {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+.mlrn-ta-compare-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mlrn-ta-cmp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.mlrn-ta-cmp-chip.is-up {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+.mlrn-ta-cmp-chip.is-down {
+  background: #ffe4e6;
+  border-color: #fda4af;
+  color: #9f1239;
+}
+
+.mlrn-growth-view {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mlrn-growth-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.mlrn-growth-header > div {
+  min-width: 0;
+}
+.mlrn-growth-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.25;
+}
+.mlrn-growth-subtitle {
+  margin-top: 1px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+.mlrn-growth-close-btn {
+  padding: 6px 11px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mlrn-growth-card {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 15px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mlrn-growth-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-growth-card-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-growth-cap-note {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #64748b;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.mlrn-growth-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mlrn-growth-kpi {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.mlrn-growth-kpi-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mlrn-growth-kpi-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.mlrn-growth-kpi-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mlrn-g-delta {
+  font-weight: 900;
+}
+.mlrn-g-delta.is-up { color: #059669; }
+.mlrn-g-delta.is-down { color: #e11d48; }
+
+/* Heatmap */
+.mlrn-hm-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #64748b;
+}
+.mlrn-hm-legend-box {
+  width: 11px;
+  height: 11px;
+  border-radius: 2.5px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+.mlrn-hm-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 7px 8px 5px;
+}
+.mlrn-hm-svg {
+  display: block;
+  width: 100%;
+  min-width: 280px;
+  height: auto;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.mlrn-hm-cell {
+  cursor: pointer;
+  stroke: rgba(15, 23, 42, 0.06);
+  stroke-width: 0.7;
+  outline: none;
+  transition: stroke 0.12s ease, stroke-width 0.12s ease;
+}
+.mlrn-hm-cell:hover,
+.mlrn-hm-cell:focus-visible {
+  stroke: #0f172a;
+  stroke-width: 1.5;
+}
+.mlrn-hm-cell.is-today {
+  stroke: #0284c7;
+  stroke-width: 1.4;
+}
+.mlrn-hm-cell.is-selected {
+  stroke: #0f172a;
+  stroke-width: 2;
+}
+.mlrn-hm-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 8px 11px;
+  font-size: 12px;
+  color: #334155;
+  min-height: 36px;
+}
+.mlrn-hm-detail-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mlrn-hm-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
+}
+.mlrn-hm-today-pill {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.mlrn-hm-detail-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mlrn-hm-detail-stat strong {
+  color: #0f172a;
+}
+.mlrn-hm-detail-zero,
+.mlrn-hm-detail-empty {
+  color: #64748b;
+  font-weight: 700;
+}
+
+/* Growth Chart Controls & SVG */
+.mlrn-growth-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-growth-seg {
+  display: inline-flex;
+  background: #e2e8f0;
+  padding: 3px;
+  border-radius: 11px;
+  gap: 2px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.mlrn-growth-seg-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.mlrn-growth-seg-btn.is-active {
+  background: #ffffff;
+  color: #0284c7;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+.mlrn-growth-lv-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.mlrn-growth-lv-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.mlrn-growth-lv-btn.is-active {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+}
+.mlrn-chart-frame {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 6px 6px 4px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+.mlrn-chart-svg {
+  display: block;
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  height: auto;
+}
+.mlrn-chart-hit {
+  cursor: pointer;
+  outline: none;
+}
+.mlrn-chart-dot {
+  pointer-events: none;
+  transition: r 0.12s ease;
+}
+.mlrn-chart-single-guide {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+}
+.mlrn-chart-note {
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: right;
+  padding-right: 6px;
+}
+
+/* Selected TA Point Detail Card */
+.mlrn-ta-point-detail {
+  background: #ffffff;
+  border: 1.5px solid #bae6fd;
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+.mlrn-ta-point-empty {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+}
+.mlrn-tpd-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mlrn-tpd-rank {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+}
+.mlrn-tpd-rank.is-sm {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.mlrn-tpd-rank.tone-s { background: linear-gradient(135deg, #f59e0b, #eab308); }
+.mlrn-tpd-rank.tone-a { background: linear-gradient(135deg, #0284c7, #6366f1); }
+.mlrn-tpd-rank.tone-b { background: linear-gradient(135deg, #10b981, #059669); }
+.mlrn-tpd-rank.tone-c { background: linear-gradient(135deg, #64748b, #475569); }
+.mlrn-tpd-rank.tone-fail { background: linear-gradient(135deg, #e11d48, #f43f5e); font-size: 10px; }
+.mlrn-tpd-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mlrn-tpd-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+.mlrn-tpd-lv,
+.mlrn-tpd-wpm {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.mlrn-tpd-wpm {
+  background: #f1f5f9;
+  color: #475569;
+}
+.mlrn-tpd-metrics {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+.mlrn-tpd-metrics strong {
+  color: #0f172a;
+}
+.mlrn-tpd-pm {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 700;
+}
+
+/* Empty State */
+.mlrn-growth-empty {
+  background: #ffffff;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 14px;
+  padding: 20px 14px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.mlrn-growth-empty-icon {
+  font-size: 32px;
+  line-height: 1;
+}
+.mlrn-growth-empty-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-growth-empty-desc {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  max-width: 420px;
+  line-height: 1.5;
+}
+
+/* Recent 10 History List */
+.mlrn-ta-hist-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mlrn-ta-hist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #334155;
+}
+.mlrn-ta-hist-total {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 800;
+}
+.mlrn-ta-hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mlrn-ta-hist-row {
+  width: 100%;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.mlrn-ta-hist-row:hover {
+  border-color: #7dd3fc;
+  background: #f0f9ff;
+}
+.mlrn-ta-hist-row.is-selected {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+.mlrn-ta-hist-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mlrn-ta-hist-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.mlrn-ta-hist-date {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+}
+.mlrn-ta-hist-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.mlrn-ta-hist-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .mlrn-growth-title {
+    font-size: 14.5px;
+  }
+  .mlrn-growth-subtitle {
+    font-size: 10.5px;
+  }
+  .mlrn-growth-close-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .mlrn-growth-card {
+    padding: 9px;
+  }
+  .mlrn-growth-kpi-row {
+    gap: 5px;
+  }
+  .mlrn-growth-kpi {
+    padding: 6px 6px;
+  }
+  .mlrn-growth-kpi-lbl {
+    font-size: 9.8px;
+  }
+  .mlrn-growth-kpi-val {
+    font-size: 14.5px;
+  }
+  .mlrn-growth-kpi-sub {
+    font-size: 9.4px;
+  }
+  .mlrn-growth-seg {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mlrn-growth-seg-btn {
+    font-size: 11px;
+    padding: 6px 4px;
+    text-align: center;
+  }
+  .mlrn-growth-lv-row {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .mlrn-hm-detail {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
 `;
 
 export function mount(container, ctx = {}) {
@@ -3225,8 +3948,15 @@ export function mount(container, ctx = {}) {
     selectedChar: 'E',
     playingChar: null,
     activeSymIdx: -1,
+    // Toast & Growth Dashboard state
     isPlayingAll: false,
     toastText: '',
+    growthOpen: false,
+    growthMetric: 'score',
+    growthLevel: 'all',
+    growthSelectedDate: null,
+    growthSelectedTaIdx: null,
+    growthCache: { cellMap: new Map(), plottedEntries: [] },
 
     // Quiz state
     quiz: null, // { questions, index, correct, combo, maxCombo, score, wpm, answered, lastCorrect, selectedChoice, missed, finished, clearAchieved, submitRes }
@@ -3618,6 +4348,12 @@ export function mount(container, ctx = {}) {
       }
       saveProgress(state.progress);
     }
+
+    state.progress = recordDailyActivity(state.progress, {
+      sessions: 1,
+      actions: q.questions.length,
+    });
+    saveProgress(state.progress);
 
     // Stage mastery bonus (count only current valid stages)
     const totalCleared = countValidClearedStages(state.progress.cleared);
@@ -4032,7 +4768,23 @@ export function mount(container, ctx = {}) {
     });
     ta.result = evalRes;
 
+    ta.comparison = computeTaRunComparison(state.progress, ta.levelId, evalRes);
     state.progress = updateTaBestProgress(state.progress, ta.levelId, evalRes);
+    if (evalRes.total > 0) {
+      const lv = getCompLevel(ta.levelId);
+      state.progress = recordDailyActivity(state.progress, {
+        sessions: 1,
+        actions: evalRes.total,
+      });
+      state.progress = recordTaHistoryEntry(state.progress, {
+        levelId: ta.levelId,
+        stageName: lv.name,
+        result: evalRes,
+      });
+      ta.recorded = true;
+    } else {
+      ta.recorded = false;
+    }
     saveProgress(state.progress);
 
     let submitRes = { isNewRecord: false, best: evalRes.finalScore };
@@ -4197,9 +4949,14 @@ export function mount(container, ctx = {}) {
     const stage = getStage();
 
     if (state.keyInput === targetItem.code) {
+      const isFirstInSession = !state.keySession?.activitySessionCounted;
       const res = recordKeyerSuccess(stage, state.keySession, targetItem.char);
-      state.keySession = res.session;
+      state.keySession = { ...res.session, activitySessionCounted: true };
       state.progress.keyedChars[targetItem.char] = true;
+      state.progress = recordDailyActivity(state.progress, {
+        sessions: isFirstInSession ? 1 : 0,
+        actions: 1,
+      });
       saveProgress(state.progress);
 
       if (res.newlyMastered) {
@@ -4270,6 +5027,7 @@ export function mount(container, ctx = {}) {
   // Stage / Tab Switching
   // =========================================================
   function selectStage(stageId) {
+    state.growthOpen = false;
     stopPlayAll();
     clearQuizTimers();
     clearTaTimers();
@@ -4298,6 +5056,14 @@ export function mount(container, ctx = {}) {
   }
 
   function selectTab(tab) {
+    if (state.growthOpen) {
+      state.growthOpen = false;
+      if (state.tab === tab) {
+        playSfx('click');
+        render();
+        return;
+      }
+    }
     if (state.tab === tab) {
       if (tab === 'comp' && (state.quiz || state.ta)) {
         clearQuizTimers();
@@ -4763,9 +5529,51 @@ export function mount(container, ctx = {}) {
     if (ta.phase === 'result') {
       const res = ta.result;
       if (!res) return '';
-      const badgesHtml = res.badges
-        .map((b) => `<span class="mlrn-ta-rank-chip" style="padding:3px 8px;font-size:11px;">${escapeHtml(b.label)}</span>`)
+      const cmp = ta.comparison || null;
+      const newBestBadgeHtml = cmp?.isNewBest
+        ? `<span class="mlrn-ta-best-badge">🏆 自己ベスト更新！${cmp.hadPreviousBest ? ` (+${cmp.bestScoreDelta.toLocaleString()}点)` : ''}</span>`
+        : '';
+      const badgesHtml = [
+        newBestBadgeHtml,
+        ...res.badges.map((b) => `<span class="mlrn-ta-rank-chip" style="padding:3px 8px;font-size:11px;">${escapeHtml(b.label)}</span>`),
+      ]
+        .filter(Boolean)
         .join('');
+
+      const fmtCmpDelta = (val, unit) => {
+        if (val > 0) return { text: `+${val.toLocaleString()}${unit}`, cls: 'is-up' };
+        if (val < 0) return { text: `${val.toLocaleString()}${unit}`, cls: 'is-down' };
+        return { text: `±0${unit}`, cls: '' };
+      };
+      let compareBarHtml = '';
+      if (cmp?.prevRun) {
+        const sD = fmtCmpDelta(cmp.scoreDelta, '点');
+        const cD = fmtCmpDelta(cmp.correctDelta, '問');
+        const aD = fmtCmpDelta(cmp.accuracyDelta, '%');
+        compareBarHtml = `
+          <div class="mlrn-ta-compare-bar" aria-label="前回比">
+            <span>📊 前回比（${escapeHtml(lv.name)}）</span>
+            <div class="mlrn-ta-compare-chips">
+              <span class="mlrn-ta-cmp-chip ${sD.cls}">スコア ${escapeHtml(sD.text)}</span>
+              <span class="mlrn-ta-cmp-chip ${cD.cls}">正解 ${escapeHtml(cD.text)}</span>
+              <span class="mlrn-ta-cmp-chip ${aD.cls}">正答率 ${escapeHtml(aD.text)}</span>
+            </div>
+          </div>
+        `;
+      } else if (ta.recorded) {
+        compareBarHtml = `
+          <div class="mlrn-ta-compare-bar is-first">
+            <span>✨ ${escapeHtml(lv.name)} の初記録を成長グラフに保存したよ！</span>
+          </div>
+        `;
+      } else {
+        compareBarHtml = `
+          <div class="mlrn-ta-compare-bar is-muted">
+            <span>※ 1問も回答していないため今回の記録は履歴に保存されません</span>
+          </div>
+        `;
+      }
+
       const gateAlertHtml = !res.passedAccuracyGate
         ? `
           <div class="mlrn-ta-gate-alert" role="alert">
@@ -4822,6 +5630,7 @@ export function mount(container, ctx = {}) {
             </div>
           </div>
 
+          ${compareBarHtml}
           ${gateAlertHtml}
 
           <div class="mlrn-ta-stats-grid">
@@ -4835,6 +5644,7 @@ export function mount(container, ctx = {}) {
 
           <div class="mlrn-result-actions">
             <button type="button" class="mlrn-btn mlrn-btn-ta" data-action="ta-retry">🔁 もう1回（2分TA）</button>
+            <button type="button" class="mlrn-btn mlrn-btn-growth" data-action="open-growth" data-level="${lv.id}">📊 成長グラフを見る</button>
             <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="comp-menu">📋 レベル選択に戻る</button>
             <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="ta-share">📋 Discord結果をコピー</button>
           </div>
@@ -5259,11 +6069,60 @@ export function mount(container, ctx = {}) {
         </button>
       `;
 
-    let tabBodyHtml = '';
-    if (state.tab === 'learn') tabBodyHtml = renderLearnTab(stage);
-    else if (state.tab === 'quiz') tabBodyHtml = renderQuizTab(stage);
-    else if (state.tab === 'comp') tabBodyHtml = renderCompTab();
-    else tabBodyHtml = renderKeyTab(stage);
+    let mainBodyHtml = '';
+    if (state.growthOpen) {
+      const dash = renderGrowthDashboardHtml({
+        progress: state.progress,
+        metric: state.growthMetric,
+        levelFilter: state.growthLevel,
+        selectedDateKey: state.growthSelectedDate,
+        selectedTaIndex: state.growthSelectedTaIdx,
+      });
+      state.growthCache = {
+        cellMap: dash.cellMap,
+        plottedEntries: dash.plottedEntries,
+      };
+      state.growthSelectedDate = dash.selectedDateKey;
+      state.growthSelectedTaIdx = dash.selectedTaIdx >= 0 ? dash.selectedTaIdx : null;
+      mainBodyHtml = dash.html;
+    } else {
+      let tabBodyHtml = '';
+      if (state.tab === 'learn') tabBodyHtml = renderLearnTab(stage);
+      else if (state.tab === 'quiz') tabBodyHtml = renderQuizTab(stage);
+      else if (state.tab === 'comp') tabBodyHtml = renderCompTab();
+      else tabBodyHtml = renderKeyTab(stage);
+
+      mainBodyHtml = `
+        <div class="mlrn-stage-banner">
+          <div class="mlrn-stage-info">
+            <h2>
+              ${
+                state.tab === 'comp'
+                  ? `<span style="color:#f59e0b;">🏆 総合テスト</span><span>1文字 → 3文字単語 → 数字まじり → 綴り入力</span>`
+                  : `<span style="color:${stage.color};">${escapeHtml(stage.name)}</span><span>${escapeHtml(stage.title)}</span>${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}`
+              }
+            </h2>
+          </div>
+          ${
+            state.tab === 'comp'
+              ? ''
+              : `<div class="mlrn-tabs" role="tablist" style="flex:0 1 auto;">
+            <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'learn' ? ' is-active' : ''}" data-action="tab" data-tab="learn">
+              <span>📖</span><span>① カード</span>
+            </button>
+            <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'quiz' ? ' is-active' : ''}" data-action="tab" data-tab="quiz">
+              <span>🎯</span><span>② テスト</span>
+            </button>
+            <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'key' ? ' is-active' : ''}" data-action="tab" data-tab="key">
+              <span>🎹</span><span>③ 電鍵</span>
+            </button>
+          </div>`
+          }
+        </div>
+
+        <div>${tabBodyHtml}</div>
+      `;
+    }
 
     container.innerHTML = `
       <div class="mlrn-root">
@@ -5287,7 +6146,10 @@ export function mount(container, ctx = {}) {
                   <span class="mlrn-led-text" style="font-size:11px;min-width:66px;">LED 待機中</span>
                 </div>
               </div>
-              <div class="mlrn-cheatsheet-actions" aria-label="学習用チートシート">
+              <div class="mlrn-cheatsheet-actions" aria-label="成長記録と学習用チートシート">
+                <button type="button" class="mlrn-growth-btn${state.growthOpen ? ' is-active' : ''}" data-action="toggle-growth" aria-pressed="${state.growthOpen ? 'true' : 'false'}" title="練習量ヒートマップと2分TA上達グラフを表示">
+                  📊 成長記録
+                </button>
                 <button type="button" class="mlrn-print-btn" data-action="print-cheatsheet" title="A4 1枚に切り抜いて使える小型チートシートを印刷">
                   🖨️ チートシート印刷
                 </button>
@@ -5302,40 +6164,82 @@ export function mount(container, ctx = {}) {
           </section>
 
           <main class="mlrn-main-card">
-            <div class="mlrn-stage-banner">
-              <div class="mlrn-stage-info">
-                <h2>
-                  ${
-                    state.tab === 'comp'
-                      ? `<span style="color:#f59e0b;">🏆 総合テスト</span><span>1文字 → 3文字単語 → 数字まじり → 綴り入力</span>`
-                      : `<span style="color:${stage.color};">${escapeHtml(stage.name)}</span><span>${escapeHtml(stage.title)}</span>${isStageCleared ? '<span class="mlrn-clear-tag">✅ クリア済</span>' : ''}`
-                  }
-                </h2>
-              </div>
-              ${
-                state.tab === 'comp'
-                  ? ''
-                  : `<div class="mlrn-tabs" role="tablist" style="flex:0 1 auto;">
-                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'learn' ? ' is-active' : ''}" data-action="tab" data-tab="learn">
-                  <span>📖</span><span>① カード</span>
-                </button>
-                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'quiz' ? ' is-active' : ''}" data-action="tab" data-tab="quiz">
-                  <span>🎯</span><span>② テスト</span>
-                </button>
-                <button type="button" role="tab" class="mlrn-tab-btn${state.tab === 'key' ? ' is-active' : ''}" data-action="tab" data-tab="key">
-                  <span>🎹</span><span>③ 電鍵</span>
-                </button>
-              </div>`
-              }
-            </div>
-
-            <div>${tabBodyHtml}</div>
+            ${mainBodyHtml}
           </main>
         </div>
       </div>
     `;
 
     renderToastOnly();
+  }
+
+  // =========================================================
+  // Growth Dashboard Helpers (in-place hover/tap updates)
+  // =========================================================
+  function openGrowthView(focusLevel = null) {
+    if (state.tab === 'comp' && state.ta && state.ta.phase === 'playing') {
+      showToast('⏱️ タイムアタック中は終了してから成長記録を開いてね！');
+      return;
+    }
+    stopPlayAll();
+    stopScheduledCw();
+    stopLiveKeyTone();
+    state.playingChar = null;
+    if (focusLevel && GROWTH_LEVEL_FILTERS.some((f) => f.id === focusLevel)) {
+      state.growthLevel = focusLevel;
+      state.growthSelectedTaIdx = null;
+    }
+    state.growthOpen = true;
+    playSfx('click');
+    render();
+  }
+
+  function closeGrowthView() {
+    if (!state.growthOpen) return;
+    state.growthOpen = false;
+    playSfx('click');
+    render();
+  }
+
+  function updateHeatmapDetailInPlace(dateKey) {
+    const cell = state.growthCache.cellMap?.get(dateKey);
+    if (!cell) return;
+    state.growthSelectedDate = dateKey;
+    const detailEl = container.querySelector('.mlrn-hm-detail');
+    if (detailEl) {
+      detailEl.innerHTML = buildHeatmapDetailHtml(cell);
+    }
+    container.querySelectorAll('.mlrn-hm-cell.is-selected').forEach((el) => {
+      el.classList.remove('is-selected');
+    });
+    const nextEl = container.querySelector(`.mlrn-hm-cell[data-date="${dateKey}"]`);
+    if (nextEl) {
+      nextEl.classList.add('is-selected');
+    }
+  }
+
+  function updateTaPointDetailInPlace(plotIdx) {
+    const list = state.growthCache.plottedEntries || [];
+    if (!Number.isInteger(plotIdx) || plotIdx < 0 || plotIdx >= list.length) return;
+    state.growthSelectedTaIdx = plotIdx;
+    const entry = list[plotIdx];
+    const detailEl = container.querySelector('.mlrn-ta-point-detail');
+    if (detailEl) {
+      detailEl.innerHTML = buildTaPointDetailHtml(entry);
+    }
+    const metricColor =
+      (GROWTH_METRICS.find((m) => m.id === state.growthMetric) || GROWTH_METRICS[0]).color;
+    container.querySelectorAll('.mlrn-chart-dot').forEach((dot) => {
+      const isSel = Number(dot.dataset.dotIdx) === plotIdx;
+      dot.classList.toggle('is-selected', isSel);
+      dot.setAttribute('r', isSel ? '5.8' : '4.2');
+      dot.setAttribute('fill', isSel ? '#ffffff' : metricColor);
+      dot.setAttribute('stroke', isSel ? metricColor : '#ffffff');
+      dot.setAttribute('stroke-width', isSel ? '3' : '1.8');
+    });
+    container.querySelectorAll('.mlrn-ta-hist-row').forEach((row) => {
+      row.classList.toggle('is-selected', Number(row.dataset.idx) === plotIdx);
+    });
   }
 
   // =========================================================
@@ -5349,6 +6253,56 @@ export function mount(container, ctx = {}) {
     if (action === 'exit') {
       playSfx('click');
       ctx.onExit?.();
+      return;
+    }
+    if (action === 'toggle-growth') {
+      if (state.growthOpen) closeGrowthView();
+      else openGrowthView();
+      return;
+    }
+    if (action === 'open-growth') {
+      openGrowthView(btn.dataset.level || 'all');
+      return;
+    }
+    if (action === 'close-growth') {
+      closeGrowthView();
+      return;
+    }
+    if (action === 'growth-metric') {
+      const nextMetric = btn.dataset.metric;
+      if (GROWTH_METRICS.some((m) => m.id === nextMetric)) {
+        state.growthMetric = nextMetric;
+        playSfx('click');
+        render();
+      }
+      return;
+    }
+    if (action === 'growth-level') {
+      const nextLv = btn.dataset.level;
+      if (GROWTH_LEVEL_FILTERS.some((f) => f.id === nextLv)) {
+        state.growthLevel = nextLv;
+        state.growthSelectedTaIdx = null;
+        playSfx('click');
+        render();
+      }
+      return;
+    }
+    if (action === 'growth-go-comp') {
+      state.growthOpen = false;
+      selectTab('comp');
+      return;
+    }
+    if (action === 'hm-select') {
+      if (btn.dataset.date) {
+        updateHeatmapDetailInPlace(btn.dataset.date);
+      }
+      return;
+    }
+    if (action === 'ta-point-select' || action === 'ta-hist-select') {
+      const idx = Number(btn.dataset.idx);
+      if (Number.isInteger(idx) && idx >= 0) {
+        updateTaPointDetailInPlace(idx);
+      }
       return;
     }
     if (action === 'print-cheatsheet') {
@@ -5609,9 +6563,51 @@ export function mount(container, ctx = {}) {
     answerQuiz(inputEl ? inputEl.value : state.quiz?.typedValue || '');
   }
 
+  function handleMouseOver(e) {
+    if (destroyed || !state.growthOpen) return;
+    const hmCell = e.target.closest?.('.mlrn-hm-cell[data-date]');
+    if (hmCell) {
+      if (hmCell.dataset.date !== state.growthSelectedDate) {
+        updateHeatmapDetailInPlace(hmCell.dataset.date);
+      }
+      return;
+    }
+    const chartHit = e.target.closest?.('.mlrn-chart-hit[data-idx]');
+    if (chartHit) {
+      const idx = Number(chartHit.dataset.idx);
+      if (Number.isInteger(idx) && idx !== state.growthSelectedTaIdx) {
+        updateTaPointDetailInPlace(idx);
+      }
+    }
+  }
+
   function handleKeyDown(e) {
     if (destroyed) return;
     if (shouldIgnoreKeyEvent(e)) return;
+
+    if (state.growthOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeGrowthView();
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        const hmCell = e.target?.closest?.('.mlrn-hm-cell[data-date]');
+        if (hmCell) {
+          e.preventDefault();
+          updateHeatmapDetailInPlace(hmCell.dataset.date);
+          return;
+        }
+        const chartHit = e.target?.closest?.('.mlrn-chart-hit[data-idx]');
+        if (chartHit) {
+          e.preventDefault();
+          const idx = Number(chartHit.dataset.idx);
+          if (Number.isInteger(idx)) updateTaPointDetailInPlace(idx);
+          return;
+        }
+      }
+      return;
+    }
 
     if (state.tab === 'key') {
       if (e.code === 'Space') {
@@ -5711,6 +6707,7 @@ export function mount(container, ctx = {}) {
   }
 
   container.addEventListener('click', handleClick);
+  container.addEventListener('mouseover', handleMouseOver);
   container.addEventListener('input', handleInput);
   container.addEventListener('submit', handleSubmit);
   container.addEventListener('pointerdown', handlePointerDown);
@@ -5738,6 +6735,7 @@ export function mount(container, ctx = {}) {
       }
 
       container.removeEventListener('click', handleClick);
+      container.removeEventListener('mouseover', handleMouseOver);
       container.removeEventListener('input', handleInput);
       container.removeEventListener('submit', handleSubmit);
       container.removeEventListener('pointerdown', handlePointerDown);
