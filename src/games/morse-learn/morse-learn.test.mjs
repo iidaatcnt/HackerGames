@@ -95,19 +95,29 @@ import {
   resolveChoiceKeyAction,
   renderGrowthDashboardHtml,
   DEFAULT_COMP_TIMER_MODE,
-  COMP_TIMER_LIMIT_MS,
-  COMP_TIMER_LIMIT_SEC,
-  COMP_TIMER_WARN_REMAIN_MS,
-  COMP_TIMER_DANGER_REMAIN_MS,
+  COMP_LESSON_TIME_LIMIT_MS,
+  COMP_LESSON_TIME_LIMIT_SEC,
+  COMP_LESSON_WARN_REMAIN_MS,
+  COMP_LESSON_DANGER_REMAIN_MS,
+  COMP_LEVEL_THRESHOLDS,
+  COMP_TIMEOUT_BANNER_MESSAGE,
   REACTION_HISTORY_MAX,
   REACTION_SLOW_TOP_N,
+  REACTION_REF_SLOW_N,
   normalizeCompTimerMode,
   toggleCompTimerMode,
+  getCompLevelThresholds,
+  classifyQuestionReaction,
   computeReactionElapsedMs,
-  isCompQuestionTimedOut,
-  getTimerProgressState,
+  computeLessonElapsedMs,
+  isCompLessonTimedOut,
+  getLessonTimerState,
+  formatLessonClock,
+  formatLessonDurationJa,
+  formatLessonDeltaText,
   formatReactionSec,
   formatReactionDeltaText,
+  sanitizeWeakItems,
   summarizeReactionRecords,
   computeReactionComparison,
   recordReactionHistoryEntry,
@@ -1689,7 +1699,7 @@ test('Cheatsheet SVG uses true <circle> for dits and wide horizontal <rect> (app
 });
 
 // =========================================================================
-// 総合テスト「⏱️ 時計スイッチ（反応時間計測＆15秒タイムアップ）」テスト
+// 総合テスト「⏱️ 時計スイッチ（全体3分制限・反応時間計測＆苦手しきい値判定）」テスト
 // =========================================================================
 test('compTimerMode defaults to OFF, toggles cleanly, and stays backward-compatible across legacy saves', () => {
   assert.equal(DEFAULT_COMP_TIMER_MODE, false);
@@ -1744,15 +1754,19 @@ test('compTimerMode defaults to OFF, toggles cleanly, and stays backward-compati
 
   // compTimerMode: true と reactionHistory が他更新処理を通しても消えないこと
   let p = normalizeProgress({ ...legacy, compTimerMode: true });
-  const summary = summarizeReactionRecords([
-    { target: 'F', elapsedMs: 1800, isCorrect: true, replayCount: 1 },
-    { target: 'W', elapsedMs: 1200, isCorrect: true, replayCount: 0 },
-  ]);
+  const summary = summarizeReactionRecords(
+    [
+      { target: 'F', elapsedMs: 1800, isCorrect: true, replayCount: 1 },
+      { target: 'W', elapsedMs: 1200, isCorrect: true, replayCount: 0 },
+    ],
+    { levelId: 'lv1', lessonTotalMs: 42300 }
+  );
   p = recordReactionHistoryEntry(p, {
     levelId: 'lv1',
     wpm: 15,
     accuracy: 100,
     summary,
+    lessonTotalMs: 42300,
     now: new Date(2027, 0, 2, 10, 0),
   });
   p = recordDailyActivity(p, { sessions: 1, actions: 26, now: new Date(2027, 0, 2, 10, 1) });
@@ -1762,173 +1776,368 @@ test('compTimerMode defaults to OFF, toggles cleanly, and stays backward-compati
 
   assert.equal(p.compTimerMode, true);
   assert.equal(p.reactionHistory.length, 1);
+  assert.equal(p.reactionHistory[0].lessonTotalMs, 42300);
+  assert.equal(p.reactionHistory[0].weakCount, 0);
+  assert.equal(p.reactionHistory[0].fastCount, 0);
+  assert.equal(p.reactionHistory[0].weakThresholdMs, 2000);
   assert.equal(p.lv1InputMode, 'qwerty');
 });
 
-test('15-second timeout constants, pre-audio answer 0.00s rule, and amber/red progress thresholds work accurately', () => {
-  assert.equal(COMP_TIMER_LIMIT_MS, 15000);
-  assert.equal(COMP_TIMER_LIMIT_SEC, 15);
-  assert.equal(COMP_TIMER_WARN_REMAIN_MS, 5000);
-  assert.equal(COMP_TIMER_DANGER_REMAIN_MS, 3000);
+test('3-minute lesson-total timer constants, amber (<30s) / red (<10s) thresholds, formatting, and >15s per-question preservation work accurately', () => {
+  assert.equal(COMP_LESSON_TIME_LIMIT_MS, 180000);
+  assert.equal(COMP_LESSON_TIME_LIMIT_SEC, 180);
+  assert.equal(COMP_LESSON_WARN_REMAIN_MS, 30000);
+  assert.equal(COMP_LESSON_DANGER_REMAIN_MS, 10000);
+  assert.equal(REACTION_REF_SLOW_N, 3);
+  assert.equal(
+    COMP_TIMEOUT_BANNER_MESSAGE,
+    '⏱️ 3分経過のため「計測不能（タイムアップ）」として終了しました（記録は保存されません）。離席や割り込み後に再開する場合はレベルを選び直してください。'
+  );
 
   // 初回再生終了前の回答は 0.00 秒
   assert.equal(computeReactionElapsedMs({ audioDoneAtMs: null, nowMs: 5000 }), 0);
   assert.equal(computeReactionElapsedMs({ audioDoneAtMs: undefined, nowMs: 5000 }), 0);
   assert.equal(formatReactionSec(0, 2), '0.00秒');
 
-  // 通常計測・負値防止・上限クランプ
+  // 通常計測・15秒超の単問反応時間も切り詰めず保持・負値防止・180秒上限クランプ
   assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 1000, nowMs: 1680 }), 680);
+  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 1000, nowMs: 23000 }), 22000);
   assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 2000, nowMs: 1500 }), 0);
-  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 1000, nowMs: 25000 }), 15000);
+  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 1000, nowMs: 250000 }), 180000);
 
-  // タイムアップ判定（15.0秒ぴったり以上でタイムアップ）
-  assert.equal(isCompQuestionTimedOut(0), false);
-  assert.equal(isCompQuestionTimedOut(14999), false);
-  assert.equal(isCompQuestionTimedOut(15000), true);
-  assert.equal(isCompQuestionTimedOut(15420), true);
+  // 全体経過時間（タイムアウト検出のため未クランプ）
+  assert.equal(computeLessonElapsedMs({ lessonStartedAtMs: null, nowMs: 5000 }), 0);
+  assert.equal(computeLessonElapsedMs({ lessonStartedAtMs: 1000, nowMs: 190000 }), 189000);
 
-  // 残り目安バーのトーン遷移（残り5秒未満でアンバー・3秒未満で赤）
-  const s0 = getTimerProgressState(0);
+  // タイムアップ判定（180.0秒ぴったり以上で計測不能）
+  assert.equal(isCompLessonTimedOut(0), false);
+  assert.equal(isCompLessonTimedOut(179999), false);
+  assert.equal(isCompLessonTimedOut(180000), true);
+  assert.equal(isCompLessonTimedOut(185000), true);
+
+  // フォーマット検証
+  assert.equal(formatLessonClock(0, 'floor'), '0:00');
+  assert.equal(formatLessonClock(42900, 'floor'), '0:42');
+  assert.equal(formatLessonClock(137100, 'ceil'), '2:18');
+  assert.equal(formatLessonClock(180000, 'floor'), '3:00');
+  assert.equal(formatLessonDurationJa(45200), '45.2秒');
+  assert.equal(formatLessonDurationJa(59950), '1分00秒');
+  assert.equal(formatLessonDurationJa(78000), '1分18秒');
+  assert.equal(formatLessonDeltaText(-4200), '▼4.2秒速く！');
+  assert.equal(formatLessonDeltaText(3100), '▲+3.1秒');
+  assert.equal(formatLessonDeltaText(0), '±0.0秒');
+  assert.equal(formatLessonDeltaText(null), '');
+
+  // 残り目安バーのトーン遷移（残り30秒未満でアンバー・10秒未満で赤）
+  const s0 = getLessonTimerState(0);
   assert.equal(s0.tone, 'normal');
   assert.equal(s0.remainingPct, 100);
-  assert.equal(s0.elapsedSecText, '0.0');
-  assert.equal(s0.remainingSecText, '15.0');
+  assert.equal(s0.elapsedClockText, '0:00');
+  assert.equal(s0.limitClockText, '3:00');
+  assert.equal(s0.remainingClockText, '3:00');
   assert.equal(s0.isTimedOut, false);
 
-  const sNormalEdge = getTimerProgressState(10000); // 残りちょうど5.0秒
-  assert.equal(sNormalEdge.tone, 'normal');
-  assert.equal(sNormalEdge.remainingMs, 5000);
+  const sMid = getLessonTimerState(42000);
+  assert.equal(sMid.tone, 'normal');
+  assert.equal(sMid.elapsedClockText, '0:42');
+  assert.equal(sMid.remainingClockText, '2:18');
 
-  const sWarn = getTimerProgressState(10001); // 残り4.999秒 < 5秒
+  const sNormalEdge = getLessonTimerState(150000); // 残りちょうど30.0秒
+  assert.equal(sNormalEdge.tone, 'normal');
+  assert.equal(sNormalEdge.remainingMs, 30000);
+
+  const sWarn = getLessonTimerState(150001); // 残り29.999秒 < 30秒
   assert.equal(sWarn.tone, 'warn');
   assert.equal(sWarn.isTimedOut, false);
 
-  const sWarnEdge = getTimerProgressState(12000); // 残りちょうど3.0秒
+  const sWarnEdge = getLessonTimerState(170000); // 残りちょうど10.0秒
   assert.equal(sWarnEdge.tone, 'warn');
 
-  const sDanger = getTimerProgressState(12001); // 残り2.999秒 < 3秒
+  const sDanger = getLessonTimerState(170001); // 残り9.999秒 < 10秒
   assert.equal(sDanger.tone, 'danger');
   assert.equal(sDanger.isTimedOut, false);
 
-  const sTimeout = getTimerProgressState(15000);
+  const sTimeout = getLessonTimerState(180000);
   assert.equal(sTimeout.tone, 'danger');
   assert.equal(sTimeout.remainingPct, 0);
   assert.equal(sTimeout.isTimedOut, true);
 });
 
-test('summarizeReactionRecords, slow-top-5 sort, previous comparison, and fastest badge compute accurately', () => {
-  const records = [
-    { target: 'A', elapsedMs: 500, isCorrect: true, replayCount: 0 },
-    { target: 'F', elapsedMs: 2800, isCorrect: true, replayCount: 1 },
-    { target: 'W', elapsedMs: 2800, isCorrect: false, replayCount: 2 },
-    { target: 'P', elapsedMs: 3400, isCorrect: true, replayCount: 1 },
-    { target: 'Q', elapsedMs: 2100, isCorrect: false, replayCount: 0 },
-    { target: 'Y', elapsedMs: 1900, isCorrect: true, replayCount: 0 },
-    { target: 'E', elapsedMs: 320, isCorrect: true, replayCount: 0 },
+test('Level-specific fast / normal / weak / priority thresholds classify Lv.1-Lv.4 and always mark incorrect answers weak', () => {
+  // Threshold table sanity
+  assert.equal(getCompLevelThresholds('lv1').fastMaxMs, 1000);
+  assert.equal(getCompLevelThresholds('lv1').weakMinMs, 2000);
+  assert.equal(getCompLevelThresholds('lv1').priorityMinMs, 5000);
+  assert.equal(getCompLevelThresholds('lv2').fastMaxMs, 1500);
+  assert.equal(getCompLevelThresholds('lv2').weakMinMs, 3000);
+  assert.equal(getCompLevelThresholds('lv2').priorityMinMs, 6000);
+  assert.equal(getCompLevelThresholds('lv3').fastMaxMs, 1500);
+  assert.equal(getCompLevelThresholds('lv3').weakMinMs, 3000);
+  assert.equal(getCompLevelThresholds('lv3').priorityMinMs, 6000);
+  assert.equal(getCompLevelThresholds('lv4').fastMaxMs, 2500);
+  assert.equal(getCompLevelThresholds('lv4').weakMinMs, 5000);
+  assert.equal(getCompLevelThresholds('lv4').priorityMinMs, 8000);
+  assert.equal(COMP_LEVEL_THRESHOLDS.lv1.weakLabel, '2.0秒以上またはミス');
+
+  const cases = [
+    // Lv.1 (1s / 2s / 5s)
+    { levelId: 'lv1', elapsedMs: 999, isCorrect: true, tier: 'fast', priority: false, badge: '⚡ 1.00秒' },
+    { levelId: 'lv1', elapsedMs: 1000, isCorrect: true, tier: 'normal', priority: false, badge: '1.00秒' },
+    { levelId: 'lv1', elapsedMs: 1999, isCorrect: true, tier: 'normal', priority: false, badge: '2.00秒' },
+    { levelId: 'lv1', elapsedMs: 2000, isCorrect: true, tier: 'weak', priority: false, badge: '🐢 2.00秒' },
+    { levelId: 'lv1', elapsedMs: 4999, isCorrect: true, tier: 'weak', priority: false, badge: '🐢 5.00秒' },
+    { levelId: 'lv1', elapsedMs: 5000, isCorrect: true, tier: 'weak', priority: true, tag: '要重点', badge: '🐢 5.00秒' },
+    { levelId: 'lv1', elapsedMs: 400, isCorrect: false, tier: 'weak', priority: true, tag: 'ミス', badge: '🐢 0.40秒' },
+
+    // Lv.2 & Lv.3 (1.5s / 3s / 6s)
+    { levelId: 'lv2', elapsedMs: 1499, isCorrect: true, tier: 'fast', priority: false },
+    { levelId: 'lv2', elapsedMs: 1500, isCorrect: true, tier: 'normal', priority: false },
+    { levelId: 'lv2', elapsedMs: 2999, isCorrect: true, tier: 'normal', priority: false },
+    { levelId: 'lv2', elapsedMs: 3000, isCorrect: true, tier: 'weak', priority: false },
+    { levelId: 'lv2', elapsedMs: 5999, isCorrect: true, tier: 'weak', priority: false },
+    { levelId: 'lv2', elapsedMs: 6000, isCorrect: true, tier: 'weak', priority: true, tag: '要重点' },
+    { levelId: 'lv2', elapsedMs: 800, isCorrect: false, tier: 'weak', priority: true, tag: 'ミス' },
+
+    { levelId: 'lv3', elapsedMs: 1499, isCorrect: true, tier: 'fast', priority: false },
+    { levelId: 'lv3', elapsedMs: 1500, isCorrect: true, tier: 'normal', priority: false },
+    { levelId: 'lv3', elapsedMs: 2999, isCorrect: true, tier: 'normal', priority: false },
+    { levelId: 'lv3', elapsedMs: 3000, isCorrect: true, tier: 'weak', priority: false },
+    { levelId: 'lv3', elapsedMs: 5999, isCorrect: true, tier: 'weak', priority: false },
+    { levelId: 'lv3', elapsedMs: 6000, isCorrect: true, tier: 'weak', priority: true, tag: '要重点' },
+    { levelId: 'lv3', elapsedMs: 900, isCorrect: false, tier: 'weak', priority: true, tag: 'ミス' },
+
+    // Lv.4 (2.5s / 5s / 8s)
+    { levelId: 'lv4', elapsedMs: 2499, isCorrect: true, tier: 'fast', priority: false },
+    { levelId: 'lv4', elapsedMs: 2500, isCorrect: true, tier: 'normal', priority: false },
+    { levelId: 'lv4', elapsedMs: 4999, isCorrect: true, tier: 'normal', priority: false },
+    { levelId: 'lv4', elapsedMs: 5000, isCorrect: true, tier: 'weak', priority: false },
+    { levelId: 'lv4', elapsedMs: 7999, isCorrect: true, tier: 'weak', priority: false },
+    { levelId: 'lv4', elapsedMs: 8000, isCorrect: true, tier: 'weak', priority: true, tag: '要重点' },
+    { levelId: 'lv4', elapsedMs: 1200, isCorrect: false, tier: 'weak', priority: true, tag: 'ミス' },
   ];
-  const sum = summarizeReactionRecords(records, { slowLimit: REACTION_SLOW_TOP_N });
-  assert.equal(sum.count, 7);
-  assert.equal(sum.totalMs, 13820);
-  assert.equal(sum.avgMs, Math.round(13820 / 7));
-  assert.equal(sum.minMs, 320);
-  assert.equal(sum.maxMs, 3400);
-  assert.equal(sum.slowItems.length, 5);
-  // 遅い順、同タイムはミス優先（W が F より先）
-  assert.deepEqual(
-    sum.slowItems.map((x) => x.target),
-    ['P', 'W', 'F', 'Q', 'Y']
-  );
 
-  // 前回比＆最速記録更新（レベルごとに独立比較）
-  const baseMs = new Date(2027, 0, 2, 12, 0, 0).getTime();
-  const cmpFirst = computeReactionComparison([], 'lv1', 1800);
-  assert.equal(cmpFirst.prevRun, null);
-  assert.equal(cmpFirst.hadPreviousBest, false);
-  assert.equal(cmpFirst.isNewFastest, true);
-  assert.equal(cmpFirst.deltaVsPrevMs, null);
-
-  let hist = [
-    {
-      at: baseMs,
-      dateKey: '2027-01-02',
-      level: 'lv1',
-      wpm: 15,
-      avgMs: 1800,
-      minMs: 700,
-      maxMs: 3200,
-      totalMs: 46800,
-      accuracy: 92,
-      count: 26,
-      slowItems: [],
-    },
-  ];
-  const cmpFaster = computeReactionComparison(hist, 'lv1', 1450);
-  assert.equal(cmpFaster.isNewFastest, true);
-  assert.equal(cmpFaster.deltaVsPrevMs, -350);
-  assert.equal(formatReactionDeltaText(cmpFaster.deltaVsPrevMs), '▼0.35秒速く！');
-
-  // 別レベル lv2 は lv1 と比較しない
-  const cmpLv2 = computeReactionComparison(hist, 'lv2', 2600);
-  assert.equal(cmpLv2.prevRun, null);
-  assert.equal(cmpLv2.isNewFastest, true);
-
-  hist = [
-    ...hist,
-    {
-      at: baseMs + 60000,
-      dateKey: '2027-01-02',
-      level: 'lv1',
-      wpm: 15,
-      avgMs: 1450,
-      minMs: 500,
-      maxMs: 2800,
-      totalMs: 37700,
-      accuracy: 96,
-      count: 26,
-      slowItems: [],
-    },
-  ];
-  const cmpSlower = computeReactionComparison(hist, 'lv1', 1650);
-  assert.equal(cmpSlower.isNewFastest, false);
-  assert.equal(cmpSlower.deltaVsPrevMs, 200);
-  assert.equal(formatReactionDeltaText(cmpSlower.deltaVsPrevMs), '▲+0.20秒');
-  assert.equal(formatReactionDeltaText(0), '±0.00秒');
+  for (const c of cases) {
+    const res = classifyQuestionReaction({
+      levelId: c.levelId,
+      elapsedMs: c.elapsedMs,
+      isCorrect: c.isCorrect,
+    });
+    assert.equal(res.tier, c.tier, `${c.levelId} ${c.elapsedMs}ms ok=${c.isCorrect} tier`);
+    assert.equal(res.isWeak, c.tier === 'weak');
+    assert.equal(res.isHighPriority, c.priority);
+    if (c.tag) assert.equal(res.priorityTag, c.tag);
+    if (c.badge) assert.equal(res.badgeText, c.badge);
+  }
 });
 
-test('reactionHistory enforces 200-entry cap, validates schema, and renders 0/1/35-point SVGs and growth section', () => {
-  const baseMs = new Date(2027, 0, 1, 9, 0, 0).getTime();
-  let p = normalizeProgress({ compTimerMode: true });
+test('summarizeReactionRecords computes tier breakdown, ALL sorted weak items, 0-weak top-3 fallback, and lesson/avg comparisons', () => {
+  const records = [
+    { target: 'CAT', elapsedMs: 800, isCorrect: true, replayCount: 0 },   // fast (<1.5s)
+    { target: 'DOG', elapsedMs: 2100, isCorrect: true, replayCount: 0 },  // normal
+    { target: 'WEB', elapsedMs: 3200, isCorrect: true, replayCount: 1 },  // weak
+    { target: 'FOX', elapsedMs: 3200, isCorrect: false, replayCount: 2 }, // weak (wrong prioritized on tie!)
+    { target: 'JAM', elapsedMs: 6500, isCorrect: true, replayCount: 1 },  // weak + priority (要重点)
+    { target: 'SKY', elapsedMs: 1100, isCorrect: false, replayCount: 0 }, // weak + priority (ミス)
+    { target: 'SUN', elapsedMs: 4100, isCorrect: true, replayCount: 0 },  // weak
+    { target: 'OLD', elapsedMs: 3800, isCorrect: true, replayCount: 0 },  // weak
+    { target: 'ICE', elapsedMs: 16000, isCorrect: true, replayCount: 2 }, // weak > 15s preserved!
+  ];
+  const sum = summarizeReactionRecords(records, {
+    levelId: 'lv2',
+    lessonTotalMs: 78200,
+    slowLimit: REACTION_SLOW_TOP_N,
+  });
+  assert.equal(sum.count, 9);
+  assert.equal(sum.lessonTotalMs, 78200);
+  assert.equal(sum.fastCount, 1);
+  assert.equal(sum.normalCount, 1);
+  assert.equal(sum.weakCount, 7);
+  assert.equal(sum.priorityWeakCount, 4); // ICE (16s), JAM (6.5s), FOX (wrong), SKY (wrong)
+  assert.equal(sum.maxMs, 16000);
+  assert.equal(sum.weakThresholdMs, 3000);
+  // 全7件が返り、遅い順・同タイムはミス優先（FOX が WEB より先）
+  assert.deepEqual(
+    sum.weakItems.map((x) => x.target),
+    ['ICE', 'JAM', 'SUN', 'OLD', 'FOX', 'WEB', 'SKY']
+  );
+  assert.equal(sum.weakItems[0].isPriorityTime, true);
+  assert.equal(sum.weakItems[0].priorityTag, '要重点');
+  assert.equal(sum.weakItems[6].priorityTag, 'ミス');
+  assert.equal(sum.slowItems.length, 5);
 
-  // 215件保存して最新200件上限を確認
+  // 苦手ゼロ時の祝賀データ + 上位3件参考リスト
+  const zeroWeakSum = summarizeReactionRecords(
+    [
+      { target: 'A', elapsedMs: 400, isCorrect: true, replayCount: 0 },
+      { target: 'B', elapsedMs: 900, isCorrect: true, replayCount: 0 },
+      { target: 'C', elapsedMs: 1500, isCorrect: true, replayCount: 0 },
+      { target: 'D', elapsedMs: 1200, isCorrect: true, replayCount: 0 },
+      { target: 'E', elapsedMs: 1800, isCorrect: true, replayCount: 0 },
+    ],
+    { levelId: 'lv1', lessonTotalMs: 32000 }
+  );
+  assert.equal(zeroWeakSum.weakCount, 0);
+  assert.equal(zeroWeakSum.fastCount, 2);
+  assert.equal(zeroWeakSum.normalCount, 3);
+  assert.deepEqual(zeroWeakSum.weakItems, []);
+  assert.deepEqual(
+    zeroWeakSum.referenceSlowItems.map((x) => x.target),
+    ['E', 'C', 'D']
+  );
+
+  // 前回比＆最速記録更新（旧 PR #14 エントリの lessonTotalMs: null を全体比較から除外）
+  const baseMs = new Date(2027, 0, 2, 12, 0, 0).getTime();
+  const legacyEntry = {
+    at: baseMs,
+    dateKey: '2027-01-02',
+    level: 'lv1',
+    wpm: 15,
+    avgMs: 1800,
+    minMs: 700,
+    maxMs: 3200,
+    totalMs: 46800,
+    accuracy: 92,
+    count: 26,
+    slowItems: [{ target: 'Q', elapsedMs: 3200, isCorrect: true, replayCount: 1 }],
+  };
+  const cmpAfterLegacy = computeReactionComparison([legacyEntry], 'lv1', 1500, {
+    currentLessonTotalMs: 65000,
+  });
+  assert.equal(cmpAfterLegacy.prevRun.avgMs, 1800);
+  assert.equal(cmpAfterLegacy.deltaVsPrevMs, -300);
+  assert.equal(cmpAfterLegacy.isNewFastest, true);
+  assert.equal(cmpAfterLegacy.prevLessonRun, null);
+  assert.equal(cmpAfterLegacy.isNewFastestLesson, true);
+  assert.equal(cmpAfterLegacy.lessonDeltaVsPrevMs, null);
+
+  const v2Entry = {
+    ...legacyEntry,
+    at: baseMs + 60000,
+    avgMs: 1500,
+    lessonTotalMs: 65000,
+    weakCount: 2,
+    fastCount: 10,
+    weakThresholdMs: 2000,
+    weakItems: [],
+  };
+  const cmpFasterLesson = computeReactionComparison([legacyEntry, v2Entry], 'lv1', 1600, {
+    currentLessonTotalMs: 58000,
+  });
+  assert.equal(cmpFasterLesson.isNewFastest, false);
+  assert.equal(cmpFasterLesson.deltaVsPrevMs, 100);
+  assert.equal(cmpFasterLesson.isNewFastestLesson, true);
+  assert.equal(cmpFasterLesson.lessonDeltaVsPrevMs, -7000);
+  assert.equal(formatLessonDeltaText(cmpFasterLesson.lessonDeltaVsPrevMs), '▼7.0秒速く！');
+});
+
+test('reactionHistory enforces 200-entry cap, keeps full backward compatibility with PR #14 entries, and renders Growth dashboard SVGs cleanly', () => {
+  const baseMs = new Date(2027, 0, 1, 9, 0, 0).getTime();
+  // 先頭に PR #14 旧形式エントリを混ぜる（lessonTotalMs / weakCount / fastCount / weakThresholdMs / weakItems なし）
+  const legacyPr14 = {
+    at: baseMs,
+    dateKey: '2027-01-01',
+    level: 'lv1',
+    wpm: 15,
+    avgMs: 2400,
+    minMs: 900,
+    maxMs: 4100,
+    totalMs: 62400,
+    accuracy: 88,
+    count: 26,
+    slowItems: [{ target: 'Z', elapsedMs: 4100, isCorrect: false, replayCount: 2 }],
+  };
+  let p = normalizeProgress({ compTimerMode: true, reactionHistory: [legacyPr14] });
+  assert.equal(p.reactionHistory.length, 1);
+  assert.equal(p.reactionHistory[0].lessonTotalMs, null);
+  assert.equal(p.reactionHistory[0].weakCount, null);
+  assert.equal(p.reactionHistory[0].weakItems, null);
+
+  // 旧形式エントリ単体で詳細HTML＆Growth画面が安全に描画されること
+  const legacyDetail = buildReactionPointDetailHtml(p.reactionHistory[0]);
+  assert.match(legacyDetail, /合計/);
+  assert.match(legacyDetail, /平均/);
+  assert.doesNotMatch(legacyDetail, /NaN|Infinity|null/);
+
+  const legacyDash = renderGrowthDashboardHtml({ progress: p, reactionLevelFilter: 'lv1' });
+  assert.match(legacyDash.html, /最新全体タイム/);
+  assert.match(legacyDash.html, /新3分計測で記録/);
+  assert.match(legacyDash.html, /新計測で苦手数集計/);
+  assert.match(legacyDash.html, /🔊 Z/); // slowItems フォールバック
+  assert.doesNotMatch(legacyDash.html, /NaN|Infinity/);
+
+  // 215件の新形式エントリを追加して200件上限を確認
   for (let i = 1; i <= 215; i++) {
     const isLv2 = i % 4 === 0;
-    const summary = summarizeReactionRecords([
-      { target: isLv2 ? 'CAT' : 'F', elapsedMs: Math.max(400, 3200 - i * 8), isCorrect: i % 3 !== 0, replayCount: i % 2 },
-      { target: isLv2 ? 'WEB' : 'W', elapsedMs: Math.max(300, 2600 - i * 6), isCorrect: true, replayCount: 0 },
-    ]);
+    const lvId = isLv2 ? 'lv2' : 'lv1';
+    const lessonTotalMs = 95000 - i * 150;
+    const summary = summarizeReactionRecords(
+      [
+        { target: isLv2 ? 'CAT' : 'F', elapsedMs: Math.max(400, 3800 - i * 10), isCorrect: i % 3 !== 0, replayCount: i % 2 },
+        { target: isLv2 ? 'WEB' : 'W', elapsedMs: Math.max(300, 2600 - i * 6), isCorrect: true, replayCount: 0 },
+      ],
+      { levelId: lvId, lessonTotalMs }
+    );
     p = recordReactionHistoryEntry(p, {
-      levelId: isLv2 ? 'lv2' : 'lv1',
+      levelId: lvId,
       wpm: 15,
       accuracy: 85 + (i % 16),
       summary,
+      lessonTotalMs,
       now: baseMs + i * 60000,
     });
   }
   assert.equal(p.reactionHistory.length, REACTION_HISTORY_MAX);
   assert.equal(p.reactionHistory.length, 200);
 
-  // 全必須フィールドの存在確認
+  // 全必須フィールド＋新フィールドの存在確認
   const latest = p.reactionHistory[199];
-  for (const field of ['at', 'dateKey', 'level', 'wpm', 'avgMs', 'minMs', 'maxMs', 'totalMs', 'accuracy', 'count', 'slowItems']) {
+  for (const field of [
+    'at',
+    'dateKey',
+    'level',
+    'wpm',
+    'avgMs',
+    'minMs',
+    'maxMs',
+    'totalMs',
+    'accuracy',
+    'count',
+    'slowItems',
+    'lessonTotalMs',
+    'weakCount',
+    'fastCount',
+    'weakThresholdMs',
+    'weakItems',
+  ]) {
     assert.ok(field in latest, `Missing reactionHistory field: ${field}`);
   }
-  // 最古は #16 が残っている
   assert.equal(p.reactionHistory[0].at, baseMs + 16 * 60000);
   assert.equal(latest.at, baseMs + 215 * 60000);
 
-  // レベル絞り込み
-  const lv2Only = filterReactionHistory(p.reactionHistory, 'lv2');
-  assert.ok(lv2Only.length > 0 && lv2Only.every((e) => e.level === 'lv2'));
+  // Sanitize weakItems preserves isHighPriority & 0-weak empty array
+  const cleanZero = sanitizeWeakItems([]);
+  assert.deepEqual(cleanZero, []);
+  const normZero = normalizeProgress({
+    reactionHistory: [
+      {
+        ...legacyPr14,
+        at: baseMs + 5000,
+        lessonTotalMs: 52000,
+        weakCount: 0,
+        fastCount: 20,
+        weakThresholdMs: 2000,
+        weakItems: [],
+      },
+    ],
+  });
+  const sumZero = summarizeReactionHistory(normZero.reactionHistory);
+  assert.equal(sumZero.latestWeakEntry.weakCount, 0);
+  assert.equal(sumZero.weakMeasuredCount, 1);
+  assert.deepEqual(sumZero.topWeakItems, []);
+  const dashZeroWeak = renderGrowthDashboardHtml({ progress: normZero, reactionLevelFilter: 'lv1' });
+  assert.match(dashZeroWeak.html, /0問 🎉/);
+  assert.match(dashZeroWeak.html, /苦手文字ゼロ/);
+  assert.doesNotMatch(dashZeroWeak.html, /NaN|Infinity/);
 
   // 0件 SVG & Growth HTML
   const c0 = renderReactionProgressChartSvg([]);
@@ -1936,7 +2145,7 @@ test('reactionHistory enforces 200-entry cap, validates schema, and renders 0/1/
   assert.equal(c0.selectedIdx, -1);
   const dash0 = renderGrowthDashboardHtml({ progress: normalizeProgress({}) });
   assert.match(dash0.html, /反応スピード推移（時計モード）/);
-  assert.match(dash0.html, /総合テスト（時計モード）の記録はまだありません/);
+  assert.match(dash0.html, /全体3分制限/);
   assert.doesNotMatch(dash0.html, /NaN|Infinity/);
 
   // 1件 SVG & Growth HTML（NaN/Infinityゼロ）
@@ -1946,22 +2155,17 @@ test('reactionHistory enforces 200-entry cap, validates schema, and renders 0/1/
   assert.match(c1.svgHtml, /低いほど速い/);
   assert.doesNotMatch(c1.svgHtml, /NaN|Infinity/);
   const detail1 = buildReactionPointDetailHtml(latest);
+  assert.match(detail1, /全体/);
   assert.match(detail1, /平均/);
   assert.match(detail1, /最速/);
-
-  const dash1 = renderGrowthDashboardHtml({
-    progress: { ...normalizeProgress({}), reactionHistory: [latest] },
-    reactionLevelFilter: 'all',
-  });
-  assert.match(dash1.html, /もう1回「時計ON」で完走すると折れ線グラフ/);
-  assert.doesNotMatch(dash1.html, /NaN|Infinity/);
+  assert.match(detail1, /苦手/);
 
   // 35件（最新30件描画・全体から自己最速＆苦手文字まとめ集計）
   const thirtyFive = filterReactionHistory(p.reactionHistory, 'lv1').slice(-35);
   const sum35 = summarizeReactionHistory(thirtyFive);
   assert.equal(sum35.count, 35);
   assert.ok(sum35.fastestEntry);
-  assert.ok(sum35.topWeakItems.length > 0);
+  assert.ok(sum35.fastestLessonEntry);
   const c35 = renderReactionProgressChartSvg(thirtyFive, { maxPoints: 30 });
   assert.equal(c35.plottedEntries.length, 30);
   assert.equal(c35.totalCount, 35);
@@ -1971,14 +2175,21 @@ test('reactionHistory enforces 200-entry cap, validates schema, and renders 0/1/
   assert.match(c35.svgHtml, /data-action="reaction-point-select"/);
   assert.doesNotMatch(c35.svgHtml, /NaN|Infinity/);
 
-  const dash35 = renderGrowthDashboardHtml({
-    progress: p,
-    reactionLevelFilter: 'lv1',
+  // 混在履歴（旧 PR #14 + 新形式）で Growth 画面が描画できること
+  const mixedProgress = normalizeProgress({
+    reactionHistory: [
+      legacyPr14,
+      ...p.reactionHistory.slice(-10),
+    ],
   });
-  assert.match(dash35.html, /直近の苦手文字まとめ/);
-  assert.match(dash35.html, /data-action="preview-char"/);
-  assert.match(dash35.html, /直近30件を表示中/);
-  assert.doesNotMatch(dash35.html, /NaN|Infinity/);
+  const dashMixed = renderGrowthDashboardHtml({
+    progress: mixedProgress,
+    reactionLevelFilter: 'all',
+  });
+  assert.match(dashMixed.html, /最新全体タイム/);
+  assert.match(dashMixed.html, /苦手数サマリー/);
+  assert.match(dashMixed.html, /data-action="preview-char"/);
+  assert.doesNotMatch(dashMixed.html, /NaN|Infinity/);
 });
 
 // =========================================================================
@@ -1998,6 +2209,9 @@ test('Comprehensive Test level selection enters ready state with zero questions,
     assert.equal(ready.levelId, lv.id);
     assert.deepEqual(ready.questions, [], `${lv.id} ready session must hide Q1 questions`);
     assert.equal(ready.firstAudioCompleted, false);
+    assert.equal(ready.lessonStartedAtMs, null);
+    assert.equal(ready.lessonElapsedMs, 0);
+    assert.equal(ready.lessonTotalMs, null);
     assert.equal(ready.audioDoneAtMs, null);
     assert.equal(ready.currentElapsedMs, 0);
     assert.equal(ready.pausedElapsedMs, null);
@@ -2012,7 +2226,7 @@ test('Comprehensive Test level selection enters ready state with zero questions,
     assert.equal(sumOn.questionCountText, lv.id === 'lv1' ? '全26問' : '全10問');
     assert.equal(sumOn.wpmText, '15 WPM');
     assert.equal(sumOn.isTimerOn, true);
-    assert.equal(sumOn.clockStatusText, '時計 ON（1問15秒制限・反応時間を計測）');
+    assert.equal(sumOn.clockStatusText, '時計 ON：全体3分制限（超過時は計測不能）');
 
     const sumOff = getComprehensiveReadySummary({
       level: lv,
@@ -2087,7 +2301,7 @@ test('Toggling clock mode, Lv.1 input mode, and WPM while ready updates summary 
   });
   assert.equal(summary.wpmText, '20 WPM');
   assert.equal(summary.answerModeText, 'フルキーボード（QWERTY）');
-  assert.equal(summary.clockStatusText, '時計 ON（1問15秒制限・反応時間を計測）');
+  assert.equal(summary.clockStatusText, '時計 ON：全体3分制限（超過時は計測不能）');
 
   // Once started, updateComprehensiveReadySettings must not alter the active session
   const startedRes = beginComprehensiveQuizSession(session, { level: lv1 });
@@ -2178,14 +2392,17 @@ test('beginComprehensiveQuizSession transitions cleanly to active play once and 
       timerEnabled: true,
       lv1InputMode: lv.id === 'lv1' ? 'qwerty' : 'choice',
     });
-    const first = beginComprehensiveQuizSession(ready, { level: lv });
+    const first = beginComprehensiveQuizSession(ready, { level: lv, nowMs: 1234567 });
     assert.equal(first.startedNow, true);
     assert.equal(first.session.started, true);
     assert.equal(first.session.finished, false);
     assert.equal(first.session.wpm, 20);
     assert.equal(first.session.timerEnabled, true);
     assert.equal(first.session.questions.length, lv.count);
-    // Reaction timer must stay unarmed until Q1 initial audio playback completes
+    // Lesson-total 3-min timer arms at Start; per-question reaction timer stays unarmed until Q1 initial audio finishes
+    assert.equal(first.session.lessonStartedAtMs, 1234567);
+    assert.equal(first.session.lessonElapsedMs, 0);
+    assert.equal(first.session.lessonTotalMs, null);
     assert.equal(first.session.firstAudioCompleted, false);
     assert.equal(first.session.audioDoneAtMs, null);
     assert.equal(first.session.currentElapsedMs, 0);
@@ -2195,6 +2412,44 @@ test('beginComprehensiveQuizSession transitions cleanly to active play once and 
     assert.equal(second.startedNow, false);
     assert.equal(second.session, first.session);
   }
+});
+
+test('Timeout produces zero saved records and keeps existing reactionHistory untouched', () => {
+  const existingEntry = {
+    at: new Date(2027, 0, 2, 10, 0).getTime(),
+    dateKey: '2027-01-02',
+    level: 'lv1',
+    wpm: 15,
+    avgMs: 1400,
+    minMs: 700,
+    maxMs: 2600,
+    totalMs: 36400,
+    accuracy: 92,
+    count: 26,
+    slowItems: [],
+    lessonTotalMs: 55000,
+    weakCount: 2,
+    fastCount: 12,
+    weakThresholdMs: 2000,
+    weakItems: [],
+  };
+  const progressBefore = normalizeProgress({
+    compTimerMode: true,
+    reactionHistory: [existingEntry],
+  });
+  // Simulating timeout path: recordReactionHistoryEntry is called with null summary (or skipped entirely)
+  const afterSkipped = recordReactionHistoryEntry(progressBefore, {
+    levelId: 'lv2',
+    wpm: 15,
+    accuracy: 0,
+    summary: null,
+  });
+  assert.equal(afterSkipped.reactionHistory.length, 1);
+  assert.equal(afterSkipped.reactionHistory[0].at, existingEntry.at);
+  assert.equal(isCompLessonTimedOut(180000), true);
+  assert.match(COMP_TIMEOUT_BANNER_MESSAGE, /計測不能（タイムアップ）/);
+  assert.match(COMP_TIMEOUT_BANNER_MESSAGE, /記録は保存されません/);
+  assert.match(COMP_TIMEOUT_BANNER_MESSAGE, /レベルを選び直してください/);
 });
 
 test('retryComprehensiveQuizSession returns finished Lv.1-Lv.4 quiz to ready screen without auto-start', () => {

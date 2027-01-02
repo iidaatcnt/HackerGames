@@ -61,19 +61,29 @@ import {
   DEFAULT_LV1_INPUT_MODE,
   normalizeLv1InputMode,
   DEFAULT_COMP_TIMER_MODE,
-  COMP_TIMER_LIMIT_MS,
-  COMP_TIMER_LIMIT_SEC,
-  COMP_TIMER_WARN_REMAIN_MS,
-  COMP_TIMER_DANGER_REMAIN_MS,
+  COMP_LESSON_TIME_LIMIT_MS,
+  COMP_LESSON_TIME_LIMIT_SEC,
+  COMP_LESSON_WARN_REMAIN_MS,
+  COMP_LESSON_DANGER_REMAIN_MS,
+  COMP_LEVEL_THRESHOLDS,
+  COMP_TIMEOUT_BANNER_MESSAGE,
   REACTION_HISTORY_MAX,
   REACTION_SLOW_TOP_N,
+  REACTION_REF_SLOW_N,
   normalizeCompTimerMode,
   toggleCompTimerMode,
+  getCompLevelThresholds,
+  classifyQuestionReaction,
   computeReactionElapsedMs,
-  isCompQuestionTimedOut,
-  getTimerProgressState,
+  computeLessonElapsedMs,
+  isCompLessonTimedOut,
+  getLessonTimerState,
+  formatLessonClock,
+  formatLessonDurationJa,
+  formatLessonDeltaText,
   formatReactionSec,
   formatReactionDeltaText,
+  sanitizeWeakItems,
   summarizeReactionRecords,
   computeReactionComparison,
   recordReactionHistoryEntry,
@@ -156,19 +166,29 @@ export {
   DEFAULT_LV1_INPUT_MODE,
   normalizeLv1InputMode,
   DEFAULT_COMP_TIMER_MODE,
-  COMP_TIMER_LIMIT_MS,
-  COMP_TIMER_LIMIT_SEC,
-  COMP_TIMER_WARN_REMAIN_MS,
-  COMP_TIMER_DANGER_REMAIN_MS,
+  COMP_LESSON_TIME_LIMIT_MS,
+  COMP_LESSON_TIME_LIMIT_SEC,
+  COMP_LESSON_WARN_REMAIN_MS,
+  COMP_LESSON_DANGER_REMAIN_MS,
+  COMP_LEVEL_THRESHOLDS,
+  COMP_TIMEOUT_BANNER_MESSAGE,
   REACTION_HISTORY_MAX,
   REACTION_SLOW_TOP_N,
+  REACTION_REF_SLOW_N,
   normalizeCompTimerMode,
   toggleCompTimerMode,
+  getCompLevelThresholds,
+  classifyQuestionReaction,
   computeReactionElapsedMs,
-  isCompQuestionTimedOut,
-  getTimerProgressState,
+  computeLessonElapsedMs,
+  isCompLessonTimedOut,
+  getLessonTimerState,
+  formatLessonClock,
+  formatLessonDurationJa,
+  formatLessonDeltaText,
   formatReactionSec,
   formatReactionDeltaText,
+  sanitizeWeakItems,
   summarizeReactionRecords,
   computeReactionComparison,
   recordReactionHistoryEntry,
@@ -880,12 +900,16 @@ export function createComprehensiveReadySession({
     inputMode: lv.inputMode || 'choice',
     lv1InputMode: normalizeLv1InputMode(lv1InputMode),
     timerEnabled: normalizeCompTimerMode(timerEnabled),
+    lessonStartedAtMs: null,
+    lessonElapsedMs: 0,
+    lessonTotalMs: null,
     audioDoneAtMs: null,
     firstAudioCompleted: false,
     currentElapsedMs: 0,
     pausedElapsedMs: null,
     currentReplayCount: 0,
     lastReactionMs: null,
+    lastReactionClass: null,
     reactionRecords: [],
     reactionSummary: null,
     reactionComparison: null,
@@ -936,10 +960,14 @@ export function updateComprehensiveReadySettings(
     wpm: nextWpm,
     timerEnabled: nextTimerEnabled,
     lv1InputMode: nextLv1InputMode,
+    lessonStartedAtMs: null,
+    lessonElapsedMs: 0,
+    lessonTotalMs: null,
     audioDoneAtMs: null,
     firstAudioCompleted: false,
     currentElapsedMs: 0,
     pausedElapsedMs: null,
+    lastReactionClass: null,
   };
 }
 
@@ -948,7 +976,7 @@ export function updateComprehensiveReadySettings(
  */
 export function beginComprehensiveQuizSession(
   session,
-  { level, wpm, timerEnabled, lv1InputMode, questions } = {}
+  { level, wpm, timerEnabled, lv1InputMode, questions, nowMs } = {}
 ) {
   if (!session || !session.isComprehensive || session.started || session.finished) {
     return { session, startedNow: false };
@@ -971,6 +999,7 @@ export function beginComprehensiveQuizSession(
     Array.isArray(questions) && questions.length > 0
       ? questions
       : buildComprehensiveQuestions(lv);
+  const safeNow = Number.isFinite(nowMs) ? Math.round(nowMs) : Date.now();
 
   return {
     startedNow: true,
@@ -1001,12 +1030,16 @@ export function beginComprehensiveQuizSession(
       finished: false,
       clearAchieved: false,
       submitRes: null,
+      lessonStartedAtMs: nextTimerEnabled ? safeNow : null,
+      lessonElapsedMs: 0,
+      lessonTotalMs: null,
       audioDoneAtMs: null,
       firstAudioCompleted: false,
       currentElapsedMs: 0,
       pausedElapsedMs: null,
       currentReplayCount: 0,
       lastReactionMs: null,
+      lastReactionClass: null,
       reactionRecords: [],
       reactionSummary: null,
       reactionComparison: null,
@@ -1059,7 +1092,7 @@ export function getComprehensiveReadySummary({
     answerModeText = '類似4択（1〜4キー / タップ）';
   }
   const clockStatusText = isTimerOn
-    ? `時計 ON（1問${COMP_TIMER_LIMIT_SEC}秒制限・反応時間を計測）`
+    ? '時計 ON：全体3分制限（超過時は計測不能）'
     : '時計 OFF（時間制限なし）';
   return {
     questionCountText: `全${lv.count}問`,
@@ -3757,6 +3790,9 @@ const STYLES = `
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+.mlrn-growth-kpi-row.is-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .mlrn-growth-kpi {
   background: #ffffff;
   border: 1.5px solid #e2e8f0;
@@ -4219,6 +4255,9 @@ const STYLES = `
   }
   .mlrn-growth-kpi-row {
     gap: 5px;
+  }
+  .mlrn-growth-kpi-row.is-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .mlrn-growth-kpi {
     padding: 6px 6px;
@@ -5381,6 +5420,26 @@ const STYLES = `
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.mlrn-reaction-pill.is-fast {
+  background: #ccfbf1;
+  border-color: #2dd4bf;
+  color: #0f766e;
+}
+.mlrn-reaction-pill.is-normal {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+.mlrn-reaction-pill.is-weak {
+  background: #ffedd5;
+  border-color: #fdba74;
+  color: #c2410c;
+}
+.mlrn-reaction-pill.is-wrong {
+  background: #ffe4e6;
+  border-color: #fda4af;
+  color: #be123c;
+}
 
 /* Result screen reaction speed card */
 .mlrn-reaction-result-box {
@@ -5408,6 +5467,12 @@ const STYLES = `
   font-weight: 900;
   color: #0f766e;
 }
+.mlrn-reaction-best-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
 .mlrn-reaction-best-badge {
   display: inline-block;
   padding: 3px 9px;
@@ -5417,6 +5482,11 @@ const STYLES = `
   font-size: 11px;
   font-weight: 900;
   box-shadow: 0 2px 6px rgba(245, 158, 11, 0.28);
+  white-space: nowrap;
+}
+.mlrn-reaction-best-badge.is-lesson {
+  background: linear-gradient(135deg, #0d9488, #0284c7);
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.28);
 }
 .mlrn-reaction-kpi-grid {
   display: grid;
@@ -5431,10 +5501,18 @@ const STYLES = `
   text-align: center;
   min-width: 0;
 }
+.mlrn-reaction-kpi.is-primary {
+  background: linear-gradient(180deg, #ffffff 0%, #f0fdfa 100%);
+  border-color: #14b8a6;
+  box-shadow: 0 3px 10px rgba(13, 148, 136, 0.12);
+}
 .mlrn-reaction-kpi-lbl {
   font-size: 10.5px;
   font-weight: 800;
   color: #64748b;
+}
+.mlrn-reaction-kpi.is-primary .mlrn-reaction-kpi-lbl {
+  color: #0f766e;
 }
 .mlrn-reaction-kpi-val {
   font-size: 17px;
@@ -5444,6 +5522,9 @@ const STYLES = `
   line-height: 1.2;
   margin-top: 2px;
 }
+.mlrn-reaction-kpi.is-primary .mlrn-reaction-kpi-val {
+  color: #0f766e;
+}
 .mlrn-reaction-kpi-sub {
   font-size: 10.5px;
   font-weight: 800;
@@ -5451,8 +5532,127 @@ const STYLES = `
   margin-top: 2px;
   line-height: 1.25;
 }
+.mlrn-reaction-delta-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 3px;
+  max-width: 100%;
+}
+.mlrn-reaction-delta { white-space: nowrap; }
 .mlrn-reaction-delta.is-faster { color: #059669; }
 .mlrn-reaction-delta.is-slower { color: #e11d48; }
+
+.mlrn-tier-box {
+  background: #ffffff;
+  border: 1.5px solid #ccfbf1;
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mlrn-tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mlrn-tier-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f766e;
+}
+.mlrn-tier-threshold {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #64748b;
+}
+.mlrn-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.mlrn-tier-card {
+  border-radius: 10px;
+  padding: 6px 6px;
+  text-align: center;
+  border: 1.5px solid #e2e8f0;
+  min-width: 0;
+}
+.mlrn-tier-card.is-fast {
+  background: #f0fdfa;
+  border-color: #99f6e4;
+}
+.mlrn-tier-card.is-normal {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+.mlrn-tier-card.is-weak {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+.mlrn-tier-lbl {
+  font-size: 11px;
+  font-weight: 900;
+  color: #334155;
+}
+.mlrn-tier-card.is-fast .mlrn-tier-lbl { color: #0f766e; }
+.mlrn-tier-card.is-normal .mlrn-tier-lbl { color: #0369a1; }
+.mlrn-tier-card.is-weak .mlrn-tier-lbl { color: #c2410c; }
+.mlrn-tier-count {
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  margin-top: 1px;
+}
+.mlrn-tier-sub {
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #64748b;
+  margin-top: 1px;
+  line-height: 1.2;
+}
+
+.mlrn-weak-zero-banner {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+  border: 1.5px solid #34d399;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #047857;
+  text-align: center;
+  line-height: 1.4;
+}
+.mlrn-ref-slow-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mlrn-ref-slow-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #475569;
+}
+.mlrn-ref-slow-box .mlrn-slow-item-btn {
+  border-color: #cbd5e1;
+}
+.mlrn-ref-slow-box .mlrn-slow-item-btn:hover {
+  border-color: #38bdf8;
+  background: #f0f9ff;
+}
+.mlrn-ref-slow-box .mlrn-slow-rank {
+  background: #e2e8f0;
+  color: #334155;
+}
+.mlrn-ref-slow-box .mlrn-slow-time {
+  color: #0369a1;
+}
 
 .mlrn-slow-box {
   display: flex;
@@ -5527,6 +5727,7 @@ const STYLES = `
   white-space: nowrap;
 }
 .mlrn-slow-tag.is-wrong { background: #ffe4e6; color: #be123c; }
+.mlrn-slow-tag.is-priority { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
 .mlrn-slow-tag.is-replay { background: #e0f2fe; color: #0369a1; }
 .mlrn-slow-right {
   display: inline-flex;
@@ -5628,6 +5829,16 @@ const STYLES = `
   color: #9a3412;
   opacity: 0.85;
 }
+.mlrn-weak-zero-note {
+  background: #ecfdf5;
+  border: 1.5px solid #6ee7b7;
+  border-radius: 11px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #047857;
+  text-align: center;
+}
 
 @media (max-width: 520px) {
   .mlrn-comp-toolbar {
@@ -5663,7 +5874,25 @@ const STYLES = `
   }
   .mlrn-reaction-kpi-lbl,
   .mlrn-reaction-kpi-sub {
-    font-size: 9.8px;
+    font-size: 9px;
+  }
+  .mlrn-tier-box {
+    padding: 7px 7px;
+  }
+  .mlrn-tier-grid {
+    gap: 4px;
+  }
+  .mlrn-tier-card {
+    padding: 5px 3px;
+  }
+  .mlrn-tier-lbl {
+    font-size: 10.2px;
+  }
+  .mlrn-tier-count {
+    font-size: 14px;
+  }
+  .mlrn-tier-sub {
+    font-size: 9.2px;
   }
   .mlrn-slow-item-btn {
     padding: 6px 7px;
@@ -5731,7 +5960,7 @@ export function mount(container, ctx = {}) {
   let meterRafId = null;
   let quizAudioTimer = null;
   let quizAdvanceTimer = null;
-  let compReactionInterval = null;
+  let compLessonInterval = null;
   let compTimerToken = 0;
   let taCountdownInterval = null;
   let taAdvanceTimer = null;
@@ -5767,16 +5996,15 @@ export function mount(container, ctx = {}) {
     }
   }
 
-  function clearCompReactionTimer() {
+  function clearCompLessonTimer() {
     compTimerToken += 1;
-    if (compReactionInterval !== null) {
-      clearInterval(compReactionInterval);
-      compReactionInterval = null;
+    if (compLessonInterval !== null) {
+      clearInterval(compLessonInterval);
+      compLessonInterval = null;
     }
   }
 
-  function clearQuizTimers() {
-    clearCompReactionTimer();
+  function clearQuizStepTimers() {
     if (quizAudioTimer) {
       clearTimeout(quizAudioTimer);
       timers.delete(quizAudioTimer);
@@ -5787,6 +6015,11 @@ export function mount(container, ctx = {}) {
       timers.delete(quizAdvanceTimer);
       quizAdvanceTimer = null;
     }
+  }
+
+  function clearQuizTimers() {
+    clearCompLessonTimer();
+    clearQuizStepTimers();
   }
 
   function stopPlayAll() {
@@ -6193,38 +6426,29 @@ export function mount(container, ctx = {}) {
     const fillEl = barEl.querySelector('.mlrn-comp-timer-fill');
 
     barEl.classList.remove('is-waiting', 'is-normal', 'is-warn', 'is-danger', 'is-done');
-    if (q.answered) {
-      const doneMs = q.lastReactionMs ?? q.currentElapsedMs ?? 0;
+    const isFinalLocked = q.answered && q.lessonTotalMs !== null && q.lessonTotalMs !== undefined;
+    if (isFinalLocked) {
+      const doneState = getLessonTimerState(q.lessonTotalMs, COMP_LESSON_TIME_LIMIT_MS);
       barEl.classList.add('is-done');
-      if (textEl) textEl.textContent = `⚡ ${formatReactionSec(doneMs, 2)} / ${COMP_TIMER_LIMIT_SEC}秒`;
-      if (remEl) remEl.textContent = '回答済み';
-      if (fillEl) {
-        const pct = Math.max(0, Math.min(100, ((COMP_TIMER_LIMIT_MS - doneMs) / COMP_TIMER_LIMIT_MS) * 100));
-        fillEl.style.width = `${pct.toFixed(1)}%`;
-      }
-      if (trackEl) trackEl.setAttribute('aria-valuenow', String(Math.round(doneMs / 100) / 10));
+      if (textEl) textEl.textContent = `🏁 全体 ${doneState.elapsedClockText} / ${doneState.limitClockText}`;
+      if (remEl) remEl.textContent = '完了！';
+      if (fillEl) fillEl.style.width = `${doneState.remainingPct.toFixed(1)}%`;
+      if (trackEl) trackEl.setAttribute('aria-valuenow', String(Math.round(doneState.elapsedMs / 1000)));
       return;
     }
 
-    if (!q.firstAudioCompleted && q.pausedElapsedMs == null) {
-      barEl.classList.add('is-waiting');
-      if (textEl) textEl.textContent = `⏱ 再生後に計測開始 / ${COMP_TIMER_LIMIT_SEC}秒`;
-      if (remEl) remEl.textContent = `残り ${COMP_TIMER_LIMIT_SEC}.0秒`;
-      if (fillEl) fillEl.style.width = '100%';
-      if (trackEl) trackEl.setAttribute('aria-valuenow', '0');
-      return;
-    }
-
-    const elapsed = q.pausedElapsedMs != null ? q.pausedElapsedMs : q.currentElapsedMs;
-    const tState = getTimerProgressState(elapsed, COMP_TIMER_LIMIT_MS);
+    const elapsed = Number.isFinite(q.lessonElapsedMs)
+      ? q.lessonElapsedMs
+      : computeLessonElapsedMs({ lessonStartedAtMs: q.lessonStartedAtMs, nowMs: Date.now() });
+    const tState = getLessonTimerState(elapsed, COMP_LESSON_TIME_LIMIT_MS);
     barEl.classList.add(`is-${tState.tone}`);
-    if (textEl) textEl.textContent = `⏱ ${tState.elapsedSecText}秒 / ${COMP_TIMER_LIMIT_SEC}秒`;
-    if (remEl) remEl.textContent = `残り ${tState.remainingSecText}秒`;
+    if (textEl) textEl.textContent = `⏱ 全体 ${tState.elapsedClockText} / ${tState.limitClockText}`;
+    if (remEl) remEl.textContent = `残り ${tState.remainingClockText}`;
     if (fillEl) fillEl.style.width = `${tState.remainingPct.toFixed(1)}%`;
-    if (trackEl) trackEl.setAttribute('aria-valuenow', tState.elapsedSecText);
+    if (trackEl) trackEl.setAttribute('aria-valuenow', String(Math.round(tState.elapsedMs / 1000)));
   }
 
-  function handleCompQuestionTimeout(expectedQuiz, expectedIndex) {
+  function handleCompLessonTimeout(expectedQuiz) {
     if (
       destroyed ||
       state.tab !== 'comp' ||
@@ -6236,11 +6460,9 @@ export function mount(container, ctx = {}) {
       !expectedQuiz.isComprehensive ||
       !expectedQuiz.started ||
       !expectedQuiz.timerEnabled ||
-      expectedQuiz.finished ||
-      expectedQuiz.answered ||
-      expectedQuiz.index !== expectedIndex
+      expectedQuiz.finished
     ) {
-      clearCompReactionTimer();
+      clearCompLessonTimer();
       return;
     }
     clearQuizTimers();
@@ -6254,9 +6476,8 @@ export function mount(container, ctx = {}) {
       levelId: lv.id,
       levelName: lv.name,
       shortLevel,
-      questionNumber: expectedIndex + 1,
-      limitSec: COMP_TIMER_LIMIT_SEC,
-      message: `⏰ ${shortLevel}（第${expectedIndex + 1}問）が${COMP_TIMER_LIMIT_SEC}秒タイムアップになったため、レッスンを初期状態に戻しました`,
+      limitSec: COMP_LESSON_TIME_LIMIT_SEC,
+      message: COMP_TIMEOUT_BANNER_MESSAGE,
     };
     state.quiz = null;
     state.ta = null;
@@ -6265,7 +6486,7 @@ export function mount(container, ctx = {}) {
     render();
   }
 
-  function startCompQuestionTimer(expectedQuiz, expectedIndex, initialElapsedMs = 0) {
+  function startCompLessonTimer(expectedQuiz) {
     if (
       destroyed ||
       state.tab !== 'comp' ||
@@ -6278,29 +6499,32 @@ export function mount(container, ctx = {}) {
       !expectedQuiz.started ||
       !expectedQuiz.timerEnabled ||
       expectedQuiz.finished ||
-      expectedQuiz.answered ||
-      expectedQuiz.index !== expectedIndex
+      (expectedQuiz.lessonTotalMs !== null && expectedQuiz.lessonTotalMs !== undefined)
     ) {
       return;
     }
+    if (!Number.isFinite(expectedQuiz.lessonStartedAtMs)) {
+      expectedQuiz.lessonStartedAtMs = Date.now();
+    }
+    const initialElapsed = computeLessonElapsedMs({
+      lessonStartedAtMs: expectedQuiz.lessonStartedAtMs,
+      nowMs: Date.now(),
+    });
+    if (isCompLessonTimedOut(initialElapsed, COMP_LESSON_TIME_LIMIT_MS)) {
+      handleCompLessonTimeout(expectedQuiz);
+      return;
+    }
+    expectedQuiz.lessonElapsedMs = initialElapsed;
     if (document.hidden) {
-      expectedQuiz.firstAudioCompleted = true;
-      expectedQuiz.pausedElapsedMs = Math.max(0, Math.round(initialElapsedMs));
-      expectedQuiz.currentElapsedMs = expectedQuiz.pausedElapsedMs;
-      clearCompReactionTimer();
+      clearCompLessonTimer();
       return;
     }
 
-    clearCompReactionTimer();
+    clearCompLessonTimer();
     const token = compTimerToken;
-    const safeInitial = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(initialElapsedMs)));
-    expectedQuiz.firstAudioCompleted = true;
-    expectedQuiz.audioDoneAtMs = Date.now() - safeInitial;
-    expectedQuiz.currentElapsedMs = safeInitial;
-    expectedQuiz.pausedElapsedMs = null;
     updateCompTimerDom(expectedQuiz);
 
-    compReactionInterval = setInterval(() => {
+    compLessonInterval = setInterval(() => {
       if (
         destroyed ||
         token !== compTimerToken ||
@@ -6313,25 +6537,26 @@ export function mount(container, ctx = {}) {
         !expectedQuiz.started ||
         !expectedQuiz.timerEnabled ||
         expectedQuiz.finished ||
-        expectedQuiz.answered ||
-        expectedQuiz.index !== expectedIndex
+        (expectedQuiz.lessonTotalMs !== null && expectedQuiz.lessonTotalMs !== undefined)
       ) {
-        clearCompReactionTimer();
+        clearCompLessonTimer();
         return;
       }
       if (document.hidden) {
-        expectedQuiz.pausedElapsedMs = expectedQuiz.currentElapsedMs;
-        clearCompReactionTimer();
+        clearCompLessonTimer();
         return;
       }
-      const elapsed = Math.max(0, Date.now() - expectedQuiz.audioDoneAtMs);
-      expectedQuiz.currentElapsedMs = elapsed;
-      if (isCompQuestionTimedOut(elapsed, COMP_TIMER_LIMIT_MS)) {
-        handleCompQuestionTimeout(expectedQuiz, expectedIndex);
+      const elapsed = computeLessonElapsedMs({
+        lessonStartedAtMs: expectedQuiz.lessonStartedAtMs,
+        nowMs: Date.now(),
+      });
+      if (isCompLessonTimedOut(elapsed, COMP_LESSON_TIME_LIMIT_MS)) {
+        handleCompLessonTimeout(expectedQuiz);
         return;
       }
+      expectedQuiz.lessonElapsedMs = elapsed;
       updateCompTimerDom(expectedQuiz);
-    }, 50);
+    }, 100);
   }
 
   function startQuiz() {
@@ -6477,6 +6702,7 @@ export function mount(container, ctx = {}) {
       wpm: state.wpm,
       timerEnabled,
       lv1InputMode,
+      nowMs: Date.now(),
     });
     if (!startedNow) return;
     state.compTimeoutBanner = null;
@@ -6485,6 +6711,9 @@ export function mount(container, ctx = {}) {
     if (nextQuiz.inputMode === 'text') {
       focusTypingInput();
     }
+    if (nextQuiz.timerEnabled) {
+      startCompLessonTimer(nextQuiz);
+    }
     quizAudioTimer = safeTimeout(() => {
       quizAudioTimer = null;
       playCurrentQuizAudio(nextQuiz, { isReplay: false });
@@ -6492,7 +6721,7 @@ export function mount(container, ctx = {}) {
   }
 
   function advanceQuizQuestion(expectedQuiz) {
-    clearQuizTimers();
+    clearQuizStepTimers();
     const q = state.quiz;
     if (!q || q !== expectedQuiz || (q.isComprehensive && !q.started) || q.finished || (state.tab !== 'quiz' && state.tab !== 'comp')) return;
     if (q.index + 1 < q.questions.length) {
@@ -6508,6 +6737,7 @@ export function mount(container, ctx = {}) {
       q.pausedElapsedMs = null;
       q.currentReplayCount = 0;
       q.lastReactionMs = null;
+      q.lastReactionClass = null;
       render();
       if (q.inputMode === 'text') {
         focusTypingInput();
@@ -6536,7 +6766,26 @@ export function mount(container, ctx = {}) {
       }
       if (!q.firstAudioCompleted) {
         playMorseCode(code, state.wpm, {
-          onDone: () => startCompQuestionTimer(q, qIdx, 0),
+          onDone: () => {
+            if (
+              destroyed ||
+              state.tab !== 'comp' ||
+              state.growthOpen ||
+              state.treeGuideOpen ||
+              state.ta ||
+              state.quiz !== q ||
+              !q.started ||
+              !q.timerEnabled ||
+              q.finished ||
+              q.answered ||
+              q.index !== qIdx ||
+              q.firstAudioCompleted
+            ) {
+              return;
+            }
+            q.firstAudioCompleted = true;
+            q.audioDoneAtMs = Date.now();
+          },
         });
         return;
       }
@@ -6574,11 +6823,26 @@ export function mount(container, ctx = {}) {
     }
 
     if (q.isComprehensive && q.timerEnabled) {
-      const reactionMs =
-        q.pausedElapsedMs != null
-          ? Math.min(COMP_TIMER_LIMIT_MS, Math.round(q.pausedElapsedMs))
-          : computeReactionElapsedMs({ audioDoneAtMs: q.audioDoneAtMs, nowMs: Date.now() });
+      const nowMs = Date.now();
+      const rawLessonElapsed = computeLessonElapsedMs({
+        lessonStartedAtMs: q.lessonStartedAtMs,
+        nowMs,
+      });
+      if (isCompLessonTimedOut(rawLessonElapsed, COMP_LESSON_TIME_LIMIT_MS)) {
+        handleCompLessonTimeout(q);
+        return;
+      }
+      const reactionMs = computeReactionElapsedMs({
+        audioDoneAtMs: q.audioDoneAtMs,
+        nowMs,
+      });
+      const reactionCls = classifyQuestionReaction({
+        levelId: q.levelId,
+        elapsedMs: reactionMs,
+        isCorrect: isOk,
+      });
       q.lastReactionMs = reactionMs;
+      q.lastReactionClass = reactionCls;
       q.currentElapsedMs = reactionMs;
       q.pausedElapsedMs = null;
       if (!Array.isArray(q.reactionRecords)) q.reactionRecords = [];
@@ -6589,9 +6853,16 @@ export function mount(container, ctx = {}) {
         isCorrect: isOk,
         replayCount: q.currentReplayCount || 0,
       });
+      if (q.index === q.questions.length - 1) {
+        q.lessonTotalMs = Math.max(0, Math.min(COMP_LESSON_TIME_LIMIT_MS, Math.round(rawLessonElapsed)));
+        q.lessonElapsedMs = q.lessonTotalMs;
+        clearCompLessonTimer();
+      } else {
+        q.lessonElapsedMs = Math.round(rawLessonElapsed);
+      }
     }
 
-    clearQuizTimers();
+    clearQuizStepTimers();
     stopScheduledCw();
 
     q.answered = true;
@@ -6643,8 +6914,25 @@ export function mount(container, ctx = {}) {
         state.progress.compBest[q.levelId] = q.correct;
       }
       if (q.timerEnabled && Array.isArray(q.reactionRecords) && q.reactionRecords.length > 0) {
-        const summary = summarizeReactionRecords(q.reactionRecords, { slowLimit: REACTION_SLOW_TOP_N });
-        const comparison = computeReactionComparison(state.progress.reactionHistory, q.levelId, summary.avgMs);
+        const finalLessonTotalMs =
+          q.lessonTotalMs !== null && q.lessonTotalMs !== undefined
+            ? q.lessonTotalMs
+            : Math.min(
+                COMP_LESSON_TIME_LIMIT_MS,
+                computeLessonElapsedMs({ lessonStartedAtMs: q.lessonStartedAtMs, nowMs: Date.now() })
+              );
+        q.lessonTotalMs = finalLessonTotalMs;
+        const summary = summarizeReactionRecords(q.reactionRecords, {
+          levelId: q.levelId,
+          lessonTotalMs: finalLessonTotalMs,
+          slowLimit: REACTION_SLOW_TOP_N,
+        });
+        const comparison = computeReactionComparison(
+          state.progress.reactionHistory,
+          q.levelId,
+          summary.avgMs,
+          { currentLessonTotalMs: finalLessonTotalMs }
+        );
         q.reactionSummary = summary;
         q.reactionComparison = comparison;
         state.progress = recordReactionHistoryEntry(state.progress, {
@@ -6652,6 +6940,7 @@ export function mount(container, ctx = {}) {
           wpm: q.wpm || state.wpm,
           accuracy: Math.round(accuracy * 100),
           summary,
+          lessonTotalMs: finalLessonTotalMs,
         });
       }
       saveProgress(state.progress);
@@ -7564,7 +7853,7 @@ export function mount(container, ctx = {}) {
   function renderCompTimerSwitchHtml(enabled, { compact = false } = {}) {
     const isOn = normalizeCompTimerMode(enabled);
     return `
-      <div class="mlrn-timer-switch${compact ? ' is-compact' : ''}${isOn ? ' is-on' : ''}" role="group" aria-label="時計モード（反応時間計測・15秒タイムアップ）の切替">
+      <div class="mlrn-timer-switch${compact ? ' is-compact' : ''}${isOn ? ' is-on' : ''}" role="group" aria-label="時計モード（全体3分制限・反応時間計測）の切替">
         <span class="mlrn-timer-switch-lbl">⏱️ 時計</span>
         <button
           type="button"
@@ -7586,47 +7875,49 @@ export function mount(container, ctx = {}) {
 
   function renderCompTimerBarHtml(q) {
     if (!q || !q.isComprehensive || !q.started || !q.timerEnabled || q.finished) return '';
-    if (q.answered) {
-      const doneMs = q.lastReactionMs ?? q.currentElapsedMs ?? 0;
-      const pct = Math.max(0, Math.min(100, ((COMP_TIMER_LIMIT_MS - doneMs) / COMP_TIMER_LIMIT_MS) * 100));
+    const isFinalLocked = q.answered && q.lessonTotalMs !== null && q.lessonTotalMs !== undefined;
+    if (isFinalLocked) {
+      const doneState = getLessonTimerState(q.lessonTotalMs, COMP_LESSON_TIME_LIMIT_MS);
       return `
         <div class="mlrn-comp-timer-bar is-done" aria-live="off">
           <div class="mlrn-comp-timer-top">
-            <span class="mlrn-comp-timer-text">⚡ ${escapeHtml(formatReactionSec(doneMs, 2))} / ${COMP_TIMER_LIMIT_SEC}秒</span>
-            <span class="mlrn-comp-timer-rem">回答済み</span>
+            <span class="mlrn-comp-timer-text">🏁 全体 ${doneState.elapsedClockText} / ${doneState.limitClockText}</span>
+            <span class="mlrn-comp-timer-rem">完了！</span>
           </div>
-          <div class="mlrn-comp-timer-track" role="progressbar" aria-label="1問あたり15秒の残り目安" aria-valuemin="0" aria-valuemax="${COMP_TIMER_LIMIT_SEC}" aria-valuenow="${(doneMs / 1000).toFixed(1)}">
-            <div class="mlrn-comp-timer-fill" style="width:${pct.toFixed(1)}%;"></div>
-          </div>
-        </div>
-      `;
-    }
-    if (!q.firstAudioCompleted && q.pausedElapsedMs == null) {
-      return `
-        <div class="mlrn-comp-timer-bar is-waiting" aria-live="off">
-          <div class="mlrn-comp-timer-top">
-            <span class="mlrn-comp-timer-text">⏱ 再生後に計測開始 / ${COMP_TIMER_LIMIT_SEC}秒</span>
-            <span class="mlrn-comp-timer-rem">残り ${COMP_TIMER_LIMIT_SEC}.0秒</span>
-          </div>
-          <div class="mlrn-comp-timer-track" role="progressbar" aria-label="1問あたり15秒の残り目安" aria-valuemin="0" aria-valuemax="${COMP_TIMER_LIMIT_SEC}" aria-valuenow="0">
-            <div class="mlrn-comp-timer-fill" style="width:100%;"></div>
+          <div class="mlrn-comp-timer-track" role="progressbar" aria-label="全体3分の残り目安" aria-valuemin="0" aria-valuemax="${COMP_LESSON_TIME_LIMIT_SEC}" aria-valuenow="${Math.round(doneState.elapsedMs / 1000)}">
+            <div class="mlrn-comp-timer-fill" style="width:${doneState.remainingPct.toFixed(1)}%;"></div>
           </div>
         </div>
       `;
     }
-    const elapsed = q.pausedElapsedMs != null ? q.pausedElapsedMs : q.currentElapsedMs;
-    const tState = getTimerProgressState(elapsed, COMP_TIMER_LIMIT_MS);
+    const elapsed = Number.isFinite(q.lessonElapsedMs)
+      ? q.lessonElapsedMs
+      : computeLessonElapsedMs({ lessonStartedAtMs: q.lessonStartedAtMs, nowMs: Date.now() });
+    const tState = getLessonTimerState(elapsed, COMP_LESSON_TIME_LIMIT_MS);
     return `
       <div class="mlrn-comp-timer-bar is-${tState.tone}" aria-live="off">
         <div class="mlrn-comp-timer-top">
-          <span class="mlrn-comp-timer-text">⏱ ${tState.elapsedSecText}秒 / ${COMP_TIMER_LIMIT_SEC}秒</span>
-          <span class="mlrn-comp-timer-rem">残り ${tState.remainingSecText}秒</span>
+          <span class="mlrn-comp-timer-text">⏱ 全体 ${tState.elapsedClockText} / ${tState.limitClockText}</span>
+          <span class="mlrn-comp-timer-rem">残り ${tState.remainingClockText}</span>
         </div>
-        <div class="mlrn-comp-timer-track" role="progressbar" aria-label="1問あたり15秒の残り目安" aria-valuemin="0" aria-valuemax="${COMP_TIMER_LIMIT_SEC}" aria-valuenow="${tState.elapsedSecText}">
+        <div class="mlrn-comp-timer-track" role="progressbar" aria-label="全体3分の残り目安" aria-valuemin="0" aria-valuemax="${COMP_LESSON_TIME_LIMIT_SEC}" aria-valuenow="${Math.round(tState.elapsedMs / 1000)}">
           <div class="mlrn-comp-timer-fill" style="width:${tState.remainingPct.toFixed(1)}%;"></div>
         </div>
       </div>
     `;
+  }
+
+  function renderReactionBadgeHtml(q) {
+    if (!q.answered || !q.isComprehensive || !q.timerEnabled || q.lastReactionMs === null) {
+      return '';
+    }
+    const cls = q.lastReactionClass || classifyQuestionReaction({
+      levelId: q.levelId,
+      elapsedMs: q.lastReactionMs,
+      isCorrect: q.lastCorrect,
+    });
+    const toneClass = !cls.isCorrect ? 'is-wrong' : `is-${cls.tier}`;
+    return `<span class="mlrn-reaction-pill ${toneClass}" title="${escapeHtml(cls.label)}">${escapeHtml(cls.badgeText)}</span>`;
   }
 
   function renderQwertyKeyboardHtml({ action, targetText, selectedChoice, locked }) {
@@ -7768,10 +8059,7 @@ export function mount(container, ctx = {}) {
         `;
       }
 
-      const reactionBadgeHtml =
-        q.answered && q.isComprehensive && q.timerEnabled && q.lastReactionMs !== null
-          ? `<span class="mlrn-reaction-pill">⚡ ${escapeHtml(formatReactionSec(q.lastReactionMs, 2))}</span>`
-          : '';
+      const reactionBadgeHtml = renderReactionBadgeHtml(q);
       const timerBarHtml = renderCompTimerBarHtml(q);
 
       const hintClass = q.inputHint || norm.length > targetText.length ? 'mlrn-type-hint is-warn' : 'mlrn-type-hint';
@@ -7893,10 +8181,7 @@ export function mount(container, ctx = {}) {
         })
       : `<div class="mlrn-choices${current.choices.length > 4 ? ' is-six' : ''}">${choicesHtml}</div>`;
 
-    const reactionBadgeHtml =
-      q.answered && q.isComprehensive && q.timerEnabled && q.lastReactionMs !== null
-        ? `<span class="mlrn-reaction-pill">⚡ ${escapeHtml(formatReactionSec(q.lastReactionMs, 2))}</span>`
-        : '';
+    const reactionBadgeHtml = renderReactionBadgeHtml(q);
     const timerBarHtml = renderCompTimerBarHtml(q);
 
     return `
@@ -8361,8 +8646,8 @@ export function mount(container, ctx = {}) {
           <span class="mlrn-comp-toolbar-text">
             ${
               compTimerEnabled
-                ? `⏱️ 時計 ON：再生終了から反応計測・${COMP_TIMER_LIMIT_SEC}秒タイムアップで初期リセット`
-                : '⏱️ 時計 OFF：時間制限なしで落ち着いて解けます（ONで反応速度を計測）'
+                ? '⏱️ 時計 ON：全体3分制限（超過時は計測不能）・各問の反応時間と苦手を分析'
+                : '⏱️ 時計 OFF：時間制限なしで落ち着いて解けます（ONで全体3分計測＆苦手分析）'
             }
           </span>
           ${renderCompTimerSwitchHtml(compTimerEnabled)}
@@ -8394,9 +8679,35 @@ export function mount(container, ctx = {}) {
 
       let reactionResultHtml = '';
       if (reactionSummary) {
-        const bestBadgeHtml = reactionCmp?.isNewFastest
-          ? '<span class="mlrn-reaction-best-badge">🏆 最速記録更新！</span>'
+        const th = reactionSummary.thresholds || getCompLevelThresholds(lv.id);
+        const lessonBestBadgeHtml = reactionCmp?.isNewFastestLesson
+          ? '<span class="mlrn-reaction-best-badge is-lesson">🏆 全体最速更新！</span>'
           : '';
+        const avgBestBadgeHtml = reactionCmp?.isNewFastest
+          ? '<span class="mlrn-reaction-best-badge">⚡ 平均最速更新！</span>'
+          : '';
+        const bestBadgesHtml =
+          lessonBestBadgeHtml || avgBestBadgeHtml
+            ? `<div class="mlrn-reaction-best-badges">${lessonBestBadgeHtml}${avgBestBadgeHtml}</div>`
+            : '';
+
+        const lessonTotalMs =
+          reactionSummary.lessonTotalMs !== null && reactionSummary.lessonTotalMs !== undefined
+            ? reactionSummary.lessonTotalMs
+            : reactionSummary.totalMs;
+        const lessonDeltaText = formatLessonDeltaText(reactionCmp?.lessonDeltaVsPrevMs);
+        const lessonDeltaCls =
+          reactionCmp?.lessonDeltaVsPrevMs == null
+            ? ''
+            : reactionCmp.lessonDeltaVsPrevMs < 0
+              ? ' is-faster'
+              : reactionCmp.lessonDeltaVsPrevMs > 0
+                ? ' is-slower'
+                : '';
+        const lessonSubHtml = lessonDeltaText
+          ? `<span class="mlrn-reaction-delta-wrap"><span>前回比</span><span class="mlrn-reaction-delta${lessonDeltaCls}">${escapeHtml(lessonDeltaText)}</span></span>`
+          : '初回の全体計測！';
+
         const deltaText = formatReactionDeltaText(reactionCmp?.deltaVsPrevMs);
         const deltaCls =
           reactionCmp?.deltaVsPrevMs == null
@@ -8407,64 +8718,113 @@ export function mount(container, ctx = {}) {
                 ? ' is-slower'
                 : '';
         const avgSubHtml = deltaText
-          ? `<span class="mlrn-reaction-delta${deltaCls}">前回比 ${escapeHtml(deltaText)}</span>`
-          : '初回の時計計測！';
+          ? `<span class="mlrn-reaction-delta-wrap"><span>前回比</span><span class="mlrn-reaction-delta${deltaCls}">${escapeHtml(deltaText)}</span></span>`
+          : '初回の反応計測！';
 
-        const slowListHtml = reactionSummary.slowItems.length > 0
+        const tierBreakdownHtml = `
+          <div class="mlrn-tier-box" aria-label="スピード帯内訳">
+            <div class="mlrn-tier-head">
+              <span class="mlrn-tier-title">スピード帯内訳（全${reactionSummary.count}問）</span>
+              <span class="mlrn-tier-threshold">苦手基準：${escapeHtml(th.weakLabel)}</span>
+            </div>
+            <div class="mlrn-tier-grid">
+              <div class="mlrn-tier-card is-fast">
+                <div class="mlrn-tier-lbl">⚡ 反射</div>
+                <div class="mlrn-tier-count">${reactionSummary.fastCount}問</div>
+                <div class="mlrn-tier-sub">${escapeHtml(th.fastLabel)}</div>
+              </div>
+              <div class="mlrn-tier-card is-normal">
+                <div class="mlrn-tier-lbl">〇 安定</div>
+                <div class="mlrn-tier-count">${reactionSummary.normalCount}問</div>
+                <div class="mlrn-tier-sub">${escapeHtml(th.normalLabel)}</div>
+              </div>
+              <div class="mlrn-tier-card is-weak">
+                <div class="mlrn-tier-lbl">🐢 苦手</div>
+                <div class="mlrn-tier-count">${reactionSummary.weakCount}問</div>
+                <div class="mlrn-tier-sub">${escapeHtml(th.weakLabel)}</div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const renderReviewRow = (item, idx, { showPriority = true } = {}) => {
+          const dictItem = MORSE_DICT[item.target];
+          const codeDesc = dictItem
+            ? `${formatMorseDots(dictItem.code)}${dictItem.gocho ? `（${dictItem.gocho}）` : ''}`
+            : formatBreakdown(item.target);
+          const wrongTag = !item.isCorrect
+            ? '<span class="mlrn-slow-tag is-wrong">ミス</span>'
+            : '';
+          const priorityTag = showPriority && item.isPriorityTime
+            ? '<span class="mlrn-slow-tag is-priority">🔥 要重点</span>'
+            : '';
+          const replayTag = item.replayCount > 0
+            ? `<span class="mlrn-slow-tag is-replay">聴直し${item.replayCount}</span>`
+            : '';
+          const timeIcon = showPriority ? '🐢 ' : '';
+          return `
+            <button type="button" class="mlrn-slow-item-btn" data-action="preview-char" data-char="${escapeHtml(item.target)}">
+              <span class="mlrn-slow-left">
+                <span class="mlrn-slow-rank">#${idx + 1}</span>
+                <span class="mlrn-slow-target">${escapeHtml(item.target)}</span>
+                <span class="mlrn-slow-code">${escapeHtml(codeDesc)}</span>
+                ${wrongTag}
+                ${priorityTag}
+                ${replayTag}
+              </span>
+              <span class="mlrn-slow-right">
+                <span class="mlrn-slow-time">${timeIcon}${escapeHtml(formatReactionSec(item.elapsedMs, 2))}</span>
+                <span class="mlrn-slow-play-pill">🔊 聴く</span>
+              </span>
+            </button>
+          `;
+        };
+
+        const weakList = Array.isArray(reactionSummary.weakItems) ? reactionSummary.weakItems : [];
+        const refSlowList = Array.isArray(reactionSummary.referenceSlowItems)
+          ? reactionSummary.referenceSlowItems
+          : [];
+        const weakSectionHtml = weakList.length > 0
           ? `
             <div class="mlrn-slow-box">
-              <div class="mlrn-slow-title">🐢 時間がかかった問題（苦手トップ${reactionSummary.slowItems.length}・タップで700Hz再生）</div>
+              <div class="mlrn-slow-title">🐢 苦手文字・問題リスト（全${weakList.length}件・遅い順 / タップで700Hz再生）</div>
               <div class="mlrn-slow-list">
-                ${reactionSummary.slowItems
-                  .map((item, idx) => {
-                    const dictItem = MORSE_DICT[item.target];
-                    const codeDesc = dictItem
-                      ? `${formatMorseDots(dictItem.code)}${dictItem.gocho ? `（${dictItem.gocho}）` : ''}`
-                      : formatBreakdown(item.target);
-                    const wrongTag = !item.isCorrect
-                      ? '<span class="mlrn-slow-tag is-wrong">ミス</span>'
-                      : '';
-                    const replayTag = item.replayCount > 0
-                      ? `<span class="mlrn-slow-tag is-replay">聴直し${item.replayCount}</span>`
-                      : '';
-                    return `
-                      <button type="button" class="mlrn-slow-item-btn" data-action="preview-char" data-char="${escapeHtml(item.target)}">
-                        <span class="mlrn-slow-left">
-                          <span class="mlrn-slow-rank">#${idx + 1}</span>
-                          <span class="mlrn-slow-target">${escapeHtml(item.target)}</span>
-                          <span class="mlrn-slow-code">${escapeHtml(codeDesc)}</span>
-                          ${wrongTag}
-                          ${replayTag}
-                        </span>
-                        <span class="mlrn-slow-right">
-                          <span class="mlrn-slow-time">🐢 ${escapeHtml(formatReactionSec(item.elapsedMs, 2))}</span>
-                          <span class="mlrn-slow-play-pill">🔊 聴く</span>
-                        </span>
-                      </button>
-                    `;
-                  })
-                  .join('')}
+                ${weakList.map((item, idx) => renderReviewRow(item, idx, { showPriority: true })).join('')}
               </div>
             </div>
           `
-          : '';
+          : `
+            <div class="mlrn-weak-zero-banner">🎉 苦手ゼロ！全問 ${escapeHtml(th.weakThresholdText)} 未満でクリア！</div>
+            ${
+              refSlowList.length > 0
+                ? `
+                  <div class="mlrn-ref-slow-box">
+                    <div class="mlrn-ref-slow-title">参考：比較的時間がかかった上位${refSlowList.length}問（タップで700Hz再生）</div>
+                    <div class="mlrn-slow-list">
+                      ${refSlowList.map((item, idx) => renderReviewRow(item, idx, { showPriority: false })).join('')}
+                    </div>
+                  </div>
+                `
+                : ''
+            }
+          `;
 
         reactionResultHtml = `
           <div class="mlrn-reaction-result-box" aria-label="反応時間レポート">
             <div class="mlrn-reaction-result-head">
-              <span class="mlrn-reaction-result-title">⏱️ 反応スピード計測結果（${escapeHtml(lv.name)}）</span>
-              ${bestBadgeHtml}
+              <span class="mlrn-reaction-result-title">⏱️ スピード＆苦手レポート（${escapeHtml(lv.name)}）</span>
+              ${bestBadgesHtml}
             </div>
             <div class="mlrn-reaction-kpi-grid">
+              <div class="mlrn-reaction-kpi is-primary">
+                <div class="mlrn-reaction-kpi-lbl">全体クリアタイム</div>
+                <div class="mlrn-reaction-kpi-val">${escapeHtml(formatLessonDurationJa(lessonTotalMs))}</div>
+                <div class="mlrn-reaction-kpi-sub">${lessonSubHtml}</div>
+              </div>
               <div class="mlrn-reaction-kpi">
                 <div class="mlrn-reaction-kpi-lbl">平均反応時間</div>
                 <div class="mlrn-reaction-kpi-val">${escapeHtml(formatReactionSec(reactionSummary.avgMs, 2))}</div>
                 <div class="mlrn-reaction-kpi-sub">${avgSubHtml}</div>
-              </div>
-              <div class="mlrn-reaction-kpi">
-                <div class="mlrn-reaction-kpi-lbl">合計時間</div>
-                <div class="mlrn-reaction-kpi-val">${escapeHtml(formatReactionSec(reactionSummary.totalMs, 1))}</div>
-                <div class="mlrn-reaction-kpi-sub">全${reactionSummary.count}問</div>
               </div>
               <div class="mlrn-reaction-kpi">
                 <div class="mlrn-reaction-kpi-lbl">最速反応</div>
@@ -8472,7 +8832,8 @@ export function mount(container, ctx = {}) {
                 <div class="mlrn-reaction-kpi-sub">最遅 ${escapeHtml(formatReactionSec(reactionSummary.maxMs, 2))}</div>
               </div>
             </div>
-            ${slowListHtml}
+            ${tierBreakdownHtml}
+            ${weakSectionHtml}
           </div>
         `;
       }
@@ -8873,7 +9234,7 @@ export function mount(container, ctx = {}) {
       showToast('⏱️ タイムアタック中は終了してから成長記録を開いてね！');
       return;
     }
-    clearCompReactionTimer();
+    clearCompLessonTimer();
     if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && (!state.quiz.started || state.quiz.timerEnabled)) {
       clearQuizTimers();
       state.quiz = null;
@@ -8912,7 +9273,7 @@ export function mount(container, ctx = {}) {
       showToast('⏱️ タイムアタック中は終了してからコツ解説を開いてね！');
       return;
     }
-    clearCompReactionTimer();
+    clearCompLessonTimer();
     if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && (!state.quiz.started || state.quiz.timerEnabled)) {
       clearQuizTimers();
       state.quiz = null;
@@ -9149,7 +9510,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'print-cheatsheet') {
-      clearCompReactionTimer();
+      clearCompLessonTimer();
       let clearedComp = false;
       if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && (!state.quiz.started || state.quiz.timerEnabled)) {
         clearQuizTimers();
@@ -9233,7 +9594,7 @@ export function mount(container, ctx = {}) {
     if (action === 'replay-quiz') {
       if (!isMuted()) ensureAudioCtx();
       if (state.quiz && state.quiz.answered && !state.quiz.finished && state.quiz.inputMode === 'text') {
-        clearQuizTimers();
+        clearQuizStepTimers();
       }
       playCurrentQuizAudio(state.quiz, { isReplay: true });
       if (state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered) {
@@ -9291,34 +9652,45 @@ export function mount(container, ctx = {}) {
         };
         saveProgress(state.progress);
         if (inCompReady) {
-          clearCompReactionTimer();
+          clearCompLessonTimer();
           state.quiz = updateComprehensiveReadySettings(q, { timerEnabled: nextEnabled });
         } else if (q) {
           if (!nextEnabled) {
-            clearCompReactionTimer();
+            clearCompLessonTimer();
             q.timerEnabled = false;
+            q.lessonStartedAtMs = null;
+            q.lessonElapsedMs = 0;
+            q.lessonTotalMs = null;
             q.audioDoneAtMs = null;
             q.currentElapsedMs = 0;
             q.pausedElapsedMs = null;
+            q.lastReactionClass = null;
           } else if (!q.timerEnabled) {
+            const nowMs = Date.now();
             q.timerEnabled = true;
+            q.lessonStartedAtMs = nowMs;
+            q.lessonElapsedMs = 0;
+            q.lessonTotalMs = null;
+            q.firstAudioCompleted = !q.answered;
+            q.audioDoneAtMs = q.answered ? null : nowMs;
             q.currentElapsedMs = 0;
             q.pausedElapsedMs = null;
+            q.lastReactionClass = null;
           }
         }
         if (!inCompReady) {
           playSfx('click');
         }
         render();
-        if (q && q.started && nextEnabled && !q.answered) {
-          startCompQuestionTimer(q, q.index, 0);
+        if (q && q.started && nextEnabled) {
+          startCompLessonTimer(q);
         }
         if (q && q.started && q.inputMode === 'text' && !q.answered) {
           focusTypingInput();
         }
         showToast(
           nextEnabled
-            ? `⏱️ 時計モード ON（1問ごと計測・${COMP_TIMER_LIMIT_SEC}秒タイムアップ）`
+            ? '⏱️ 時計モード ON（全体3分制限（超過時は計測不能））'
             : '⏱️ 時計モード OFF（時間制限なし）'
         );
       }
@@ -9700,11 +10072,7 @@ export function mount(container, ctx = {}) {
   function handleVisibilityChange() {
     if (document.hidden) {
       stopScheduledCw();
-      clearCompReactionTimer();
-      const q = state.quiz;
-      if (q && q.isComprehensive && q.started && q.timerEnabled && !q.finished && !q.answered) {
-        q.pausedElapsedMs = q.firstAudioCompleted ? q.currentElapsedMs : null;
-      }
+      clearCompLessonTimer();
     } else {
       const q = state.quiz;
       if (
@@ -9718,10 +10086,21 @@ export function mount(container, ctx = {}) {
         q.started &&
         q.timerEnabled &&
         !q.finished &&
-        !q.answered &&
-        q.pausedElapsedMs != null
+        (q.lessonTotalMs === null || q.lessonTotalMs === undefined)
       ) {
-        startCompQuestionTimer(q, q.index, q.pausedElapsedMs);
+        const elapsed = computeLessonElapsedMs({
+          lessonStartedAtMs: q.lessonStartedAtMs,
+          nowMs: Date.now(),
+        });
+        if (isCompLessonTimedOut(elapsed, COMP_LESSON_TIME_LIMIT_MS)) {
+          handleCompLessonTimeout(q);
+          return;
+        }
+        q.lessonElapsedMs = elapsed;
+        startCompLessonTimer(q);
+        if (!q.answered && !q.firstAudioCompleted) {
+          playCurrentQuizAudio(q, { isReplay: false });
+        }
       }
     }
   }
