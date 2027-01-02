@@ -45,6 +45,8 @@ import {
 import {
   TA_HISTORY_MAX,
   HEATMAP_DEFAULT_WEEKS,
+  DEFAULT_LV1_INPUT_MODE,
+  normalizeLv1InputMode,
   HEATMAP_COLORS,
   GROWTH_METRICS,
   GROWTH_LEVEL_FILTERS,
@@ -104,6 +106,8 @@ export {
 export {
   TA_HISTORY_MAX,
   HEATMAP_DEFAULT_WEEKS,
+  DEFAULT_LV1_INPUT_MODE,
+  normalizeLv1InputMode,
   HEATMAP_COLORS,
   GROWTH_METRICS,
   GROWTH_LEVEL_FILTERS,
@@ -670,6 +674,88 @@ export function shouldIgnoreKeyEvent(e) {
     return true;
   }
   return false;
+}
+
+/**
+ * Lv.1（アルファベット1文字 A〜Z）用 QWERTY フルキーボード配列（数字なし・全26文字）
+ */
+export const QWERTY_ROWS = Object.freeze([
+  Object.freeze(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']),
+  Object.freeze(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L']),
+  Object.freeze(['Z', 'X', 'C', 'V', 'B', 'N', 'M']),
+]);
+
+export function toggleLv1InputMode(currentMode) {
+  return normalizeLv1InputMode(currentMode) === 'qwerty' ? 'choice' : 'qwerty';
+}
+
+export function isLv1QwertyActive({
+  isComprehensive = true,
+  levelId = null,
+  lv1InputMode = DEFAULT_LV1_INPUT_MODE,
+} = {}) {
+  return Boolean(isComprehensive) && levelId === 'lv1' && normalizeLv1InputMode(lv1InputMode) === 'qwerty';
+}
+
+/**
+ * 選択式・フルキーボード式（通常総合テスト／2分間TA）の物理キーボード操作を安全に解決する純粋関数
+ * - Cmd/Ctrl/Alt 修飾キー・IME変換中・入力欄フォーカス中は常に無視
+ * - QWERTY モード時：A〜Z はすべて文字回答（R は回答でありリプレイにしない、TA でも P は回答でありパスにしない）
+ *                    リプレイは Space、TA のパスは ? / / のみ
+ * - 4択モード時：1〜N で回答、R でリプレイ、TA は ? / / / P でパス
+ */
+export function resolveChoiceKeyAction(
+  e,
+  { mode = DEFAULT_LV1_INPUT_MODE, isTimeAttack = false, locked = false, choices = [] } = {}
+) {
+  if (shouldIgnoreKeyEvent(e)) {
+    return { type: 'none', preventDefault: false };
+  }
+
+  const key = String(e.key || '');
+  const isSpace = e.code === 'Space' || key === ' ';
+
+  if (normalizeLv1InputMode(mode) === 'qwerty') {
+    if (isSpace) {
+      if (e.repeat || (isTimeAttack && locked)) {
+        return { type: 'noop', preventDefault: true };
+      }
+      return { type: 'replay', preventDefault: true };
+    }
+    if (isTimeAttack && (key === '?' || key === '/')) {
+      if (locked || e.repeat) {
+        return { type: 'noop', preventDefault: true };
+      }
+      return { type: 'pass', preventDefault: true };
+    }
+    if (/^[A-Za-z]$/.test(key)) {
+      if (locked || e.repeat) {
+        return { type: 'noop', preventDefault: true };
+      }
+      return { type: 'answer', char: key.toUpperCase(), preventDefault: true };
+    }
+    return { type: 'none', preventDefault: false };
+  }
+
+  if (key === 'r' || key === 'R') {
+    if (e.repeat) {
+      return { type: 'noop', preventDefault: true };
+    }
+    return { type: 'replay', preventDefault: true };
+  }
+  if (isTimeAttack && (key === '?' || key === '/' || key === 'p' || key === 'P')) {
+    if (locked || e.repeat) {
+      return { type: 'noop', preventDefault: true };
+    }
+    return { type: 'pass', preventDefault: true };
+  }
+  if (/^[1-9]$/.test(key)) {
+    const idx = Number(key) - 1;
+    if (!locked && !e.repeat && Array.isArray(choices) && idx >= 0 && idx < choices.length && choices[idx]) {
+      return { type: 'answer', char: choices[idx], preventDefault: true };
+    }
+  }
+  return { type: 'none', preventDefault: false };
 }
 
 /**
@@ -3005,6 +3091,196 @@ const STYLES = `
 }
 
 /* =========================================================
+   Lv.1 QWERTY Full Keyboard & Answer Mode Switch
+   ========================================================= */
+.mlrn-comp-play-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+}
+.mlrn-comp-play-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.mlrn-comp-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.mlrn-comp-mode-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #475569;
+  white-space: nowrap;
+}
+.mlrn-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: #e2e8f0;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.mlrn-mode-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  touch-action: manipulation;
+}
+.mlrn-mode-switch.is-compact .mlrn-mode-btn {
+  font-size: 11px;
+  padding: 3px 9px;
+}
+.mlrn-mode-btn:hover:not(.is-active) {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.55);
+}
+.mlrn-mode-btn.is-active {
+  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3);
+}
+.mlrn-qwerty-hint {
+  color: #64748b;
+  font-size: 13px;
+}
+.mlrn-qwerty-board {
+  --qw-gap: 7px;
+  background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%);
+  border: 1.5px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+.mlrn-qwerty-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--qw-gap);
+  width: 100%;
+}
+.mlrn-qwerty-key {
+  flex: 0 0 auto;
+  width: min(68px, calc((100% - 9 * var(--qw-gap)) / 10));
+  min-width: 0;
+  height: 50px;
+  padding: 0;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Segoe UI', sans-serif;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #cbd5e1, 0 4px 8px rgba(15, 23, 42, 0.06);
+  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  touch-action: manipulation;
+}
+.mlrn-qwerty-key:hover:not(:disabled) {
+  border-color: #0ea5e9;
+  background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%);
+  color: #0369a1;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #7dd3fc, 0 6px 12px rgba(14, 165, 233, 0.16);
+}
+.mlrn-qwerty-key:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #94a3b8;
+}
+.mlrn-qwerty-key.is-correct {
+  border-color: #10b981;
+  background: linear-gradient(180deg, #d1fae5 0%, #a7f3d0 100%);
+  color: #065f46;
+  box-shadow: 0 3px 0 #10b981, 0 0 0 3px rgba(16, 185, 129, 0.28);
+  opacity: 1;
+}
+.mlrn-qwerty-key.is-wrong {
+  border-color: #f43f5e;
+  background: linear-gradient(180deg, #ffe4e6 0%, #fecdd3 100%);
+  color: #be123c;
+  box-shadow: 0 3px 0 #f43f5e, 0 0 0 3px rgba(244, 63, 94, 0.24);
+  opacity: 1;
+}
+.mlrn-qwerty-key:disabled {
+  cursor: default;
+}
+.mlrn-qwerty-key:disabled:not(.is-correct):not(.is-wrong) {
+  opacity: 0.56;
+}
+@media (max-width: 520px) {
+  .mlrn-qwerty-hint {
+    font-size: 11.5px;
+  }
+  .mlrn-qwerty-board {
+    --qw-gap: 3px;
+    padding: 6px 4px 8px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+  .mlrn-qwerty-key {
+    height: 44px;
+    font-size: 16px;
+    border-radius: 8px;
+    box-shadow: 0 2px 0 #cbd5e1;
+  }
+  .mlrn-qwerty-key.is-correct {
+    box-shadow: 0 2px 0 #10b981, 0 0 0 2px rgba(16, 185, 129, 0.28);
+  }
+  .mlrn-qwerty-key.is-wrong {
+    box-shadow: 0 2px 0 #f43f5e, 0 0 0 2px rgba(244, 63, 94, 0.24);
+  }
+  .mlrn-ta-console {
+    padding: 9px 8px;
+  }
+  .mlrn-ta-act-btn {
+    padding: 8px 8px;
+    font-size: 11.5px;
+  }
+  .mlrn-mode-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  .mlrn-mode-switch.is-compact .mlrn-mode-btn {
+    font-size: 10.5px;
+    padding: 3px 7px;
+  }
+}
+
+/* =========================================================
    Growth Dashboard (Heatmap & 2-min TA Progress Graphs)
    ========================================================= */
 .mlrn-btn-growth {
@@ -5211,6 +5487,45 @@ export function mount(container, ctx = {}) {
     `;
   }
 
+  function renderLv1ModeSwitchHtml(mode, { compact = false } = {}) {
+    const activeMode = normalizeLv1InputMode(mode);
+    return `
+      <div class="mlrn-mode-switch${compact ? ' is-compact' : ''}" role="group" aria-label="Lv.1回答方式の切替">
+        <button
+          type="button"
+          class="mlrn-mode-btn${activeMode === 'choice' ? ' is-active' : ''}"
+          data-action="set-lv1-input-mode"
+          data-mode="choice"
+          aria-pressed="${activeMode === 'choice' ? 'true' : 'false'}"
+        >4択</button>
+        <button
+          type="button"
+          class="mlrn-mode-btn${activeMode === 'qwerty' ? ' is-active' : ''}"
+          data-action="set-lv1-input-mode"
+          data-mode="qwerty"
+          aria-pressed="${activeMode === 'qwerty' ? 'true' : 'false'}"
+        >⌨️ フルキーボード</button>
+      </div>
+    `;
+  }
+
+  function renderQwertyKeyboardHtml({ action, targetText, selectedChoice, locked }) {
+    const rowsHtml = QWERTY_ROWS.map((row, rowIdx) => {
+      const keysHtml = row
+        .map((ch) => {
+          let cls = 'mlrn-qwerty-key';
+          if (locked) {
+            if (ch === targetText) cls += ' is-correct';
+            else if (ch === selectedChoice) cls += ' is-wrong';
+          }
+          return `<button type="button" class="${cls}" data-action="${action}" data-char="${ch}" aria-label="文字 ${ch}" ${locked ? 'disabled' : ''}>${ch}</button>`;
+        })
+        .join('');
+      return `<div class="mlrn-qwerty-row" data-row="${rowIdx}">${keysHtml}</div>`;
+    }).join('');
+    return `<div class="mlrn-qwerty-board" role="group" aria-label="QWERTYフルキーボード（A〜Z）">${rowsHtml}</div>`;
+  }
+
   function renderQuizTab(stage) {
     const q = state.quiz;
     if (!q) return '';
@@ -5412,8 +5727,15 @@ export function mount(container, ctx = {}) {
       })
       .join('');
 
+    const isLv1Qwerty = isLv1QwertyActive({
+      isComprehensive: Boolean(q.isComprehensive),
+      levelId: q.levelId,
+      lv1InputMode: state.progress.lv1InputMode,
+    });
     const maxKey = current.choices.length;
-    let feedbackHtml = `<span style="color:#64748b;font-size:13px;">音とLEDの光を聴いて当てよう！（1〜${maxKey}キー / Rで再生）</span>`;
+    let feedbackHtml = isLv1Qwerty
+      ? `<span class="mlrn-qwerty-hint">画面タップ または A〜Zキーで回答 / Spaceで再生</span>`
+      : `<span style="color:#64748b;font-size:13px;">音とLEDの光を聴いて当てよう！（1〜${maxKey}キー / Rで再生）</span>`;
     if (q.answered) {
       if (targetItem) {
         const gochoBadge = targetItem.gocho
@@ -5434,6 +5756,15 @@ export function mount(container, ctx = {}) {
       ? '📡 いま流れたモールス信号はどの単語・コード？'
       : '📡 いま流れたモールス信号はどの文字？';
 
+    const answerAreaHtml = isLv1Qwerty
+      ? renderQwertyKeyboardHtml({
+          action: 'quiz-answer',
+          targetText,
+          selectedChoice: q.selectedChoice,
+          locked: q.answered,
+        })
+      : `<div class="mlrn-choices${current.choices.length > 4 ? ' is-six' : ''}">${choicesHtml}</div>`;
+
     return `
       <div class="mlrn-quiz-box">
         <div class="mlrn-quiz-header">
@@ -5446,14 +5777,12 @@ export function mount(container, ctx = {}) {
           <div class="mlrn-quiz-prompt">${promptText}</div>
           <div class="mlrn-quiz-mid-row">
             <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
-            <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">🔊 もう1回聴く (R)</button>
+            <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">${isLv1Qwerty ? '🔊 もう1回聴く (Space)' : '🔊 もう1回聴く (R)'}</button>
           </div>
           <div class="mlrn-quiz-feedback">${feedbackHtml}</div>
         </div>
 
-        <div class="mlrn-choices${current.choices.length > 4 ? ' is-six' : ''}">
-          ${choicesHtml}
-        </div>
+        ${answerAreaHtml}
       </div>
     `;
   }
@@ -5464,11 +5793,19 @@ export function mount(container, ctx = {}) {
     const lv = getCompLevel(ta.levelId);
     const mult = getTaWpmMultiplier(state.wpm);
     const prevBest = state.progress.taBest?.[lv.id] || null;
+    const lv1Mode = normalizeLv1InputMode(state.progress.lv1InputMode);
+    const isTaLv1Qwerty = isLv1QwertyActive({
+      isComprehensive: true,
+      levelId: lv.id,
+      lv1InputMode: lv1Mode,
+    });
 
     if (ta.phase === 'ready') {
       const modeDesc =
         lv.id === 'lv1'
-          ? 'A〜Z 1文字（4択・2分間連続出題）'
+          ? (isTaLv1Qwerty
+              ? 'A〜Z 1文字（フルキーボード QWERTY・2分間連続出題）'
+              : 'A〜Z 1文字（4択・2分間連続出題）')
           : lv.id === 'lv2'
             ? '3文字単語（類似4択・2分間連続出題）'
             : lv.id === 'lv3'
@@ -5477,9 +5814,12 @@ export function mount(container, ctx = {}) {
 
       return `
         <div class="mlrn-ta-wrap">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:800;color:#475569;">
+          <div class="mlrn-comp-play-bar" style="margin-bottom:0;">
             <span style="color:${lv.color};">⏱️ 2分間タイムアタック：${escapeHtml(lv.name)}</span>
-            <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;" data-action="comp-menu">← レベル選択に戻る</button>
+            <div class="mlrn-comp-play-actions">
+              ${lv.id === 'lv1' ? renderLv1ModeSwitchHtml(lv1Mode, { compact: true }) : ''}
+              <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;white-space:nowrap;" data-action="comp-menu">← レベル選択に戻る</button>
+            </div>
           </div>
 
           <div class="mlrn-ta-ready-card">
@@ -5672,7 +6012,7 @@ export function mount(container, ctx = {}) {
       `
       : `
         <div class="mlrn-ta-feedback" role="status">
-          <span>🎧 音とLEDに集中！迷ったら「❓ パス（?）」で −150点ミスを回避しよう</span>
+          <span>${isTaLv1Qwerty ? '🎧 画面タップ または A〜Zキーで回答 / Spaceで再生 / ?キーでパス' : '🎧 音とLEDに集中！迷ったら「❓ パス（?）」で −150点ミスを回避しよう'}</span>
         </div>
       `;
 
@@ -5731,22 +6071,31 @@ export function mount(container, ctx = {}) {
         </div>
       `;
     } else if (q) {
-      const choiceBtns = q.choices
-        .map((ch, idx) => {
-          let cls = 'mlrn-choice-btn';
-          if (ta.locked) {
-            if (ch === q.target) cls += ' is-correct';
-            else if (ch === ta.selectedChoice) cls += ' is-wrong';
-          }
-          return `
-            <button type="button" class="${cls}" data-action="ta-choose" data-char="${escapeHtml(ch)}" ${ta.locked ? 'disabled' : ''}>
-              <span class="mlrn-choice-key">${idx + 1}</span>
-              <span>${escapeHtml(ch)}</span>
-            </button>
-          `;
-        })
-        .join('');
-      answerHtml = `<div class="mlrn-choices">${choiceBtns}</div>`;
+      if (isTaLv1Qwerty) {
+        answerHtml = renderQwertyKeyboardHtml({
+          action: 'ta-choose',
+          targetText: q.target,
+          selectedChoice: ta.selectedChoice,
+          locked: ta.locked,
+        });
+      } else {
+        const choiceBtns = q.choices
+          .map((ch, idx) => {
+            let cls = 'mlrn-choice-btn';
+            if (ta.locked) {
+              if (ch === q.target) cls += ' is-correct';
+              else if (ch === ta.selectedChoice) cls += ' is-wrong';
+            }
+            return `
+              <button type="button" class="${cls}" data-action="ta-choose" data-char="${escapeHtml(ch)}" ${ta.locked ? 'disabled' : ''}>
+                <span class="mlrn-choice-key">${idx + 1}</span>
+                <span>${escapeHtml(ch)}</span>
+              </button>
+            `;
+          })
+          .join('');
+        answerHtml = `<div class="mlrn-choices">${choiceBtns}</div>`;
+      }
     }
 
     return `
@@ -5772,7 +6121,10 @@ export function mount(container, ctx = {}) {
         <div class="mlrn-ta-console">
           <div class="mlrn-ta-console-top">
             <span style="color:${lv.color};">⏱️ 2分TA ${escapeHtml(lv.name)} ／ Q.${ta.questionNumber}（${state.wpm} WPM ×${mult.toFixed(1)}）</span>
-            <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;" data-action="ta-finish">⏹ 終了して結果を見る</button>
+            <div class="mlrn-comp-play-actions">
+              ${lv.id === 'lv1' ? renderLv1ModeSwitchHtml(lv1Mode, { compact: true }) : ''}
+              <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;white-space:nowrap;" data-action="ta-finish">⏹ 終了して結果を見る</button>
+            </div>
           </div>
 
           <div class="mlrn-ta-signal-bar">
@@ -5784,7 +6136,7 @@ export function mount(container, ctx = {}) {
               </div>
             </div>
             <div class="mlrn-ta-signal-btns">
-              <button type="button" class="mlrn-ta-act-btn mlrn-ta-act-replay" data-action="ta-replay" ${ta.locked ? 'disabled' : ''}>🔊 もう1回聴く${q?.inputMode === 'choice' ? ' (R)' : ''}</button>
+              <button type="button" class="mlrn-ta-act-btn mlrn-ta-act-replay" data-action="ta-replay" ${ta.locked ? 'disabled' : ''}>🔊 もう1回聴く${q?.inputMode === 'choice' ? (isTaLv1Qwerty ? ' (Space)' : ' (R)') : ''}</button>
               <button type="button" class="mlrn-ta-act-btn mlrn-ta-act-pass" data-action="ta-pass" ${ta.locked ? 'disabled' : ''}>❓ パス（?）</button>
             </div>
           </div>
@@ -5810,9 +6162,20 @@ export function mount(container, ctx = {}) {
         const best = state.progress.compBest?.[item.id] || 0;
         const taBest = state.progress.taBest?.[item.id] || null;
         const active = item.id === state.compLevelId;
+        const lv1Mode = item.id === 'lv1' ? normalizeLv1InputMode(state.progress.lv1InputMode) : null;
         const modeLabel = item.inputMode === 'text'
           ? `全${item.count}問（綴り入力・数字入りあり）`
-          : `全${item.count}問（${item.choiceCount}択）`;
+          : item.id === 'lv1' && lv1Mode === 'qwerty'
+            ? `全${item.count}問（フルキーボード）`
+            : `全${item.count}問（${item.choiceCount}択）`;
+        const lv1ModeRowHtml = item.id === 'lv1'
+          ? `
+            <div class="mlrn-comp-mode-row">
+              <span class="mlrn-comp-mode-label">回答方式</span>
+              ${renderLv1ModeSwitchHtml(lv1Mode, { compact: true })}
+            </div>
+          `
+          : '';
         const taRowHtml = cleared
           ? `
             <div class="mlrn-comp-ta-row">
@@ -5842,6 +6205,7 @@ export function mount(container, ctx = {}) {
                 ${best > 0 ? `<span>🏆 最高 ${Math.min(best, item.count)}/${item.count}</span>` : ''}
               </div>
             </button>
+            ${lv1ModeRowHtml}
             ${taRowHtml}
           </div>
         `;
@@ -5917,9 +6281,12 @@ export function mount(container, ctx = {}) {
 
     // Active comprehensive quiz question (reuses renderQuizTab's clean UI!)
     return `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px;font-weight:800;color:#475569;">
+      <div class="mlrn-comp-play-bar">
         <span style="color:${lv.color};min-width:0;">🏆 ${escapeHtml(lv.name)}：${escapeHtml(lv.title)}（${state.wpm} WPM）</span>
-        <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;" data-action="comp-menu">← レベル選択</button>
+        <div class="mlrn-comp-play-actions">
+          ${lv.id === 'lv1' ? renderLv1ModeSwitchHtml(normalizeLv1InputMode(state.progress.lv1InputMode)) : ''}
+          <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;" data-action="comp-menu">← レベル選択</button>
+        </div>
       </div>
       ${renderQuizTab(getStage())}
     `;
@@ -6385,6 +6752,24 @@ export function mount(container, ctx = {}) {
       startQuiz();
       return;
     }
+    if (action === 'set-lv1-input-mode') {
+      const nextMode = normalizeLv1InputMode(btn.dataset.mode);
+      if (normalizeLv1InputMode(state.progress.lv1InputMode) !== nextMode) {
+        state.progress = {
+          ...state.progress,
+          lv1InputMode: nextMode,
+        };
+        saveProgress(state.progress);
+        playSfx('click');
+        render();
+        showToast(
+          nextMode === 'qwerty'
+            ? '⌨️ Lv.1 をフルキーボード（QWERTY）に切り替えたよ！'
+            : '🔢 Lv.1 を4択モードに切り替えたよ！'
+        );
+      }
+      return;
+    }
     if (action === 'start-comp') {
       playSfx('click');
       state.tab = 'comp';
@@ -6627,23 +7012,26 @@ export function mount(container, ctx = {}) {
         if (!tq || tq.inputMode === 'text') {
           return;
         }
-        if (e.key === 'r' || e.key === 'R') {
-          e.preventDefault();
-          replayTimeAttackAudio();
-          return;
-        }
-        if (e.key === '?' || e.key === '/' || e.key === 'p' || e.key === 'P') {
-          e.preventDefault();
-          answerTimeAttackPass();
-          return;
-        }
-        const num = Number(e.key);
-        if (num >= 1 && num <= tq.choices.length && !ta.locked) {
-          const ch = tq.choices[num - 1];
-          if (ch) {
-            e.preventDefault();
-            answerTimeAttackChoice(ch);
-          }
+        const mode = isLv1QwertyActive({
+          isComprehensive: true,
+          levelId: ta.levelId,
+          lv1InputMode: state.progress.lv1InputMode,
+        })
+          ? 'qwerty'
+          : 'choice';
+        const act = resolveChoiceKeyAction(e, {
+          mode,
+          isTimeAttack: true,
+          locked: Boolean(ta.locked),
+          choices: tq.choices,
+        });
+        if (act.preventDefault) e.preventDefault();
+        if (act.type === 'replay') {
+          if (!ta.locked) replayTimeAttackAudio();
+        } else if (act.type === 'pass') {
+          if (!ta.locked) answerTimeAttackPass();
+        } else if (act.type === 'answer') {
+          if (!ta.locked) answerTimeAttackChoice(act.char);
         }
         return;
       }
@@ -6657,19 +7045,25 @@ export function mount(container, ctx = {}) {
           }
           return;
         }
-        if (e.key === 'r' || e.key === 'R') {
-          e.preventDefault();
+        const mode = isLv1QwertyActive({
+          isComprehensive: Boolean(q.isComprehensive),
+          levelId: q.levelId,
+          lv1InputMode: state.progress.lv1InputMode,
+        })
+          ? 'qwerty'
+          : 'choice';
+        const current = q.questions[q.index];
+        const act = resolveChoiceKeyAction(e, {
+          mode,
+          isTimeAttack: false,
+          locked: Boolean(q.answered),
+          choices: current ? current.choices : [],
+        });
+        if (act.preventDefault) e.preventDefault();
+        if (act.type === 'replay') {
           playCurrentQuizAudio();
-          return;
-        }
-        const num = Number(e.key);
-        const maxChoice = q.questions[q.index].choices.length;
-        if (num >= 1 && num <= maxChoice && !q.answered) {
-          const ch = q.questions[q.index].choices[num - 1];
-          if (ch) {
-            e.preventDefault();
-            answerQuiz(ch);
-          }
+        } else if (act.type === 'answer') {
+          if (!q.answered) answerQuiz(act.char);
         }
       }
     } else if (state.tab === 'learn') {

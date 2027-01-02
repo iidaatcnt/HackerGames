@@ -77,6 +77,12 @@ import {
   renderHeatmapSvg,
   summarizeTaHistory,
   renderTaProgressChartSvg,
+  DEFAULT_LV1_INPUT_MODE,
+  QWERTY_ROWS,
+  normalizeLv1InputMode,
+  toggleLv1InputMode,
+  isLv1QwertyActive,
+  resolveChoiceKeyAction,
   renderGrowthDashboardHtml,
 } from './index.js';
 import { sound } from '../../core/sound.js';
@@ -1300,4 +1306,202 @@ test('Growth TA history enforces 200-entry cap, filters by level, computes compa
     assert.match(c35.svgHtml, /data-action="ta-point-select"/);
     assert.doesNotMatch(c35.svgHtml, /NaN|Infinity/);
   }
+});
+
+// =========================================================================
+// Lv.1 QWERTY フルキーボード（配列・後方互換保存・物理キー安全設計）
+// =========================================================================
+test('QWERTY_ROWS contains all 26 A-Z letters in exact 3-row layout with zero duplicates or digits', () => {
+  assert.equal(QWERTY_ROWS.length, 3);
+  assert.deepEqual([...QWERTY_ROWS[0]], ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']);
+  assert.deepEqual([...QWERTY_ROWS[1]], ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L']);
+  assert.deepEqual([...QWERTY_ROWS[2]], ['Z', 'X', 'C', 'V', 'B', 'N', 'M']);
+  assert.equal(QWERTY_ROWS[0].length, 10);
+  assert.equal(QWERTY_ROWS[1].length, 9);
+  assert.equal(QWERTY_ROWS[2].length, 7);
+
+  const flat = QWERTY_ROWS.flat();
+  assert.equal(flat.length, 26);
+  assert.equal(new Set(flat).size, 26);
+  for (const ch of ALPHA_CHARS) {
+    assert.ok(flat.includes(ch), `QWERTY_ROWS missing ${ch}`);
+  }
+  for (const ch of flat) {
+    assert.match(ch, /^[A-Z]$/, `Unexpected non-alpha key in QWERTY_ROWS: ${ch}`);
+  }
+});
+
+test('lv1InputMode defaults to 4-choice, toggles safely, and stays backward-compatible across progress saves', () => {
+  assert.equal(DEFAULT_LV1_INPUT_MODE, 'choice');
+  assert.equal(normalizeLv1InputMode(undefined), 'choice');
+  assert.equal(normalizeLv1InputMode(null), 'choice');
+  assert.equal(normalizeLv1InputMode('invalid'), 'choice');
+  assert.equal(normalizeLv1InputMode('choice'), 'choice');
+  assert.equal(normalizeLv1InputMode('qwerty'), 'qwerty');
+
+  assert.equal(toggleLv1InputMode('choice'), 'qwerty');
+  assert.equal(toggleLv1InputMode('qwerty'), 'choice');
+  assert.equal(toggleLv1InputMode(undefined), 'qwerty');
+
+  // Legacy saves without lv1InputMode preserve all fields and default to 'choice'
+  const legacy = {
+    cleared: { 1: true, 2: true, 3: true },
+    bestQuiz: { 1: 9, 2: 8 },
+    keyedChars: { E: true, R: true },
+    compCleared: { lv1: true },
+    compBest: { lv1: 26 },
+    taBest: { lv1: { score: 3100, rank: 'S', accuracy: 96, wpm: 15 } },
+    dailyActivity: { '2027-01-02': { sessions: 1, actions: 10 } },
+    taHistory: [
+      { at: new Date(2027, 0, 2, 9, 0).getTime(), level: 'lv1', score: 3100, correct: 18, wrong: 0, pass: 0, accuracy: 100, rank: 'S', wpm: 15 },
+    ],
+  };
+  const fromLegacy = normalizeProgress(legacy);
+  assert.equal(fromLegacy.lv1InputMode, 'choice');
+  assert.deepEqual(fromLegacy.cleared, legacy.cleared);
+  assert.deepEqual(fromLegacy.compCleared, legacy.compCleared);
+  assert.deepEqual(fromLegacy.compBest, legacy.compBest);
+  assert.deepEqual(fromLegacy.taBest, legacy.taBest);
+  assert.deepEqual(fromLegacy.dailyActivity, legacy.dailyActivity);
+  assert.equal(fromLegacy.taHistory.length, 1);
+
+  // Setting lv1InputMode: 'qwerty' survives recordDailyActivity, recordTaHistoryEntry, and updateTaBestProgress
+  let p = normalizeProgress({ ...legacy, lv1InputMode: 'qwerty' });
+  assert.equal(p.lv1InputMode, 'qwerty');
+  p = recordDailyActivity(p, { sessions: 1, actions: 26, now: new Date(2027, 0, 2, 10, 0) });
+  assert.equal(p.lv1InputMode, 'qwerty');
+  const taRes = evaluateTaResult({ rawScore: 3400, correct: 20, pass: 0, wrong: 0, maxCombo: 20, wpm: 15 });
+  p = recordTaHistoryEntry(p, { levelId: 'lv1', stageName: 'Lv.1 第1段階', result: taRes, now: new Date(2027, 0, 2, 10, 5) });
+  assert.equal(p.lv1InputMode, 'qwerty');
+  p = updateTaBestProgress(p, 'lv1', taRes);
+  assert.equal(p.lv1InputMode, 'qwerty');
+  assert.equal(p.taBest.lv1.score, 4250);
+
+  // Only comprehensive Lv.1 activates QWERTY
+  assert.equal(isLv1QwertyActive({ isComprehensive: true, levelId: 'lv1', lv1InputMode: 'qwerty' }), true);
+  assert.equal(isLv1QwertyActive({ isComprehensive: true, levelId: 'lv1', lv1InputMode: 'choice' }), false);
+  assert.equal(isLv1QwertyActive({ isComprehensive: true, levelId: 'lv2', lv1InputMode: 'qwerty' }), false);
+  assert.equal(isLv1QwertyActive({ isComprehensive: true, levelId: 'lv3', lv1InputMode: 'qwerty' }), false);
+  assert.equal(isLv1QwertyActive({ isComprehensive: true, levelId: 'lv4', lv1InputMode: 'qwerty' }), false);
+  assert.equal(isLv1QwertyActive({ isComprehensive: false, levelId: 'lv1', lv1InputMode: 'qwerty' }), false);
+  assert.equal(isLv1QwertyActive({ isComprehensive: false, levelId: null, lv1InputMode: 'qwerty' }), false);
+});
+
+test('resolveChoiceKeyAction treats R and P as letter answers in QWERTY mode and protects shortcuts', () => {
+  const bodyTarget = { tagName: 'BODY' };
+
+  // QWERTY mode (comprehensive Lv.1): R answers 'R' (never replays), Space replays
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'r', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: false, locked: false }),
+    { type: 'answer', char: 'R', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'R', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: false, locked: false }),
+    { type: 'answer', char: 'R', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: ' ', code: 'Space', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: false, locked: false }),
+    { type: 'replay', preventDefault: true }
+  );
+  for (const ch of ALPHA_CHARS) {
+    assert.deepEqual(
+      resolveChoiceKeyAction({ key: ch.toLowerCase(), target: bodyTarget }, { mode: 'qwerty', isTimeAttack: false, locked: false }),
+      { type: 'answer', char: ch, preventDefault: true }
+    );
+  }
+  for (const digit of ['1', '2', '3', '4']) {
+    assert.deepEqual(
+      resolveChoiceKeyAction({ key: digit, target: bodyTarget }, { mode: 'qwerty', isTimeAttack: false, locked: false }),
+      { type: 'none', preventDefault: false }
+    );
+  }
+
+  // Protected browser shortcuts / IME / form controls
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'r', metaKey: true, target: bodyTarget }, { mode: 'qwerty' }),
+    { type: 'none', preventDefault: false }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'r', ctrlKey: true, target: bodyTarget }, { mode: 'qwerty' }),
+    { type: 'none', preventDefault: false }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'a', altKey: true, target: bodyTarget }, { mode: 'qwerty' }),
+    { type: 'none', preventDefault: false }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'e', isComposing: true, target: bodyTarget }, { mode: 'qwerty' }),
+    { type: 'none', preventDefault: false }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'a', target: { tagName: 'INPUT' } }, { mode: 'qwerty' }),
+    { type: 'none', preventDefault: false }
+  );
+
+  // Repeat and locked guards
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'r', repeat: true, target: bodyTarget }, { mode: 'qwerty', locked: false }),
+    { type: 'noop', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'a', target: bodyTarget }, { mode: 'qwerty', locked: true }),
+    { type: 'noop', preventDefault: true }
+  );
+
+  // TA QWERTY mode: P answers 'P' (never passes), R answers 'R', ? and / pass, Space replays
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'p', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: true, locked: false }),
+    { type: 'answer', char: 'P', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'P', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: true, locked: false }),
+    { type: 'answer', char: 'P', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'r', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: true, locked: false }),
+    { type: 'answer', char: 'R', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: '?', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: true, locked: false }),
+    { type: 'pass', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: '/', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: true, locked: false }),
+    { type: 'pass', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: ' ', code: 'Space', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: true, locked: false }),
+    { type: 'replay', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: ' ', code: 'Space', target: bodyTarget }, { mode: 'qwerty', isTimeAttack: true, locked: true }),
+    { type: 'noop', preventDefault: true }
+  );
+
+  // 4-choice mode preserves legacy bindings (1-4 answer, R replay, TA P/?/ / pass)
+  const choices = ['A', 'K', 'R', 'Z'];
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: '1', target: bodyTarget }, { mode: 'choice', choices }),
+    { type: 'answer', char: 'A', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: '4', target: bodyTarget }, { mode: 'choice', choices }),
+    { type: 'answer', char: 'Z', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'r', target: bodyTarget }, { mode: 'choice', choices }),
+    { type: 'replay', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'a', target: bodyTarget }, { mode: 'choice', choices }),
+    { type: 'none', preventDefault: false }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: 'p', target: bodyTarget }, { mode: 'choice', isTimeAttack: true, choices }),
+    { type: 'pass', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveChoiceKeyAction({ key: '?', target: bodyTarget }, { mode: 'choice', isTimeAttack: true, choices }),
+    { type: 'pass', preventDefault: true }
+  );
 });
