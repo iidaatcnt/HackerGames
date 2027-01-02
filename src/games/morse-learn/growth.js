@@ -11,20 +11,30 @@
 
 import {
   DEFAULT_COMP_TIMER_MODE,
-  COMP_TIMER_LIMIT_MS,
-  COMP_TIMER_LIMIT_SEC,
-  COMP_TIMER_WARN_REMAIN_MS,
-  COMP_TIMER_DANGER_REMAIN_MS,
+  COMP_LESSON_TIME_LIMIT_MS,
+  COMP_LESSON_TIME_LIMIT_SEC,
+  COMP_LESSON_WARN_REMAIN_MS,
+  COMP_LESSON_DANGER_REMAIN_MS,
+  COMP_LEVEL_THRESHOLDS,
+  COMP_TIMEOUT_BANNER_MESSAGE,
   REACTION_HISTORY_MAX,
   REACTION_SLOW_TOP_N,
+  REACTION_REF_SLOW_N,
   normalizeCompTimerMode,
   toggleCompTimerMode,
+  getCompLevelThresholds,
+  classifyQuestionReaction,
   computeReactionElapsedMs,
-  isCompQuestionTimedOut,
-  getTimerProgressState,
+  computeLessonElapsedMs,
+  isCompLessonTimedOut,
+  getLessonTimerState,
+  formatLessonClock,
+  formatLessonDurationJa,
+  formatLessonDeltaText,
   formatReactionSec,
   formatReactionDeltaText,
   sanitizeSlowItems,
+  sanitizeWeakItems,
   summarizeReactionRecords,
   computeReactionComparison as computeReactionComparisonRaw,
   sanitizeReactionHistory as sanitizeReactionHistoryRaw,
@@ -36,19 +46,29 @@ import {
 
 export {
   DEFAULT_COMP_TIMER_MODE,
-  COMP_TIMER_LIMIT_MS,
-  COMP_TIMER_LIMIT_SEC,
-  COMP_TIMER_WARN_REMAIN_MS,
-  COMP_TIMER_DANGER_REMAIN_MS,
+  COMP_LESSON_TIME_LIMIT_MS,
+  COMP_LESSON_TIME_LIMIT_SEC,
+  COMP_LESSON_WARN_REMAIN_MS,
+  COMP_LESSON_DANGER_REMAIN_MS,
+  COMP_LEVEL_THRESHOLDS,
+  COMP_TIMEOUT_BANNER_MESSAGE,
   REACTION_HISTORY_MAX,
   REACTION_SLOW_TOP_N,
+  REACTION_REF_SLOW_N,
   normalizeCompTimerMode,
   toggleCompTimerMode,
+  getCompLevelThresholds,
+  classifyQuestionReaction,
   computeReactionElapsedMs,
-  isCompQuestionTimedOut,
-  getTimerProgressState,
+  computeLessonElapsedMs,
+  isCompLessonTimedOut,
+  getLessonTimerState,
+  formatLessonClock,
+  formatLessonDurationJa,
+  formatLessonDeltaText,
   formatReactionSec,
   formatReactionDeltaText,
+  sanitizeWeakItems,
   summarizeReactionRecords,
   summarizeReactionHistory,
 };
@@ -307,7 +327,7 @@ export function normalizeProgress(raw) {
 
 export function recordReactionHistoryEntry(
   progress,
-  { levelId = 'lv1', wpm = 15, accuracy = 0, summary = null, now = new Date() } = {}
+  { levelId = 'lv1', wpm = 15, accuracy = 0, summary = null, lessonTotalMs = null, now = new Date() } = {}
 ) {
   const base = normalizeProgress(progress);
   if (!summary || !toNonNegInt(summary.count)) return base;
@@ -316,9 +336,52 @@ export function recordReactionHistoryEntry(
   const dateKey = toLocalDateKey(at);
   const count = toNonNegInt(summary.count);
   const totalMs = Math.max(0, Math.round(Number(summary.totalMs) || 0));
-  const avgMs = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(Number(summary.avgMs) || 0)));
-  const minMs = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(Number(summary.minMs) || 0)));
-  const maxMs = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(Number(summary.maxMs) || 0)));
+  const avgMs = Math.max(0, Math.min(COMP_LESSON_TIME_LIMIT_MS, Math.round(Number(summary.avgMs) || 0)));
+  const minMs = Math.max(0, Math.min(COMP_LESSON_TIME_LIMIT_MS, Math.round(Number(summary.minMs) || 0)));
+  const maxMs = Math.max(0, Math.min(COMP_LESSON_TIME_LIMIT_MS, Math.round(Number(summary.maxMs) || 0)));
+
+  const rawLessonTotal = lessonTotalMs !== null && lessonTotalMs !== undefined
+    ? lessonTotalMs
+    : summary.lessonTotalMs;
+  const resolvedLessonTotalMs =
+    rawLessonTotal !== null &&
+    rawLessonTotal !== undefined &&
+    Number.isFinite(Number(rawLessonTotal)) &&
+    Number(rawLessonTotal) >= 0
+      ? Math.max(0, Math.min(COMP_LESSON_TIME_LIMIT_MS, Math.round(Number(rawLessonTotal))))
+      : null;
+
+  const resolvedWeakCount =
+    summary.weakCount !== null &&
+    summary.weakCount !== undefined &&
+    Number.isFinite(Number(summary.weakCount)) &&
+    Number(summary.weakCount) >= 0
+      ? Math.floor(Number(summary.weakCount))
+      : null;
+  const resolvedFastCount =
+    summary.fastCount !== null &&
+    summary.fastCount !== undefined &&
+    Number.isFinite(Number(summary.fastCount)) &&
+    Number(summary.fastCount) >= 0
+      ? Math.floor(Number(summary.fastCount))
+      : null;
+  const resolvedNormalCount =
+    summary.normalCount !== null &&
+    summary.normalCount !== undefined &&
+    Number.isFinite(Number(summary.normalCount)) &&
+    Number(summary.normalCount) >= 0
+      ? Math.floor(Number(summary.normalCount))
+      : null;
+  const resolvedWeakThresholdMs =
+    summary.weakThresholdMs !== null &&
+    summary.weakThresholdMs !== undefined &&
+    Number.isFinite(Number(summary.weakThresholdMs)) &&
+    Number(summary.weakThresholdMs) > 0
+      ? Math.round(Number(summary.weakThresholdMs))
+      : null;
+  const resolvedWeakItems = Array.isArray(summary.weakItems)
+    ? sanitizeWeakItems(summary.weakItems, 26)
+    : null;
 
   const entry = {
     at: Math.round(at),
@@ -332,6 +395,12 @@ export function recordReactionHistoryEntry(
     accuracy: Math.max(0, Math.min(100, Math.round(Number(accuracy) || 0))),
     count,
     slowItems: sanitizeSlowItems(summary.slowItems, REACTION_SLOW_TOP_N),
+    lessonTotalMs: resolvedLessonTotalMs,
+    weakCount: resolvedWeakCount,
+    fastCount: resolvedFastCount,
+    normalCount: resolvedNormalCount,
+    weakThresholdMs: resolvedWeakThresholdMs,
+    weakItems: resolvedWeakItems,
   };
 
   const nextHistory = [...base.reactionHistory, entry];
@@ -351,11 +420,20 @@ export function filterReactionHistory(reactionHistory, levelFilter = 'all') {
   });
 }
 
-export function computeReactionComparison(reactionHistory, levelId, currentAvgMs) {
-  return computeReactionComparisonRaw(reactionHistory, levelId, currentAvgMs, {
-    toLocalDateKey,
-    parseLocalDateKey,
-  });
+export function computeReactionComparison(reactionHistory, levelId, currentAvgMs, opts = {}) {
+  const safeOpts = isPlainObject(opts) ? opts : {};
+  return computeReactionComparisonRaw(
+    reactionHistory,
+    levelId,
+    currentAvgMs,
+    {
+      ...safeOpts,
+      dateHelpers: {
+        toLocalDateKey,
+        parseLocalDateKey,
+      },
+    }
+  );
 }
 
 export function renderReactionProgressChartSvg(entries, opts = {}) {
@@ -976,6 +1054,24 @@ export function renderGrowthDashboardHtml({
     `
   ).join('');
 
+  const latestLessonText = reactionSummary.latestLessonEntry
+    ? formatLessonDurationJa(reactionSummary.latestLessonEntry.lessonTotalMs)
+    : '—';
+  const lessonDeltaClass =
+    reactionSummary.latestLessonDeltaMs === null
+      ? ''
+      : reactionSummary.latestLessonDeltaMs < 0
+        ? ' is-up'
+        : reactionSummary.latestLessonDeltaMs > 0
+          ? ' is-down'
+          : '';
+  const latestLessonSub =
+    reactionSummary.latestLessonDeltaMs !== null
+      ? `<span class="mlrn-g-delta${lessonDeltaClass}">前回比 ${escapeHtml(formatLessonDeltaText(reactionSummary.latestLessonDeltaMs))}</span>`
+      : reactionSummary.fastestLessonEntry
+        ? `最速 ${escapeHtml(formatLessonDurationJa(reactionSummary.fastestLessonEntry.lessonTotalMs))}`
+        : '新3分計測で記録';
+
   const fastestAvgText = reactionSummary.fastestEntry
     ? formatReactionSec(reactionSummary.fastestEntry.avgMs, 2)
     : '—';
@@ -1002,6 +1098,15 @@ export function renderGrowthDashboardHtml({
         ? '1回分の記録'
         : '2回以上で比較';
 
+  const weakSummaryVal = reactionSummary.latestWeakEntry
+    ? reactionSummary.latestWeakEntry.weakCount === 0
+      ? '0問 🎉'
+      : `${reactionSummary.latestWeakEntry.weakCount}問`
+    : `${reactionSummary.count}回`;
+  const weakSummarySub = reactionSummary.latestWeakEntry
+    ? `直近平均 ${reactionSummary.recentWeakAvg}問・累計${reactionSummary.count}回`
+    : '新計測で苦手数集計';
+
   let reactionChartHtml = '';
   if (filteredReaction.length === 0) {
     const emptyReactLabel =
@@ -1012,7 +1117,7 @@ export function renderGrowthDashboardHtml({
       <div class="mlrn-growth-empty">
         <div class="mlrn-growth-empty-icon">⏱️</div>
         <div class="mlrn-growth-empty-title">${escapeHtml(emptyReactLabel)}の記録はまだありません</div>
-        <div class="mlrn-growth-empty-desc">総合テストで「⏱️ 時計 ON」にして完走すると、平均反応時間（秒）の推移グラフと苦手文字ランキングが自動で記録されます！</div>
+        <div class="mlrn-growth-empty-desc">総合テストで「⏱️ 時計 ON（全体3分制限）」にして完走すると、全体クリアタイム・平均反応時間の推移グラフ・苦手文字まとめが自動で記録されます！</div>
         <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="growth-go-comp">🏆 総合テスト画面へ</button>
       </div>
     `;
@@ -1044,7 +1149,9 @@ export function renderGrowthDashboardHtml({
           </div>
         </div>
       `
-      : '';
+      : reactionSummary.weakMeasuredCount > 0
+        ? '<div class="mlrn-weak-zero-note">🎉 直近の計測では苦手文字ゼロ！この調子で維持しよう！</div>'
+        : '';
 
     reactionChartHtml = `
       <div class="mlrn-chart-frame">
@@ -1254,7 +1361,12 @@ export function renderGrowthDashboardHtml({
           </div>
         </div>
 
-        <div class="mlrn-growth-kpi-row">
+        <div class="mlrn-growth-kpi-row is-four">
+          <div class="mlrn-growth-kpi">
+            <span class="mlrn-growth-kpi-lbl">🏁 最新全体タイム</span>
+            <span class="mlrn-growth-kpi-val">${escapeHtml(latestLessonText)}</span>
+            <span class="mlrn-growth-kpi-sub">${latestLessonSub}</span>
+          </div>
           <div class="mlrn-growth-kpi">
             <span class="mlrn-growth-kpi-lbl">🏆 自己最速平均</span>
             <span class="mlrn-growth-kpi-val">${escapeHtml(fastestAvgText)}</span>
@@ -1266,9 +1378,9 @@ export function renderGrowthDashboardHtml({
             <span class="mlrn-growth-kpi-sub">${recentReactSub}</span>
           </div>
           <div class="mlrn-growth-kpi">
-            <span class="mlrn-growth-kpi-lbl">📝 計測完走</span>
-            <span class="mlrn-growth-kpi-val">${reactionSummary.count}回</span>
-            <span class="mlrn-growth-kpi-sub">${safeReactionLevel === 'all' ? 'Lv.1〜4 合計' : escapeHtml(TA_LEVEL_LABELS[safeReactionLevel] || safeReactionLevel)}</span>
+            <span class="mlrn-growth-kpi-lbl">🐢 苦手数サマリー</span>
+            <span class="mlrn-growth-kpi-val">${escapeHtml(weakSummaryVal)}</span>
+            <span class="mlrn-growth-kpi-sub">${escapeHtml(weakSummarySub)}</span>
           </div>
         </div>
 
