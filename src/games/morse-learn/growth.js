@@ -10,6 +10,11 @@
 
 export const TA_HISTORY_MAX = 200;
 export const HEATMAP_DEFAULT_WEEKS = 16;
+export const DEFAULT_LV1_INPUT_MODE = 'choice';
+
+export function normalizeLv1InputMode(mode) {
+  return mode === 'qwerty' ? 'qwerty' : DEFAULT_LV1_INPUT_MODE;
+}
 
 export const HEATMAP_COLORS = Object.freeze([
   '#ebedf0',
@@ -246,6 +251,7 @@ export function normalizeProgress(raw) {
     taBest: isPlainObject(src.taBest) ? { ...src.taBest } : {},
     dailyActivity: sanitizeDailyActivity(src.dailyActivity),
     taHistory: sanitizeTaHistory(src.taHistory),
+    lv1InputMode: normalizeLv1InputMode(src.lv1InputMode),
   };
 }
 
