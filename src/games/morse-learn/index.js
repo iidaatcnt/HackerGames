@@ -39,8 +39,21 @@ import {
   buildCheatsheetHtml,
   buildCheatsheetPrintCss,
   buildCheatsheetDocumentHtml,
+  renderCheatsheetMorseSvg,
+  renderRhythmDiagramSvg,
   createCheatsheetPrintController,
 } from './cheatsheet.js';
+
+import {
+  MORSE_TREE_ROOT_PATH,
+  formatTreeSymbols,
+  renderInlineMorseSvg,
+  buildMorseBinaryTree,
+  inspectTreePath,
+  stepTreePath,
+  renderBranchTreeSvg,
+  renderTreeGuideHtml,
+} from './tree-guide.js';
 
 import {
   TA_HISTORY_MAX,
@@ -100,8 +113,21 @@ export {
   buildCheatsheetHtml,
   buildCheatsheetPrintCss,
   buildCheatsheetDocumentHtml,
+  renderCheatsheetMorseSvg,
+  renderRhythmDiagramSvg,
   createCheatsheetPrintController,
 } from './cheatsheet.js';
+
+export {
+  MORSE_TREE_ROOT_PATH,
+  formatTreeSymbols,
+  renderInlineMorseSvg,
+  buildMorseBinaryTree,
+  inspectTreePath,
+  stepTreePath,
+  renderBranchTreeSvg,
+  renderTreeGuideHtml,
+} from './tree-guide.js';
 
 export {
   TA_HISTORY_MAX,
@@ -215,6 +241,8 @@ export const MORSE_DICT = {
   '8': { char: '8', code: '---..', kana: 'ツーツーツートト', phonetic: 'Eight', gocho: '長3＋短2', mnemonic: '長点3つ＋短点2つ。' },
   '9': { char: '9', code: '----.', kana: 'ツーツーツーツート', phonetic: 'Nine', gocho: '長4＋短1', mnemonic: '長点4つ＋短点1つ。あと1つで0(－－－－－)！' },
 };
+
+export const MORSE_BINARY_TREE = buildMorseBinaryTree(MORSE_DICT);
 
 /**
  * 4ステップ + 総合テストの均等カリキュラム（A〜Zを9・9・8文字の3段階で無理なく習得！）
@@ -1304,7 +1332,9 @@ const STYLES = `
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
+.mlrn-tree-btn,
 .mlrn-growth-btn,
 .mlrn-print-btn,
 .mlrn-pdf-link {
@@ -1322,6 +1352,26 @@ const STYLES = `
   text-decoration: none;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.mlrn-tree-btn {
+  border: 1.5px solid #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  color: #92400e;
+  box-shadow: 0 2px 0 rgba(245, 158, 11, 0.24);
+}
+.mlrn-tree-btn:hover {
+  background: linear-gradient(180deg, #fef3c7 0%, #fde68a 100%);
+  transform: translateY(-1px);
+}
+.mlrn-tree-btn.is-active {
+  border-color: #d97706;
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.28);
+}
+.mlrn-tree-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
 }
 .mlrn-growth-btn {
   border: 1.5px solid #10b981;
@@ -1379,24 +1429,18 @@ const STYLES = `
   .mlrn-cheatsheet-actions {
     width: 100%;
     order: 3;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
-    flex-wrap: wrap;
   }
+  .mlrn-tree-btn,
   .mlrn-growth-btn,
   .mlrn-print-btn,
   .mlrn-pdf-link {
-    min-height: 34px;
+    width: 100%;
+    min-height: 36px;
     font-size: 11.5px;
-    padding: 6px 10px;
-  }
-  .mlrn-growth-btn {
-    flex: 1 1 auto;
-  }
-  .mlrn-print-btn {
-    flex: 1.15 1 auto;
-  }
-  .mlrn-pdf-link {
-    flex: 0 0 auto;
+    padding: 6px 8px;
   }
 }
 
@@ -3923,6 +3967,781 @@ const STYLES = `
     gap: 4px;
   }
 }
+
+/* =========================================================
+ * Binary Tree Decode Guide (🌳 コツ解説)
+ * ========================================================= */
+.mlrn-tree-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mlrn-tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.mlrn-tree-header > div {
+  min-width: 0;
+}
+.mlrn-tree-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.25;
+}
+.mlrn-tree-subtitle {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+.mlrn-tree-close-btn {
+  padding: 6px 11px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mlrn-tree-card {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 15px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mlrn-tree-intro {
+  background: linear-gradient(155deg, #fffbeb 0%, #ffffff 58%, #f0f9ff 100%);
+  border-color: #fde68a;
+}
+.mlrn-tree-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-tree-card-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-tree-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.mlrn-tree-pill.is-blue {
+  color: #0369a1;
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+}
+.mlrn-tree-morse-svg {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.mlrn-tree-intro-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #334155;
+  font-weight: 600;
+}
+.mlrn-tree-inline-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.mlrn-tree-inline-tag.is-dit {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+.mlrn-tree-inline-tag.is-dah {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+.mlrn-tree-walk-box {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mlrn-tree-walk-head {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-tree-walk-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mlrn-tree-walk-tag {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  white-space: nowrap;
+}
+.mlrn-tree-walk-tag.is-main {
+  background: #fef3c7;
+  color: #92400e;
+}
+.mlrn-tree-walk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.mlrn-tree-walk-chip:hover {
+  border-color: #0ea5e9;
+  background: #f0f9ff;
+  transform: translateY(-1px);
+}
+.mlrn-tree-walk-chip.is-confirm {
+  border-color: #10b981;
+  background: #ecfdf5;
+  color: #065f46;
+}
+.mlrn-tree-walk-chip.is-active {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+}
+.mlrn-tree-walk-chip.is-confirm.is-active {
+  border-color: #059669;
+  background: #059669;
+  color: #ffffff;
+}
+.mlrn-tree-walk-char {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+}
+.mlrn-tree-walk-code {
+  display: inline-flex;
+  align-items: center;
+}
+.mlrn-tree-walk-note {
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mlrn-tree-walk-arrow {
+  font-size: 12px;
+  font-weight: 900;
+  color: #94a3b8;
+}
+.mlrn-tree-walk-extra {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.mlrn-tree-walk-foot {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+  background: #f0f9ff;
+  border-radius: 9px;
+  padding: 6px 9px;
+  line-height: 1.5;
+}
+
+/* Controls */
+.mlrn-tree-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.mlrn-tree-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.1s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+.mlrn-tree-ctrl-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.mlrn-tree-ctrl-btn.is-dit {
+  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #0369a1;
+}
+.mlrn-tree-ctrl-btn.is-dah {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #b45309;
+}
+.mlrn-tree-ctrl-btn.is-reset {
+  background: #ffffff;
+  color: #334155;
+  border: 1.5px solid #cbd5e1;
+  box-shadow: 0 2px 0 #cbd5e1;
+}
+.mlrn-tree-ctrl-btn.is-play {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #047857;
+}
+.mlrn-tree-ctrl-btn:disabled {
+  background: #e2e8f0;
+  color: #94a3b8;
+  border: 1.5px solid #e2e8f0;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Status & Breadcrumb */
+.mlrn-tree-status {
+  background: #ffffff;
+  border: 1.5px solid #bae6fd;
+  border-radius: 13px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mlrn-tree-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.mlrn-tree-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.mlrn-tree-crumb.is-dit {
+  border-color: #7dd3fc;
+  background: #f0f9ff;
+  color: #0369a1;
+}
+.mlrn-tree-crumb.is-dah {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #b45309;
+}
+.mlrn-tree-crumb.is-current {
+  border-color: #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+}
+.mlrn-tree-crumb.is-current.is-dit {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+}
+.mlrn-tree-crumb.is-current.is-dah {
+  border-color: #d97706;
+  background: #d97706;
+  color: #ffffff;
+}
+.mlrn-tree-crumb-arrow {
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 900;
+}
+.mlrn-tree-status-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mlrn-tree-status-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-tree-status-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.5;
+  margin-top: 2px;
+}
+.mlrn-tree-cur-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+}
+.mlrn-tree-cur-card.is-confirmed {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+}
+.mlrn-tree-cur-char {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mlrn-tree-cur-card.is-confirmed .mlrn-tree-cur-char {
+  background: #059669;
+}
+.mlrn-tree-cur-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.mlrn-tree-cur-code {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.mlrn-tree-cur-card.is-confirmed .mlrn-tree-cur-code {
+  color: #065f46;
+}
+.mlrn-tree-cur-kana {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+}
+.mlrn-tree-confirmed-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #d1fae5 0%, #ecfdf5 100%);
+  border: 1.5px solid #10b981;
+  color: #065f46;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.mlrn-tree-confirmed-banner strong {
+  font-size: 13px;
+  font-weight: 900;
+  margin-right: 5px;
+}
+.mlrn-tree-confirmed-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.mlrn-tree-followup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mlrn-tree-followup-label {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #334155;
+}
+.mlrn-tree-next-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.mlrn-tree-next-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  transition: transform 0.1s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.mlrn-tree-next-card.is-dit {
+  border-color: #7dd3fc;
+  background: #f0f9ff;
+}
+.mlrn-tree-next-card.is-dit:hover {
+  border-color: #0284c7;
+  transform: translateY(-1px);
+}
+.mlrn-tree-next-card.is-dah {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+.mlrn-tree-next-card.is-dah:hover {
+  border-color: #d97706;
+  transform: translateY(-1px);
+}
+.mlrn-tree-next-card.is-empty {
+  border-style: dashed;
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: default;
+}
+.mlrn-tree-next-sym {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.mlrn-tree-next-card strong {
+  font-size: 16px;
+  font-weight: 900;
+}
+.mlrn-tree-next-cnt {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #475569;
+  white-space: nowrap;
+}
+.mlrn-tree-next-none {
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+.mlrn-tree-rem-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mlrn-tree-rem-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.mlrn-tree-rem-chip:hover {
+  border-color: #0ea5e9;
+  background: #e0f2fe;
+}
+.mlrn-tree-rem-sym {
+  font-size: 9.5px;
+  color: #64748b;
+  letter-spacing: -0.04em;
+}
+
+/* Legend & Branch Switcher */
+.mlrn-tree-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-weight: 800;
+  color: #475569;
+}
+.mlrn-tree-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mlrn-tree-mobile-tabs {
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.mlrn-tree-mobile-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mlrn-tree-mobile-tab.is-dit.is-active {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+}
+.mlrn-tree-mobile-tab.is-dah.is-active {
+  border-color: #d97706;
+  background: #d97706;
+  color: #ffffff;
+}
+
+/* SVG Tree Panels */
+.mlrn-tree-branches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.mlrn-tree-branch-panel {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 13px;
+  padding: 8px 6px 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.mlrn-tree-branch-panel.is-dit {
+  border-color: #bae6fd;
+}
+.mlrn-tree-branch-panel.is-dah {
+  border-color: #fde68a;
+}
+.mlrn-tree-branch-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+.mlrn-tree-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.mlrn-tree-edge {
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: opacity 0.16s ease, stroke-width 0.16s ease;
+}
+.mlrn-tree-edge.is-dit {
+  stroke: #7dd3fc;
+}
+.mlrn-tree-edge.is-dah {
+  stroke: #fcd34d;
+}
+.mlrn-tree-edge.is-next {
+  stroke-width: 3;
+}
+.mlrn-tree-edge.is-next.is-dit {
+  stroke: #0ea5e9;
+}
+.mlrn-tree-edge.is-next.is-dah {
+  stroke: #f59e0b;
+}
+.mlrn-tree-edge.is-on-path {
+  stroke-width: 4;
+}
+.mlrn-tree-edge.is-on-path.is-dit {
+  stroke: #0284c7;
+}
+.mlrn-tree-edge.is-on-path.is-dah {
+  stroke: #d97706;
+}
+.mlrn-tree-edge.is-dimmed,
+.mlrn-tree-edge-badge.is-dimmed,
+.mlrn-tree-start.is-dimmed {
+  opacity: 0.24;
+}
+.mlrn-tree-start rect {
+  fill: #0f172a;
+}
+.mlrn-tree-start text {
+  fill: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+.mlrn-tree-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 0.16s ease;
+}
+.mlrn-tree-node.is-dimmed {
+  opacity: 0.28;
+}
+.mlrn-tree-node-circle {
+  fill: #ffffff;
+  stroke: #64748b;
+  stroke-width: 2;
+  transition: fill 0.14s ease, stroke 0.14s ease, stroke-width 0.14s ease;
+}
+.mlrn-tree-node-label {
+  fill: #0f172a;
+  font-weight: 900;
+  pointer-events: none;
+}
+.mlrn-tree-node:hover .mlrn-tree-node-circle,
+.mlrn-tree-node:focus-visible .mlrn-tree-node-circle {
+  stroke: #0284c7;
+  stroke-width: 2.8;
+  fill: #f0f9ff;
+}
+.mlrn-tree-node.is-descendant .mlrn-tree-node-circle {
+  stroke: #0ea5e9;
+  fill: #f8fafc;
+}
+.mlrn-tree-node.is-next-dit .mlrn-tree-node-circle {
+  stroke: #0284c7;
+  fill: #e0f2fe;
+}
+.mlrn-tree-node.is-next-dah .mlrn-tree-node-circle {
+  stroke: #d97706;
+  fill: #fef3c7;
+}
+.mlrn-tree-node-next-ring {
+  fill: none;
+  stroke: #38bdf8;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 2;
+}
+.mlrn-tree-node.is-next-dah .mlrn-tree-node-next-ring {
+  stroke: #f59e0b;
+}
+.mlrn-tree-node.is-on-path .mlrn-tree-node-circle {
+  fill: #0f172a;
+  stroke: #0f172a;
+  stroke-width: 2.4;
+}
+.mlrn-tree-node.is-on-path .mlrn-tree-node-label {
+  fill: #ffffff;
+}
+.mlrn-tree-node.is-current .mlrn-tree-node-circle {
+  fill: #0284c7;
+  stroke: #0369a1;
+  stroke-width: 3;
+}
+.mlrn-tree-node.is-current.is-leaf .mlrn-tree-node-circle {
+  fill: #059669;
+  stroke: #047857;
+}
+.mlrn-tree-node-halo {
+  fill: none;
+  stroke: #38bdf8;
+  stroke-width: 3;
+  opacity: 0.65;
+}
+.mlrn-tree-node.is-current.is-leaf .mlrn-tree-node-halo {
+  stroke: #10b981;
+}
+.mlrn-tree-confirm-pill rect {
+  fill: #059669;
+}
+.mlrn-tree-confirm-pill text {
+  fill: #ffffff;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+@media (max-width: 720px) {
+  .mlrn-tree-mobile-tabs {
+    display: grid;
+  }
+  .mlrn-tree-branches {
+    grid-template-columns: 1fr;
+  }
+  .mlrn-tree-branch-panel {
+    display: none;
+  }
+  .mlrn-tree-branch-panel.is-mobile-active {
+    display: block;
+  }
+  .mlrn-tree-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .mlrn-tree-title {
+    font-size: 14.5px;
+  }
+  .mlrn-tree-subtitle {
+    font-size: 10.5px;
+  }
+  .mlrn-tree-close-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .mlrn-tree-card {
+    padding: 9px;
+  }
+  .mlrn-tree-next-card {
+    flex-wrap: wrap;
+    padding: 6px 8px;
+  }
+  .mlrn-tree-ctrl-btn {
+    font-size: 12px;
+    padding: 8px 6px;
+  }
+  .mlrn-tree-branch-panel {
+    padding: 7px 2px 5px;
+  }
+}
 `;
 
 export function mount(container, ctx = {}) {
@@ -4233,6 +5052,9 @@ export function mount(container, ctx = {}) {
     growthSelectedDate: null,
     growthSelectedTaIdx: null,
     growthCache: { cellMap: new Map(), plottedEntries: [] },
+    treeGuideOpen: false,
+    treeGuidePath: MORSE_TREE_ROOT_PATH,
+    treeGuideMobileBranch: 'dah',
 
     // Quiz state
     quiz: null, // { questions, index, correct, combo, maxCombo, score, wpm, answered, lastCorrect, selectedChoice, missed, finished, clearAchieved, submitRes }
@@ -5304,6 +6126,7 @@ export function mount(container, ctx = {}) {
   // =========================================================
   function selectStage(stageId) {
     state.growthOpen = false;
+    state.treeGuideOpen = false;
     stopPlayAll();
     clearQuizTimers();
     clearTaTimers();
@@ -5332,8 +6155,9 @@ export function mount(container, ctx = {}) {
   }
 
   function selectTab(tab) {
-    if (state.growthOpen) {
+    if (state.growthOpen || state.treeGuideOpen) {
       state.growthOpen = false;
+      state.treeGuideOpen = false;
       if (state.tab === tab) {
         playSfx('click');
         render();
@@ -6452,6 +7276,13 @@ export function mount(container, ctx = {}) {
       state.growthSelectedDate = dash.selectedDateKey;
       state.growthSelectedTaIdx = dash.selectedTaIdx >= 0 ? dash.selectedTaIdx : null;
       mainBodyHtml = dash.html;
+    } else if (state.treeGuideOpen) {
+      mainBodyHtml = renderTreeGuideHtml({
+        tree: MORSE_BINARY_TREE,
+        path: state.treeGuidePath,
+        mobileBranch: state.treeGuideMobileBranch,
+        wpm: state.wpm,
+      });
     } else {
       let tabBodyHtml = '';
       if (state.tab === 'learn') tabBodyHtml = renderLearnTab(stage);
@@ -6513,7 +7344,10 @@ export function mount(container, ctx = {}) {
                   <span class="mlrn-led-text" style="font-size:11px;min-width:66px;">LED 待機中</span>
                 </div>
               </div>
-              <div class="mlrn-cheatsheet-actions" aria-label="成長記録と学習用チートシート">
+              <div class="mlrn-cheatsheet-actions" aria-label="解説・成長記録・チートシート">
+                <button type="button" class="mlrn-tree-btn${state.treeGuideOpen ? ' is-active' : ''}" data-action="toggle-tree-guide" aria-pressed="${state.treeGuideOpen ? 'true' : 'false'}" title="●と▬の二分木で候補を絞るコツを解説">
+                  🌳 コツ解説
+                </button>
                 <button type="button" class="mlrn-growth-btn${state.growthOpen ? ' is-active' : ''}" data-action="toggle-growth" aria-pressed="${state.growthOpen ? 'true' : 'false'}" title="練習量ヒートマップと2分TA上達グラフを表示">
                   📊 成長記録
                 </button>
@@ -6556,6 +7390,7 @@ export function mount(container, ctx = {}) {
       state.growthLevel = focusLevel;
       state.growthSelectedTaIdx = null;
     }
+    state.treeGuideOpen = false;
     state.growthOpen = true;
     playSfx('click');
     render();
@@ -6564,6 +7399,62 @@ export function mount(container, ctx = {}) {
   function closeGrowthView() {
     if (!state.growthOpen) return;
     state.growthOpen = false;
+    playSfx('click');
+    render();
+  }
+
+  // =========================================================
+  // Binary Tree Decode Guide Helpers
+  // =========================================================
+  function openTreeGuideView() {
+    if (state.tab === 'comp' && state.ta && state.ta.phase === 'playing') {
+      showToast('⏱️ タイムアタック中は終了してからコツ解説を開いてね！');
+      return;
+    }
+    stopPlayAll();
+    stopScheduledCw();
+    stopLiveKeyTone();
+    state.playingChar = null;
+    state.growthOpen = false;
+    state.treeGuideOpen = true;
+    playSfx('click');
+    render();
+  }
+
+  function closeTreeGuideView() {
+    if (!state.treeGuideOpen) return;
+    stopScheduledCw();
+    state.treeGuideOpen = false;
+    playSfx('click');
+    render();
+  }
+
+  function stepTreeGuide(symbol) {
+    const stepped = stepTreePath(MORSE_BINARY_TREE, state.treeGuidePath, symbol);
+    if (!stepped.ok) return;
+    state.treeGuidePath = stepped.path;
+    if (stepped.path.startsWith('.')) state.treeGuideMobileBranch = 'dit';
+    else if (stepped.path.startsWith('-')) state.treeGuideMobileBranch = 'dah';
+    render();
+    if (!isMuted()) ensureAudioCtx();
+    playMorseCode(symbol, state.wpm);
+  }
+
+  function pickTreeGuideNode(targetPath) {
+    if (typeof targetPath !== 'string' || !MORSE_BINARY_TREE.nodesByPath[targetPath]) return;
+    state.treeGuidePath = targetPath;
+    if (targetPath.startsWith('.')) state.treeGuideMobileBranch = 'dit';
+    else if (targetPath.startsWith('-')) state.treeGuideMobileBranch = 'dah';
+    render();
+    if (targetPath.length > 0) {
+      if (!isMuted()) ensureAudioCtx();
+      playMorseCode(targetPath, state.wpm);
+    }
+  }
+
+  function resetTreeGuide() {
+    stopScheduledCw();
+    state.treeGuidePath = MORSE_TREE_ROOT_PATH;
     playSfx('click');
     render();
   }
@@ -6620,6 +7511,43 @@ export function mount(container, ctx = {}) {
     if (action === 'exit') {
       playSfx('click');
       ctx.onExit?.();
+      return;
+    }
+    if (action === 'toggle-tree-guide') {
+      if (state.treeGuideOpen) closeTreeGuideView();
+      else openTreeGuideView();
+      return;
+    }
+    if (action === 'close-tree-guide') {
+      closeTreeGuideView();
+      return;
+    }
+    if (action === 'tree-step') {
+      stepTreeGuide(btn.dataset.sym);
+      return;
+    }
+    if (action === 'tree-reset') {
+      resetTreeGuide();
+      return;
+    }
+    if (action === 'tree-play-current') {
+      if (state.treeGuidePath && MORSE_BINARY_TREE.nodesByPath[state.treeGuidePath]) {
+        if (!isMuted()) ensureAudioCtx();
+        playMorseCode(state.treeGuidePath, state.wpm);
+      }
+      return;
+    }
+    if (action === 'tree-pick-node') {
+      pickTreeGuideNode(btn.dataset.path);
+      return;
+    }
+    if (action === 'tree-mobile-branch') {
+      const nextBranch = btn.dataset.branch;
+      if (nextBranch === 'dit' || nextBranch === 'dah') {
+        state.treeGuideMobileBranch = nextBranch;
+        playSfx('click');
+        render();
+      }
       return;
     }
     if (action === 'toggle-growth') {
@@ -6994,6 +7922,23 @@ export function mount(container, ctx = {}) {
       return;
     }
 
+    if (state.treeGuideOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeTreeGuideView();
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        const nodeEl = e.target?.closest?.('.mlrn-tree-node[data-path]');
+        if (nodeEl) {
+          e.preventDefault();
+          pickTreeGuideNode(nodeEl.dataset.path);
+          return;
+        }
+      }
+      return;
+    }
+
     if (state.tab === 'key') {
       if (e.code === 'Space') {
         e.preventDefault();
@@ -7078,6 +8023,7 @@ export function mount(container, ctx = {}) {
 
   function handleKeyUp(e) {
     if (destroyed) return;
+    if (state.treeGuideOpen || state.growthOpen) return;
     if (state.tab === 'key' && e.code === 'Space') {
       e.preventDefault();
       onKeyPadPressEnd();
