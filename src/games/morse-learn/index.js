@@ -828,6 +828,249 @@ export function resolveChoiceKeyAction(
   return { type: 'none', preventDefault: false };
 }
 
+const VALID_WPM_VALUES = [5, 10, 15, 20];
+
+function resolveSafeCompWpm(wpm) {
+  const n = Number(wpm);
+  return VALID_WPM_VALUES.includes(n) ? n : DEFAULT_COMP_WPM;
+}
+
+/**
+ * 総合テスト準備画面（started: false）中のキー操作を解決する純粋関数
+ * - Space / Enter のみで開始（1〜4 / A〜Z / R / ? 等の回答キーは無視）
+ * - 他のボタン・リンク等にフォーカスがある場合は通常操作を妨げない
+ * - キーリピートは無視して二重開始を防止
+ */
+export function resolveCompReadyKeyAction(e) {
+  if (shouldIgnoreKeyEvent(e)) {
+    return { type: 'none', preventDefault: false };
+  }
+  const key = String(e.key || '');
+  const isSpace = e.code === 'Space' || key === ' ';
+  const isEnter = key === 'Enter';
+  if (!isSpace && !isEnter) {
+    return { type: 'none', preventDefault: false };
+  }
+  const interactive = e.target?.closest?.('button, a, [role="button"]');
+  if (interactive && interactive.dataset?.action !== 'comp-start') {
+    return { type: 'none', preventDefault: false };
+  }
+  if (e.repeat) {
+    return { type: 'noop', preventDefault: true };
+  }
+  return { type: 'start', preventDefault: true };
+}
+
+/**
+ * 総合テストの開始前待機セッション（started: false）を生成する
+ */
+export function createComprehensiveReadySession({
+  level,
+  wpm = DEFAULT_COMP_WPM,
+  timerEnabled = DEFAULT_COMP_TIMER_MODE,
+  lv1InputMode = DEFAULT_LV1_INPUT_MODE,
+} = {}) {
+  const lv = level || COMPREHENSIVE_LEVELS[0];
+  return {
+    isComprehensive: true,
+    started: false,
+    stageId: null,
+    levelId: lv.id,
+    choiceCount: lv.choiceCount,
+    inputMode: lv.inputMode || 'choice',
+    lv1InputMode: normalizeLv1InputMode(lv1InputMode),
+    timerEnabled: normalizeCompTimerMode(timerEnabled),
+    audioDoneAtMs: null,
+    firstAudioCompleted: false,
+    currentElapsedMs: 0,
+    pausedElapsedMs: null,
+    currentReplayCount: 0,
+    lastReactionMs: null,
+    reactionRecords: [],
+    reactionSummary: null,
+    reactionComparison: null,
+    wpm: resolveSafeCompWpm(wpm),
+    questions: [],
+    index: 0,
+    correct: 0,
+    combo: 0,
+    maxCombo: 0,
+    score: 0,
+    answered: false,
+    lastCorrect: false,
+    selectedChoice: null,
+    typedValue: '',
+    lastNormalizedInput: '',
+    inputHint: '',
+    missed: [],
+    finished: false,
+    clearAchieved: false,
+    submitRes: null,
+  };
+}
+
+/**
+ * 準備画面中の設定変更（WPM / 時計スイッチ / Lv.1回答方式）を開始させずに反映する
+ */
+export function updateComprehensiveReadySettings(
+  session,
+  { wpm, timerEnabled, lv1InputMode } = {}
+) {
+  if (!session || !session.isComprehensive || session.started || session.finished) {
+    return session;
+  }
+  const hasValidWpm = wpm !== undefined && VALID_WPM_VALUES.includes(Number(wpm));
+  const nextWpm = hasValidWpm ? Number(wpm) : resolveSafeCompWpm(session.wpm);
+  const nextTimerEnabled =
+    timerEnabled !== undefined
+      ? normalizeCompTimerMode(timerEnabled)
+      : normalizeCompTimerMode(session.timerEnabled);
+  const nextLv1InputMode =
+    lv1InputMode !== undefined
+      ? normalizeLv1InputMode(lv1InputMode)
+      : normalizeLv1InputMode(session.lv1InputMode);
+  return {
+    ...session,
+    started: false,
+    questions: [],
+    wpm: nextWpm,
+    timerEnabled: nextTimerEnabled,
+    lv1InputMode: nextLv1InputMode,
+    audioDoneAtMs: null,
+    firstAudioCompleted: false,
+    currentElapsedMs: 0,
+    pausedElapsedMs: null,
+  };
+}
+
+/**
+ * 準備画面から明示的なスタート操作で第1問開始状態（started: true）へ遷移する
+ */
+export function beginComprehensiveQuizSession(
+  session,
+  { level, wpm, timerEnabled, lv1InputMode, questions } = {}
+) {
+  if (!session || !session.isComprehensive || session.started || session.finished) {
+    return { session, startedNow: false };
+  }
+  const lv =
+    level ||
+    COMPREHENSIVE_LEVELS.find((l) => l.id === session.levelId) ||
+    COMPREHENSIVE_LEVELS[0];
+  const hasValidWpm = wpm !== undefined && VALID_WPM_VALUES.includes(Number(wpm));
+  const nextWpm = hasValidWpm ? Number(wpm) : resolveSafeCompWpm(session.wpm);
+  const nextTimerEnabled =
+    timerEnabled !== undefined
+      ? normalizeCompTimerMode(timerEnabled)
+      : normalizeCompTimerMode(session.timerEnabled);
+  const nextLv1InputMode =
+    lv1InputMode !== undefined
+      ? normalizeLv1InputMode(lv1InputMode)
+      : normalizeLv1InputMode(session.lv1InputMode);
+  const builtQuestions =
+    Array.isArray(questions) && questions.length > 0
+      ? questions
+      : buildComprehensiveQuestions(lv);
+
+  return {
+    startedNow: true,
+    session: {
+      ...session,
+      isComprehensive: true,
+      started: true,
+      stageId: null,
+      levelId: lv.id,
+      choiceCount: lv.choiceCount,
+      inputMode: lv.inputMode || 'choice',
+      lv1InputMode: nextLv1InputMode,
+      timerEnabled: nextTimerEnabled,
+      wpm: nextWpm,
+      questions: builtQuestions,
+      index: 0,
+      correct: 0,
+      combo: 0,
+      maxCombo: 0,
+      score: 0,
+      answered: false,
+      lastCorrect: false,
+      selectedChoice: null,
+      typedValue: '',
+      lastNormalizedInput: '',
+      inputHint: '',
+      missed: [],
+      finished: false,
+      clearAchieved: false,
+      submitRes: null,
+      audioDoneAtMs: null,
+      firstAudioCompleted: false,
+      currentElapsedMs: 0,
+      pausedElapsedMs: null,
+      currentReplayCount: 0,
+      lastReactionMs: null,
+      reactionRecords: [],
+      reactionSummary: null,
+      reactionComparison: null,
+    },
+  };
+}
+
+/**
+ * 結果画面の「もう1回挑戦」等で同じレベルの準備画面（started: false）へ戻す
+ */
+export function retryComprehensiveQuizSession(
+  prevSession,
+  { level, wpm, timerEnabled, lv1InputMode } = {}
+) {
+  const lv =
+    level ||
+    COMPREHENSIVE_LEVELS.find((l) => l.id === prevSession?.levelId) ||
+    COMPREHENSIVE_LEVELS[0];
+  return createComprehensiveReadySession({
+    level: lv,
+    wpm: wpm ?? prevSession?.wpm ?? DEFAULT_COMP_WPM,
+    timerEnabled: timerEnabled ?? prevSession?.timerEnabled ?? DEFAULT_COMP_TIMER_MODE,
+    lv1InputMode: lv1InputMode ?? prevSession?.lv1InputMode ?? DEFAULT_LV1_INPUT_MODE,
+  });
+}
+
+/**
+ * 総合テスト準備画面のサマリー表示用テキストを生成する
+ */
+export function getComprehensiveReadySummary({
+  level,
+  wpm = DEFAULT_COMP_WPM,
+  timerEnabled = DEFAULT_COMP_TIMER_MODE,
+  lv1InputMode = DEFAULT_LV1_INPUT_MODE,
+} = {}) {
+  const lv = level || COMPREHENSIVE_LEVELS[0];
+  const safeWpm = resolveSafeCompWpm(wpm);
+  const isTimerOn = normalizeCompTimerMode(timerEnabled);
+  const isLv1Qwerty = isLv1QwertyActive({
+    isComprehensive: true,
+    levelId: lv.id,
+    lv1InputMode,
+  });
+  let answerModeText = `${lv.choiceCount}択`;
+  if (lv.inputMode === 'text') {
+    answerModeText = '綴り入力（数字入りワードあり）';
+  } else if (lv.id === 'lv1') {
+    answerModeText = isLv1Qwerty ? 'フルキーボード（QWERTY）' : '4択（1〜4キー / タップ）';
+  } else if (lv.id === 'lv2' || lv.id === 'lv3') {
+    answerModeText = '類似4択（1〜4キー / タップ）';
+  }
+  const clockStatusText = isTimerOn
+    ? `時計 ON（1問${COMP_TIMER_LIMIT_SEC}秒制限・反応時間を計測）`
+    : '時計 OFF（時間制限なし）';
+  return {
+    questionCountText: `全${lv.count}問`,
+    wpmText: `${safeWpm} WPM`,
+    answerModeText,
+    clockStatusText,
+    isTimerOn,
+    isLv1Qwerty,
+  };
+}
+
 /**
  * Lv.4 綴り入力の正規化：全角英数字・全角スペース・小文字・前後空白を半角大文字へ変換
  */
@@ -4913,6 +5156,143 @@ const STYLES = `
   background: #ffe4e6;
 }
 
+.mlrn-comp-ready-card {
+  background: linear-gradient(155deg, #f8fafc 0%, #ffffff 55%, #f0f9ff 100%);
+  border: 2px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.mlrn-comp-ready-card.is-timer-on {
+  background: linear-gradient(155deg, #f0fdfa 0%, #ffffff 58%, #ecfeff 100%);
+  border-color: #5eead4;
+}
+.mlrn-comp-ready-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mlrn-comp-ready-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-comp-ready-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+.mlrn-comp-ready-best {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #b45309;
+  background: #fef3c7;
+  border: 1.5px solid #fcd34d;
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.mlrn-comp-ready-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mlrn-comp-ready-desc {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #475569;
+  line-height: 1.45;
+}
+.mlrn-comp-ready-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mlrn-comp-ready-item {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 9px 11px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mlrn-comp-ready-item.is-clock-on {
+  background: #f0fdfa;
+  border-color: #2dd4bf;
+}
+.mlrn-comp-ready-item-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #64748b;
+}
+.mlrn-comp-ready-item.is-clock-on .mlrn-comp-ready-item-lbl {
+  color: #0f766e;
+}
+.mlrn-comp-ready-item-val {
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.mlrn-comp-ready-item.is-clock-on .mlrn-comp-ready-item-val {
+  color: #0f766e;
+}
+.mlrn-comp-ready-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding-top: 2px;
+}
+.mlrn-comp-start-btn {
+  width: 100%;
+  max-width: 390px;
+  border: none;
+  border-radius: 14px;
+  padding: 14px 20px;
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 55%, #0d9488 100%);
+  color: #ffffff;
+  font-size: 16.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 7px 18px rgba(2, 132, 199, 0.3);
+  transition: transform 0.1s ease, filter 0.12s ease, box-shadow 0.12s ease;
+  touch-action: manipulation;
+}
+.mlrn-comp-start-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 9px 22px rgba(2, 132, 199, 0.36);
+}
+.mlrn-comp-start-btn:active {
+  transform: translateY(1px);
+}
+.mlrn-comp-ready-hint {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+  line-height: 1.4;
+}
+
 .mlrn-comp-timer-bar {
   background: #f0fdfa;
   border: 1.5px solid #99f6e4;
@@ -5291,6 +5671,47 @@ const STYLES = `
   .mlrn-slow-play-pill {
     padding: 2px 6px;
     font-size: 10px;
+  }
+  .mlrn-comp-ready-card {
+    padding: 10px 11px;
+    gap: 9px;
+  }
+  .mlrn-comp-ready-head {
+    order: 1;
+    gap: 3px;
+  }
+  .mlrn-comp-ready-title {
+    font-size: 14.5px;
+  }
+  .mlrn-comp-ready-desc {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .mlrn-comp-ready-cta {
+    order: 2;
+    padding-top: 0;
+    gap: 4px;
+  }
+  .mlrn-comp-ready-summary {
+    order: 3;
+    gap: 6px;
+  }
+  .mlrn-comp-ready-item {
+    padding: 6px 8px;
+    gap: 2px;
+  }
+  .mlrn-comp-ready-item.is-wide-mobile {
+    grid-column: 1 / -1;
+  }
+  .mlrn-comp-ready-item-val {
+    font-size: 12px;
+  }
+  .mlrn-comp-start-btn {
+    padding: 11px 14px;
+    font-size: 14.5px;
+  }
+  .mlrn-comp-ready-hint {
+    font-size: 10.5px;
   }
 }
 `;
@@ -5751,8 +6172,19 @@ export function mount(container, ctx = {}) {
     return COMPREHENSIVE_LEVELS.find((l) => l.id === levelId) || COMPREHENSIVE_LEVELS[0];
   }
 
+  function isCompReadyState() {
+    return Boolean(
+      state.tab === 'comp' &&
+      !state.ta &&
+      state.quiz &&
+      state.quiz.isComprehensive &&
+      !state.quiz.started &&
+      !state.quiz.finished
+    );
+  }
+
   function updateCompTimerDom(q) {
-    if (!q || !q.isComprehensive || !q.timerEnabled || q.finished) return;
+    if (!q || !q.isComprehensive || !q.started || !q.timerEnabled || q.finished) return;
     const barEl = container.querySelector('.mlrn-comp-timer-bar');
     if (!barEl) return;
     const textEl = barEl.querySelector('.mlrn-comp-timer-text');
@@ -5802,6 +6234,7 @@ export function mount(container, ctx = {}) {
       state.quiz !== expectedQuiz ||
       !expectedQuiz ||
       !expectedQuiz.isComprehensive ||
+      !expectedQuiz.started ||
       !expectedQuiz.timerEnabled ||
       expectedQuiz.finished ||
       expectedQuiz.answered ||
@@ -5842,6 +6275,7 @@ export function mount(container, ctx = {}) {
       state.quiz !== expectedQuiz ||
       !expectedQuiz ||
       !expectedQuiz.isComprehensive ||
+      !expectedQuiz.started ||
       !expectedQuiz.timerEnabled ||
       expectedQuiz.finished ||
       expectedQuiz.answered ||
@@ -5876,6 +6310,7 @@ export function mount(container, ctx = {}) {
         state.ta ||
         state.quiz !== expectedQuiz ||
         !expectedQuiz.isComprehensive ||
+        !expectedQuiz.started ||
         !expectedQuiz.timerEnabled ||
         expectedQuiz.finished ||
         expectedQuiz.answered ||
@@ -5953,7 +6388,7 @@ export function mount(container, ctx = {}) {
 
   function syncTypingSlotsDom() {
     const q = state.quiz;
-    if (!q || q.finished || q.answered || q.inputMode !== 'text') return;
+    if (!q || (q.isComprehensive && !q.started) || q.finished || q.answered || q.inputMode !== 'text') return;
     const current = q.questions[q.index];
     if (!current) return;
     const norm = normalizeMorseAnswer(q.typedValue);
@@ -5989,69 +6424,77 @@ export function mount(container, ctx = {}) {
     }
   }
 
-  function startComprehensive(levelId = state.compLevelId) {
-    if (!isMuted()) ensureAudioCtx();
+  function openComprehensiveReady(levelId = state.compLevelId) {
     clearQuizTimers();
     clearTaTimers();
+    stopPlayAll();
     stopScheduledCw();
-    stopLiveKeyTone();
+    stopLiveKeyTone(true);
+    state.playingChar = null;
     state.tab = 'comp';
     state.compLevelId = levelId;
     state.compTimeoutBanner = null;
     state.ta = null;
     const lv = getCompLevel(levelId);
     const timerEnabled = normalizeCompTimerMode(state.progress.compTimerMode);
+    const lv1InputMode = normalizeLv1InputMode(state.progress.lv1InputMode);
     state.wpm = resolveModeWpm('comp', state.wpmPrefs);
-    const questions = buildComprehensiveQuestions(lv);
-    const q = {
-      isComprehensive: true,
-      stageId: null,
-      levelId: lv.id,
-      choiceCount: lv.choiceCount,
-      inputMode: lv.inputMode || 'choice',
-      timerEnabled,
-      audioDoneAtMs: null,
-      firstAudioCompleted: false,
-      currentElapsedMs: 0,
-      pausedElapsedMs: null,
-      currentReplayCount: 0,
-      lastReactionMs: null,
-      reactionRecords: [],
-      reactionSummary: null,
-      reactionComparison: null,
+    state.quiz = createComprehensiveReadySession({
+      level: lv,
       wpm: state.wpm,
-      questions,
-      index: 0,
-      correct: 0,
-      combo: 0,
-      maxCombo: 0,
-      score: 0,
-      answered: false,
-      lastCorrect: false,
-      selectedChoice: null,
-      typedValue: '',
-      lastNormalizedInput: '',
-      inputHint: '',
-      missed: [],
-      finished: false,
-      clearAchieved: false,
-      submitRes: null,
-    };
-    state.quiz = q;
+      timerEnabled,
+      lv1InputMode,
+    });
     render();
-    if (q.inputMode === 'text') {
+  }
+
+  function beginComprehensiveQuiz() {
+    if (
+      destroyed ||
+      state.tab !== 'comp' ||
+      state.growthOpen ||
+      state.treeGuideOpen ||
+      state.ta ||
+      !state.quiz ||
+      !state.quiz.isComprehensive ||
+      state.quiz.started ||
+      state.quiz.finished
+    ) {
+      return;
+    }
+    if (!isMuted()) ensureAudioCtx();
+    clearQuizTimers();
+    clearTaTimers();
+    stopPlayAll();
+    stopScheduledCw();
+    stopLiveKeyTone(true);
+    const lv = getCompLevel(state.quiz.levelId || state.compLevelId);
+    const timerEnabled = normalizeCompTimerMode(state.progress.compTimerMode);
+    const lv1InputMode = normalizeLv1InputMode(state.progress.lv1InputMode);
+    state.wpm = resolveModeWpm('comp', state.wpmPrefs);
+    const { session: nextQuiz, startedNow } = beginComprehensiveQuizSession(state.quiz, {
+      level: lv,
+      wpm: state.wpm,
+      timerEnabled,
+      lv1InputMode,
+    });
+    if (!startedNow) return;
+    state.compTimeoutBanner = null;
+    state.quiz = nextQuiz;
+    render();
+    if (nextQuiz.inputMode === 'text') {
       focusTypingInput();
     }
     quizAudioTimer = safeTimeout(() => {
       quizAudioTimer = null;
-      playCurrentQuizAudio(q, { isReplay: false });
-    }, 260);
+      playCurrentQuizAudio(nextQuiz, { isReplay: false });
+    }, 180);
   }
 
   function advanceQuizQuestion(expectedQuiz) {
     clearQuizTimers();
     const q = state.quiz;
-    if (!q || q !== expectedQuiz || q.finished || (state.tab !== 'quiz' && state.tab !== 'comp')) return;
+    if (!q || q !== expectedQuiz || (q.isComprehensive && !q.started) || q.finished || (state.tab !== 'quiz' && state.tab !== 'comp')) return;
     if (q.index + 1 < q.questions.length) {
       q.index += 1;
       q.answered = false;
@@ -6082,7 +6525,7 @@ export function mount(container, ctx = {}) {
     if (destroyed) return;
     if (state.tab !== 'quiz' && state.tab !== 'comp') return;
     const q = state.quiz;
-    if (!q || q !== expectedQuiz || q.finished) return;
+    if (!q || q !== expectedQuiz || (q.isComprehensive && !q.started) || q.finished) return;
     const qIdx = q.index;
     const target = q.questions[qIdx]?.target;
     const code = textToMorseCode(target);
@@ -6106,7 +6549,7 @@ export function mount(container, ctx = {}) {
 
   function answerQuiz(choiceOrText) {
     const q = state.quiz;
-    if (!q || q.finished || q.answered) return;
+    if (!q || (q.isComprehensive && !q.started) || q.finished || q.answered) return;
 
     const current = q.questions[q.index];
     const isTextMode = q.inputMode === 'text';
@@ -6915,6 +7358,7 @@ export function mount(container, ctx = {}) {
     clearKeyTimers();
     state.stageId = stageId;
     state.ta = null;
+    state.quiz = null;
     const stage = getStage();
     state.selectedChar = stage.chars[0];
     state.playingChar = null;
@@ -6978,6 +7422,7 @@ export function mount(container, ctx = {}) {
       state.quiz = null;
       render();
     } else if (tab === 'key') {
+      state.quiz = null;
       const stage = getStage();
       const nextSession = ensureKeyerTabSession(stage, state.keySession);
       const isReset = nextSession !== state.keySession;
@@ -6990,6 +7435,9 @@ export function mount(container, ctx = {}) {
       state.keyFeedbackType = 'info';
       render();
     } else {
+      if (state.quiz && state.quiz.isComprehensive) {
+        state.quiz = null;
+      }
       render();
     }
   }
@@ -7137,7 +7585,7 @@ export function mount(container, ctx = {}) {
   }
 
   function renderCompTimerBarHtml(q) {
-    if (!q || !q.isComprehensive || !q.timerEnabled || q.finished) return '';
+    if (!q || !q.isComprehensive || !q.started || !q.timerEnabled || q.finished) return '';
     if (q.answered) {
       const doneMs = q.lastReactionMs ?? q.currentElapsedMs ?? 0;
       const pct = Math.max(0, Math.min(100, ((COMP_TIMER_LIMIT_MS - doneMs) / COMP_TIMER_LIMIT_MS) * 100));
@@ -7880,10 +8328,10 @@ export function mount(container, ctx = {}) {
           : '';
         return `
           <div class="mlrn-comp-card${active ? ' is-active' : ''}" style="--lv-color:${item.color};">
-            <button type="button" class="mlrn-comp-card-main" data-action="start-comp" data-level="${item.id}">
+            <button type="button" class="mlrn-comp-card-main" data-action="select-comp-level" data-level="${item.id}">
               <div class="mlrn-comp-head">
                 <span style="color:${item.color};">${escapeHtml(item.name)}</span>
-                <span>${cleared ? '✅ クリア済' : '▶ 挑戦する'}</span>
+                <span>${cleared ? '✅ クリア済 →' : 'レベルを選ぶ →'}</span>
               </div>
               <div class="mlrn-comp-title">${escapeHtml(item.title)}</div>
               <div class="mlrn-comp-desc">${escapeHtml(item.desc)}</div>
@@ -8074,14 +8522,67 @@ export function mount(container, ctx = {}) {
                 ? `<button type="button" class="mlrn-btn mlrn-btn-growth" data-action="open-growth" data-reaction-level="${lv.id}">📊 成長記録で推移を見る</button>`
                 : ''
             }
-            <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="start-comp" data-level="${lv.id}">🔁 もう1回（${escapeHtml(lv.name)}）</button>
+            <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="select-comp-level" data-level="${lv.id}">🔁 もう1回挑戦（${escapeHtml(lv.name)}）</button>
             ${
               nextLv
-                ? `<button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="start-comp" data-level="${nextLv.id}">🚀 ${escapeHtml(nextLv.name)}へ進む</button>`
+                ? `<button type="button" class="mlrn-btn mlrn-btn-emerald" data-action="select-comp-level" data-level="${nextLv.id}">🚀 ${escapeHtml(nextLv.name)}へ進む</button>`
                 : ''
             }
             <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="comp-menu">📋 レベル選択に戻る</button>
             <button type="button" class="mlrn-btn mlrn-btn-soft" data-action="share">📋 Discord結果をコピー</button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (!q.started) {
+      const lv1Mode = normalizeLv1InputMode(state.progress.lv1InputMode);
+      const best = state.progress.compBest?.[lv.id] || 0;
+      const summary = getComprehensiveReadySummary({
+        level: lv,
+        wpm: state.wpm,
+        timerEnabled: q.timerEnabled,
+        lv1InputMode: lv1Mode,
+      });
+      return `
+        <div class="mlrn-comp-play-bar">
+          <span style="color:${lv.color};min-width:0;">🏆 ${escapeHtml(lv.name)}：${escapeHtml(lv.title)}（${state.wpm} WPM）</span>
+          <div class="mlrn-comp-play-actions">
+            ${renderCompTimerSwitchHtml(q.timerEnabled, { compact: true })}
+            ${lv.id === 'lv1' ? renderLv1ModeSwitchHtml(lv1Mode, { compact: true }) : ''}
+            <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;" data-action="comp-menu">← レベル選択</button>
+          </div>
+        </div>
+        <div class="mlrn-comp-ready-card${summary.isTimerOn ? ' is-timer-on' : ''}" style="--lv-color:${lv.color};" role="region" aria-label="${escapeHtml(lv.name)} スタート前の準備画面">
+          <div class="mlrn-comp-ready-head">
+            <div class="mlrn-comp-ready-top">
+              <span class="mlrn-comp-ready-badge" style="color:${lv.color};">🎧 スタート準備中</span>
+              ${best > 0 ? `<span class="mlrn-comp-ready-best">🏆 最高 ${Math.min(best, lv.count)}/${lv.count}</span>` : ''}
+            </div>
+            <div class="mlrn-comp-ready-title">${escapeHtml(lv.name)}：${escapeHtml(lv.title)}</div>
+            <div class="mlrn-comp-ready-desc">${escapeHtml(lv.desc)}</div>
+          </div>
+          <div class="mlrn-comp-ready-summary">
+            <div class="mlrn-comp-ready-item">
+              <div class="mlrn-comp-ready-item-lbl">出題数</div>
+              <div class="mlrn-comp-ready-item-val">📝 ${escapeHtml(summary.questionCountText)}</div>
+            </div>
+            <div class="mlrn-comp-ready-item">
+              <div class="mlrn-comp-ready-item-lbl">再生速度</div>
+              <div class="mlrn-comp-ready-item-val">⚡ ${escapeHtml(summary.wpmText)}</div>
+            </div>
+            <div class="mlrn-comp-ready-item is-wide-mobile">
+              <div class="mlrn-comp-ready-item-lbl">回答方式</div>
+              <div class="mlrn-comp-ready-item-val">${escapeHtml(summary.answerModeText)}</div>
+            </div>
+            <div class="mlrn-comp-ready-item is-wide-mobile${summary.isTimerOn ? ' is-clock-on' : ''}">
+              <div class="mlrn-comp-ready-item-lbl">時計モード</div>
+              <div class="mlrn-comp-ready-item-val">⏱️ ${escapeHtml(summary.clockStatusText)}</div>
+            </div>
+          </div>
+          <div class="mlrn-comp-ready-cta">
+            <button type="button" class="mlrn-comp-start-btn" data-action="comp-start">▶ スタート（第1問を再生）</button>
+            <div class="mlrn-comp-ready-hint">※ ボタンを押す（または Space / Enter キー）まで音・タイマーは始まりません</div>
           </div>
         </div>
       `;
@@ -8373,7 +8874,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     clearCompReactionTimer();
-    if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && state.quiz.timerEnabled) {
+    if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && (!state.quiz.started || state.quiz.timerEnabled)) {
       clearQuizTimers();
       state.quiz = null;
     }
@@ -8412,7 +8913,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     clearCompReactionTimer();
-    if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && state.quiz.timerEnabled) {
+    if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && (!state.quiz.started || state.quiz.timerEnabled)) {
       clearQuizTimers();
       state.quiz = null;
     }
@@ -8533,8 +9034,12 @@ export function mount(container, ctx = {}) {
     const action = btn.dataset.action;
 
     if (action === 'exit') {
-      clearQuizTimers();
+      stopPlayAll();
       stopScheduledCw();
+      stopLiveKeyTone(false);
+      clearAllTimers();
+      state.quiz = null;
+      state.ta = null;
       playSfx('click');
       ctx.onExit?.();
       return;
@@ -8645,14 +9150,19 @@ export function mount(container, ctx = {}) {
     }
     if (action === 'print-cheatsheet') {
       clearCompReactionTimer();
-      if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && state.quiz.timerEnabled) {
+      let clearedComp = false;
+      if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && (!state.quiz.started || state.quiz.timerEnabled)) {
         clearQuizTimers();
         state.quiz = null;
+        clearedComp = true;
       }
       stopPlayAll();
       stopScheduledCw();
       stopLiveKeyTone();
       state.playingChar = null;
+      if (clearedComp) {
+        render();
+      }
       playSfx('click');
       cheatsheetPrintController.print();
       return;
@@ -8664,20 +9174,27 @@ export function mount(container, ctx = {}) {
         stopScheduledCw();
         state.playingChar = null;
         const mode = state.tab === 'comp' ? 'comp' : 'step';
+        const inCompReady = isCompReadyState();
         state.wpmPrefs = applyManualWpm(mode, nextWpm, state.wpmPrefs);
         state.wpm = nextWpm;
-        if (state.quiz && !state.quiz.finished) {
+        if (inCompReady) {
+          state.quiz = updateComprehensiveReadySettings(state.quiz, { wpm: nextWpm });
+        } else if (state.quiz && !state.quiz.finished) {
           state.quiz.wpm = nextWpm;
         }
         if (state.ta && state.ta.phase !== 'result') {
           state.ta.wpm = nextWpm;
         }
-        playSfx('click');
+        if (!inCompReady) {
+          playSfx('click');
+        }
         render();
         if (
+          !inCompReady &&
           state.tab === 'comp' &&
           state.quiz &&
           state.quiz.isComprehensive &&
+          state.quiz.started &&
           state.quiz.timerEnabled &&
           !state.quiz.finished &&
           !state.quiz.answered &&
@@ -8685,7 +9202,7 @@ export function mount(container, ctx = {}) {
         ) {
           playCurrentQuizAudio(state.quiz, { isReplay: false });
         }
-        if (state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered && !state.quiz.finished) {
+        if (!inCompReady && state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered && !state.quiz.finished) {
           focusTypingInput();
         } else if (state.ta && state.ta.phase === 'playing' && state.ta.currentQuestion?.inputMode === 'text' && !state.ta.locked) {
           focusTaInput();
@@ -8742,12 +9259,17 @@ export function mount(container, ctx = {}) {
     if (action === 'set-lv1-input-mode') {
       const nextMode = normalizeLv1InputMode(btn.dataset.mode);
       if (normalizeLv1InputMode(state.progress.lv1InputMode) !== nextMode) {
+        const inCompReady = isCompReadyState();
         state.progress = {
           ...state.progress,
           lv1InputMode: nextMode,
         };
         saveProgress(state.progress);
-        playSfx('click');
+        if (inCompReady) {
+          state.quiz = updateComprehensiveReadySettings(state.quiz, { lv1InputMode: nextMode });
+        } else {
+          playSfx('click');
+        }
         render();
         showToast(
           nextMode === 'qwerty'
@@ -8761,13 +9283,17 @@ export function mount(container, ctx = {}) {
       const nextEnabled = btn.dataset.enabled === 'true';
       const prevEnabled = normalizeCompTimerMode(state.progress.compTimerMode);
       const q = state.quiz && state.quiz.isComprehensive && !state.quiz.finished ? state.quiz : null;
+      const inCompReady = Boolean(q && !q.started);
       if (prevEnabled !== nextEnabled || (q && Boolean(q.timerEnabled) !== nextEnabled)) {
         state.progress = {
           ...state.progress,
           compTimerMode: nextEnabled,
         };
         saveProgress(state.progress);
-        if (q) {
+        if (inCompReady) {
+          clearCompReactionTimer();
+          state.quiz = updateComprehensiveReadySettings(q, { timerEnabled: nextEnabled });
+        } else if (q) {
           if (!nextEnabled) {
             clearCompReactionTimer();
             q.timerEnabled = false;
@@ -8780,12 +9306,14 @@ export function mount(container, ctx = {}) {
             q.pausedElapsedMs = null;
           }
         }
-        playSfx('click');
+        if (!inCompReady) {
+          playSfx('click');
+        }
         render();
-        if (q && nextEnabled && !q.answered) {
+        if (q && q.started && nextEnabled && !q.answered) {
           startCompQuestionTimer(q, q.index, 0);
         }
-        if (q && q.inputMode === 'text' && !q.answered) {
+        if (q && q.started && q.inputMode === 'text' && !q.answered) {
           focusTypingInput();
         }
         showToast(
@@ -8802,16 +9330,20 @@ export function mount(container, ctx = {}) {
       render();
       return;
     }
-    if (action === 'start-comp') {
-      playSfx('click');
-      state.tab = 'comp';
-      startComprehensive(btn.dataset.level || state.compLevelId);
+    if (action === 'select-comp-level' || action === 'start-comp') {
+      openComprehensiveReady(btn.dataset.level || state.compLevelId);
+      return;
+    }
+    if (action === 'comp-start') {
+      beginComprehensiveQuiz();
       return;
     }
     if (action === 'comp-menu') {
+      stopPlayAll();
       clearQuizTimers();
       clearTaTimers();
       stopScheduledCw();
+      stopLiveKeyTone(true);
       playSfx('click');
       state.tab = 'comp';
       state.compTimeoutBanner = null;
@@ -8959,7 +9491,7 @@ export function mount(container, ctx = {}) {
     }
     if (!e.target.matches?.('.mlrn-type-input')) return;
     const q = state.quiz;
-    if (!q || q.finished || q.answered || q.inputMode !== 'text') return;
+    if (!q || (q.isComprehensive && !q.started) || q.finished || q.answered || q.inputMode !== 'text') return;
     q.typedValue = e.target.value;
     q.inputHint = '';
     syncTypingSlotsDom();
@@ -8977,6 +9509,7 @@ export function mount(container, ctx = {}) {
     const form = e.target.closest?.('[data-action="quiz-text-form"]');
     if (!form) return;
     e.preventDefault();
+    if (state.quiz && state.quiz.isComprehensive && !state.quiz.started) return;
     const inputEl = form.querySelector('.mlrn-type-input');
     answerQuiz(inputEl ? inputEl.value : state.quiz?.typedValue || '');
   }
@@ -9101,6 +9634,14 @@ export function mount(container, ctx = {}) {
         return;
       }
       const q = state.quiz;
+      if (state.tab === 'comp' && !state.ta && q && q.isComprehensive && !q.started && !q.finished) {
+        const readyAct = resolveCompReadyKeyAction(e);
+        if (readyAct.preventDefault) e.preventDefault();
+        if (readyAct.type === 'start') {
+          beginComprehensiveQuiz();
+        }
+        return;
+      }
       if (q && !q.finished) {
         // Lv.4 綴り入力画面中はグローバルショートカット（R / Space / 1〜4）を完全ガード
         if (q.inputMode === 'text') {
@@ -9161,7 +9702,7 @@ export function mount(container, ctx = {}) {
       stopScheduledCw();
       clearCompReactionTimer();
       const q = state.quiz;
-      if (q && q.isComprehensive && q.timerEnabled && !q.finished && !q.answered) {
+      if (q && q.isComprehensive && q.started && q.timerEnabled && !q.finished && !q.answered) {
         q.pausedElapsedMs = q.firstAudioCompleted ? q.currentElapsedMs : null;
       }
     } else {
@@ -9174,6 +9715,7 @@ export function mount(container, ctx = {}) {
         !state.ta &&
         q &&
         q.isComprehensive &&
+        q.started &&
         q.timerEnabled &&
         !q.finished &&
         !q.answered &&
@@ -9213,6 +9755,8 @@ export function mount(container, ctx = {}) {
       stopLiveKeyTone(false);
       clearKeyTimers();
       clearAllTimers();
+      state.quiz = null;
+      state.ta = null;
       if (unsubMute) {
         try { unsubMute(); } catch (_) {}
       }

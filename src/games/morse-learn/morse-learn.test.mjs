@@ -115,6 +115,12 @@ import {
   summarizeReactionHistory,
   renderReactionProgressChartSvg,
   buildReactionPointDetailHtml,
+  resolveCompReadyKeyAction,
+  createComprehensiveReadySession,
+  updateComprehensiveReadySettings,
+  beginComprehensiveQuizSession,
+  retryComprehensiveQuizSession,
+  getComprehensiveReadySummary,
 } from './index.js';
 import { sound } from '../../core/sound.js';
 
@@ -1973,4 +1979,267 @@ test('reactionHistory enforces 200-entry cap, validates schema, and renders 0/1/
   assert.match(dash35.html, /data-action="preview-char"/);
   assert.match(dash35.html, /直近30件を表示中/);
   assert.doesNotMatch(dash35.html, /NaN|Infinity/);
+});
+
+// =========================================================================
+// 総合テスト「スタート前準備画面（started: false）＆明示的スタート」テスト
+// =========================================================================
+test('Comprehensive Test level selection enters ready state with zero questions, no active timer, and accurate summary across Lv.1-Lv.4', () => {
+  for (const lv of COMPREHENSIVE_LEVELS) {
+    const ready = createComprehensiveReadySession({
+      level: lv,
+      wpm: 15,
+      timerEnabled: true,
+      lv1InputMode: 'choice',
+    });
+    assert.equal(ready.isComprehensive, true);
+    assert.equal(ready.started, false);
+    assert.equal(ready.finished, false);
+    assert.equal(ready.levelId, lv.id);
+    assert.deepEqual(ready.questions, [], `${lv.id} ready session must hide Q1 questions`);
+    assert.equal(ready.firstAudioCompleted, false);
+    assert.equal(ready.audioDoneAtMs, null);
+    assert.equal(ready.currentElapsedMs, 0);
+    assert.equal(ready.pausedElapsedMs, null);
+    assert.equal(ready.timerEnabled, true);
+
+    const sumOn = getComprehensiveReadySummary({
+      level: lv,
+      wpm: ready.wpm,
+      timerEnabled: ready.timerEnabled,
+      lv1InputMode: ready.lv1InputMode,
+    });
+    assert.equal(sumOn.questionCountText, lv.id === 'lv1' ? '全26問' : '全10問');
+    assert.equal(sumOn.wpmText, '15 WPM');
+    assert.equal(sumOn.isTimerOn, true);
+    assert.equal(sumOn.clockStatusText, '時計 ON（1問15秒制限・反応時間を計測）');
+
+    const sumOff = getComprehensiveReadySummary({
+      level: lv,
+      wpm: 10,
+      timerEnabled: false,
+      lv1InputMode: lv.id === 'lv1' ? 'qwerty' : 'choice',
+    });
+    assert.equal(sumOff.wpmText, '10 WPM');
+    assert.equal(sumOff.isTimerOn, false);
+    assert.equal(sumOff.clockStatusText, '時計 OFF（時間制限なし）');
+    if (lv.id === 'lv1') {
+      assert.equal(sumOn.answerModeText, '4択（1〜4キー / タップ）');
+      assert.equal(sumOff.answerModeText, 'フルキーボード（QWERTY）');
+    } else if (lv.id === 'lv4') {
+      assert.equal(sumOn.answerModeText, '綴り入力（数字入りワードあり）');
+    } else {
+      assert.equal(sumOn.answerModeText, '類似4択（1〜4キー / タップ）');
+    }
+
+    // Ready state share payload stays safe with empty questions array
+    const share = buildSharePayload({
+      stage: STAGES[0],
+      progress: { cleared: { 1: true, 2: true, 3: true } },
+      quiz: ready,
+      wpm: ready.wpm,
+      best: 1000,
+      compLevel: lv,
+    });
+    assert.equal(share.gameTitle, 'モールス入門ラボ');
+    assert.match(share.scoreText, /A〜Z進捗 3\/3/);
+  }
+});
+
+test('Toggling clock mode, Lv.1 input mode, and WPM while ready updates summary without starting or generating questions', () => {
+  const lv1 = COMPREHENSIVE_LEVELS.find((l) => l.id === 'lv1');
+  let session = createComprehensiveReadySession({
+    level: lv1,
+    wpm: 15,
+    timerEnabled: false,
+    lv1InputMode: 'choice',
+  });
+
+  // Toggle clock ON
+  session = updateComprehensiveReadySettings(session, { timerEnabled: true });
+  assert.equal(session.started, false);
+  assert.equal(session.timerEnabled, true);
+  assert.deepEqual(session.questions, []);
+  assert.equal(session.audioDoneAtMs, null);
+  assert.equal(session.firstAudioCompleted, false);
+
+  // Toggle Lv.1 input mode to QWERTY
+  session = updateComprehensiveReadySettings(session, { lv1InputMode: 'qwerty' });
+  assert.equal(session.started, false);
+  assert.equal(session.lv1InputMode, 'qwerty');
+  assert.deepEqual(session.questions, []);
+
+  // Change WPM to 20
+  session = updateComprehensiveReadySettings(session, { wpm: 20 });
+  assert.equal(session.started, false);
+  assert.equal(session.wpm, 20);
+  assert.deepEqual(session.questions, []);
+
+  // Invalid WPM leaves current WPM intact
+  session = updateComprehensiveReadySettings(session, { wpm: 99 });
+  assert.equal(session.wpm, 20);
+
+  const summary = getComprehensiveReadySummary({
+    level: lv1,
+    wpm: session.wpm,
+    timerEnabled: session.timerEnabled,
+    lv1InputMode: session.lv1InputMode,
+  });
+  assert.equal(summary.wpmText, '20 WPM');
+  assert.equal(summary.answerModeText, 'フルキーボード（QWERTY）');
+  assert.equal(summary.clockStatusText, '時計 ON（1問15秒制限・反応時間を計測）');
+
+  // Once started, updateComprehensiveReadySettings must not alter the active session
+  const startedRes = beginComprehensiveQuizSession(session, { level: lv1 });
+  assert.equal(startedRes.startedNow, true);
+  const unchanged = updateComprehensiveReadySettings(startedRes.session, {
+    wpm: 5,
+    timerEnabled: false,
+    lv1InputMode: 'choice',
+  });
+  assert.equal(unchanged, startedRes.session);
+  assert.equal(unchanged.wpm, 20);
+  assert.equal(unchanged.timerEnabled, true);
+  assert.equal(unchanged.lv1InputMode, 'qwerty');
+});
+
+test('resolveCompReadyKeyAction starts only on Space/Enter, guards repeats and other buttons, and ignores answer keys', () => {
+  const body = { tagName: 'BODY', closest: () => null };
+  const startBtn = {
+    tagName: 'BUTTON',
+    dataset: { action: 'comp-start' },
+    closest: (sel) => (sel.includes('button') ? startBtn : null),
+  };
+  const backBtn = {
+    tagName: 'BUTTON',
+    dataset: { action: 'comp-menu' },
+    closest: (sel) => (sel.includes('button') ? backBtn : null),
+  };
+
+  assert.deepEqual(resolveCompReadyKeyAction({ key: ' ', code: 'Space', target: body }), {
+    type: 'start',
+    preventDefault: true,
+  });
+  assert.deepEqual(resolveCompReadyKeyAction({ key: 'Enter', target: body }), {
+    type: 'start',
+    preventDefault: true,
+  });
+  assert.deepEqual(resolveCompReadyKeyAction({ key: 'Enter', target: startBtn }), {
+    type: 'start',
+    preventDefault: true,
+  });
+  assert.deepEqual(resolveCompReadyKeyAction({ key: ' ', code: 'Space', repeat: true, target: body }), {
+    type: 'noop',
+    preventDefault: true,
+  });
+  assert.deepEqual(resolveCompReadyKeyAction({ key: 'Enter', repeat: true, target: body }), {
+    type: 'noop',
+    preventDefault: true,
+  });
+
+  // Other interactive buttons keep normal Enter/Space activation
+  assert.deepEqual(resolveCompReadyKeyAction({ key: 'Enter', target: backBtn }), {
+    type: 'none',
+    preventDefault: false,
+  });
+  assert.deepEqual(resolveCompReadyKeyAction({ key: ' ', code: 'Space', target: backBtn }), {
+    type: 'none',
+    preventDefault: false,
+  });
+
+  // Answer/replay keys are ignored while ready
+  for (const key of ['1', '2', '3', '4', 'a', 'A', 'z', 'r', 'R', '?', '/']) {
+    assert.deepEqual(resolveCompReadyKeyAction({ key, target: body }), {
+      type: 'none',
+      preventDefault: false,
+    });
+  }
+
+  // Modifiers, IME composing, and inputs are ignored
+  assert.deepEqual(resolveCompReadyKeyAction({ key: 'Enter', ctrlKey: true, target: body }), {
+    type: 'none',
+    preventDefault: false,
+  });
+  assert.deepEqual(resolveCompReadyKeyAction({ key: ' ', code: 'Space', isComposing: true, target: body }), {
+    type: 'none',
+    preventDefault: false,
+  });
+  assert.deepEqual(resolveCompReadyKeyAction({ key: 'Enter', target: { tagName: 'INPUT' } }), {
+    type: 'none',
+    preventDefault: false,
+  });
+});
+
+test('beginComprehensiveQuizSession transitions cleanly to active play once and blocks double-start', () => {
+  for (const lv of COMPREHENSIVE_LEVELS) {
+    const ready = createComprehensiveReadySession({
+      level: lv,
+      wpm: 20,
+      timerEnabled: true,
+      lv1InputMode: lv.id === 'lv1' ? 'qwerty' : 'choice',
+    });
+    const first = beginComprehensiveQuizSession(ready, { level: lv });
+    assert.equal(first.startedNow, true);
+    assert.equal(first.session.started, true);
+    assert.equal(first.session.finished, false);
+    assert.equal(first.session.wpm, 20);
+    assert.equal(first.session.timerEnabled, true);
+    assert.equal(first.session.questions.length, lv.count);
+    // Reaction timer must stay unarmed until Q1 initial audio playback completes
+    assert.equal(first.session.firstAudioCompleted, false);
+    assert.equal(first.session.audioDoneAtMs, null);
+    assert.equal(first.session.currentElapsedMs, 0);
+
+    // Double-trigger attempt must be ignored
+    const second = beginComprehensiveQuizSession(first.session, { level: lv });
+    assert.equal(second.startedNow, false);
+    assert.equal(second.session, first.session);
+  }
+});
+
+test('retryComprehensiveQuizSession returns finished Lv.1-Lv.4 quiz to ready screen without auto-start', () => {
+  for (const lv of COMPREHENSIVE_LEVELS) {
+    const ready = createComprehensiveReadySession({
+      level: lv,
+      wpm: 15,
+      timerEnabled: true,
+      lv1InputMode: 'choice',
+    });
+    const active = beginComprehensiveQuizSession(ready, { level: lv }).session;
+    const finished = {
+      ...active,
+      finished: true,
+      clearAchieved: true,
+      index: active.questions.length - 1,
+      correct: active.questions.length,
+      combo: active.questions.length,
+      maxCombo: active.questions.length,
+      score: 4200,
+      missed: ['E'],
+      audioDoneAtMs: 123456,
+      firstAudioCompleted: true,
+      currentElapsedMs: 900,
+      reactionRecords: [{ target: 'E', elapsedMs: 900, isCorrect: true, replayCount: 0 }],
+    };
+
+    const retried = retryComprehensiveQuizSession(finished, {
+      wpm: 10,
+      timerEnabled: false,
+      lv1InputMode: lv.id === 'lv1' ? 'qwerty' : 'choice',
+    });
+    assert.equal(retried.isComprehensive, true);
+    assert.equal(retried.started, false);
+    assert.equal(retried.finished, false);
+    assert.equal(retried.levelId, lv.id);
+    assert.equal(retried.wpm, 10);
+    assert.equal(retried.timerEnabled, false);
+    assert.deepEqual(retried.questions, []);
+    assert.equal(retried.index, 0);
+    assert.equal(retried.correct, 0);
+    assert.equal(retried.score, 0);
+    assert.deepEqual(retried.missed, []);
+    assert.equal(retried.firstAudioCompleted, false);
+    assert.equal(retried.audioDoneAtMs, null);
+    assert.deepEqual(retried.reactionRecords, []);
+  }
 });
