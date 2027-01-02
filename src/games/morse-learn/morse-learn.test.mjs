@@ -82,6 +82,16 @@ import {
   normalizeLv1InputMode,
   toggleLv1InputMode,
   isLv1QwertyActive,
+  renderCheatsheetMorseSvg,
+  renderRhythmDiagramSvg,
+  MORSE_BINARY_TREE,
+  MORSE_TREE_ROOT_PATH,
+  formatTreeSymbols,
+  buildMorseBinaryTree,
+  inspectTreePath,
+  stepTreePath,
+  renderBranchTreeSvg,
+  renderTreeGuideHtml,
   resolveChoiceKeyAction,
   renderGrowthDashboardHtml,
 } from './index.js';
@@ -1504,4 +1514,149 @@ test('resolveChoiceKeyAction treats R and P as letter answers in QWERTY mode and
     resolveChoiceKeyAction({ key: '?', target: bodyTarget }, { mode: 'choice', isTimeAttack: true, choices }),
     { type: 'pass', preventDefault: true }
   );
+});
+
+// =========================================================================
+// 二分木デコード解説（tree-guide.js）＆ チートシート丸・棒SVG検証
+// =========================================================================
+test('Binary tree covers all 26 A-Z letters with zero duplicates matching MORSE_DICT and exact T-branch progression', () => {
+  const tree = buildMorseBinaryTree(MORSE_DICT);
+  assert.equal(tree.allChars.length, 26);
+  assert.equal(MORSE_BINARY_TREE.allChars.length, 26);
+
+  const charKeys = Object.keys(tree.nodesByChar);
+  assert.equal(charKeys.length, 26);
+  assert.equal(new Set(charKeys).size, 26);
+
+  const seenPaths = new Set();
+  for (const ch of ALPHA_CHARS) {
+    const node = tree.nodesByChar[ch];
+    assert.ok(node, `Binary tree missing letter ${ch}`);
+    assert.equal(node.path, MORSE_DICT[ch].code, `Binary tree path mismatch for ${ch}`);
+    assert.ok(!seenPaths.has(node.path), `Duplicate path ${node.path}`);
+    seenPaths.add(node.path);
+    assert.equal(tree.nodesByPath[node.path].char, ch);
+  }
+
+  // Exact T -> M / N -> D -> B progression
+  assert.equal(tree.nodesByChar.T.path, '-');
+  assert.equal(tree.nodesByChar.M.path, '--');
+  assert.equal(tree.nodesByChar.N.path, '-.');
+  assert.equal(tree.nodesByChar.D.path, '-..');
+  assert.equal(tree.nodesByChar.B.path, '-...');
+
+  assert.equal(formatTreeSymbols('-...'), '▬●●●');
+  assert.equal(formatTreeSymbols('--'), '▬▬');
+
+  // Step through '' -> '-' -> '-.' -> '-..' -> '-...'
+  const s1 = stepTreePath(tree, MORSE_TREE_ROOT_PATH, '-');
+  assert.equal(s1.ok, true);
+  assert.equal(s1.node.char, 'T');
+
+  const s2 = stepTreePath(tree, s1.path, '.');
+  assert.equal(s2.ok, true);
+  assert.equal(s2.node.char, 'N');
+
+  const s3 = stepTreePath(tree, s2.path, '.');
+  assert.equal(s3.ok, true);
+  assert.equal(s3.node.char, 'D');
+
+  const dInfo = inspectTreePath(tree, s3.path);
+  assert.equal(dInfo.currentChar, 'D');
+  assert.equal(dInfo.isConfirmed, false);
+  assert.equal(dInfo.canStepDit, true);
+  assert.equal(dInfo.canStepDah, true);
+  assert.equal(dInfo.nextDit.char, 'B');
+  assert.equal(dInfo.nextDah.char, 'X');
+  assert.deepEqual(dInfo.remainingDescendants, ['B', 'X']);
+
+  const s4 = stepTreePath(tree, s3.path, '.');
+  assert.equal(s4.ok, true);
+  assert.equal(s4.node.char, 'B');
+
+  const bInfo = inspectTreePath(tree, s4.path);
+  assert.equal(bInfo.currentChar, 'B');
+  assert.equal(bInfo.isConfirmed, true);
+  assert.equal(bInfo.canStepDit, false);
+  assert.equal(bInfo.canStepDah, false);
+  assert.deepEqual(bInfo.remainingDescendants, []);
+  assert.equal(stepTreePath(tree, s4.path, '.').ok, false);
+  assert.equal(stepTreePath(tree, s4.path, '-').ok, false);
+
+  // Leaf and single-child edge cases
+  const oInfo = inspectTreePath(tree, '---');
+  assert.equal(oInfo.currentChar, 'O');
+  assert.equal(oInfo.isConfirmed, true);
+  assert.equal(oInfo.canStepDit, false);
+  assert.equal(oInfo.canStepDah, false);
+
+  const uInfo = inspectTreePath(tree, '..-');
+  assert.equal(uInfo.currentChar, 'U');
+  assert.equal(uInfo.nextDit.char, 'F');
+  assert.equal(uInfo.nextDah, null);
+  assert.equal(uInfo.isConfirmed, false);
+
+  const rInfo = inspectTreePath(tree, '.-.');
+  assert.equal(rInfo.currentChar, 'R');
+  assert.equal(rInfo.nextDit.char, 'L');
+  assert.equal(rInfo.nextDah, null);
+  assert.equal(rInfo.isConfirmed, false);
+
+  // SVG & full HTML rendering sanity checks
+  const eSvg = renderBranchTreeSvg(tree, 'dit', '');
+  const tSvg = renderBranchTreeSvg(tree, 'dah', '-...');
+  assert.doesNotMatch(eSvg, /NaN|Infinity/);
+  assert.doesNotMatch(tSvg, /NaN|Infinity/);
+  assert.match(tSvg, /確定!/);
+
+  const guideHtml = renderTreeGuideHtml({ tree, path: '-...', mobileBranch: 'dah', wpm: 10 });
+  assert.doesNotMatch(guideHtml, /NaN|Infinity/);
+  assert.match(guideHtml, /ここで文字確定/);
+  assert.match(guideHtml, /<circle/);
+  assert.match(guideHtml, /<rect/);
+  for (const ch of ALPHA_CHARS) {
+    assert.ok(
+      guideHtml.includes(`data-char="${ch}"`),
+      `Tree guide HTML missing node for ${ch}`
+    );
+  }
+});
+
+test('Cheatsheet SVG uses true <circle> for dits and wide horizontal <rect> (approx 3:1) for dahs', () => {
+  // Single dot: <circle> only, zero <rect>
+  const dotSvg = renderCheatsheetMorseSvg('.');
+  assert.equal((dotSvg.match(/<circle\b/g) || []).length, 1);
+  assert.equal((dotSvg.match(/<rect\b/g) || []).length, 0);
+
+  // Single dash: zero <circle>, one horizontal <rect> with width/height ~ 3.0
+  const dashSvg = renderCheatsheetMorseSvg('-');
+  assert.equal((dashSvg.match(/<circle\b/g) || []).length, 0);
+  const dashRectMatch = dashSvg.match(/<rect\b[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"/);
+  assert.ok(dashRectMatch, 'Dash SVG must contain <rect> with width and height');
+  const dashW = Number(dashRectMatch[1]);
+  const dashH = Number(dashRectMatch[2]);
+  assert.ok(dashW / dashH >= 2.8, `Dash aspect ratio too low: ${dashW}/${dashH}`);
+
+  // B ('-...') must have 1 <rect> matching circle diameter (2*r) + 3 <circle>
+  const bSvg = renderCheatsheetMorseSvg('-...');
+  const bCircles = [...bSvg.matchAll(/<circle\b[^>]*r="([\d.]+)"/g)];
+  const bRects = [...bSvg.matchAll(/<rect\b[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"/g)];
+  assert.equal(bCircles.length, 3);
+  assert.equal(bRects.length, 1);
+  const dotDiameter = Number(bCircles[0][1]) * 2;
+  const barH = Number(bRects[0][2]);
+  const barW = Number(bRects[0][1]);
+  assert.equal(barH, dotDiameter, 'Dash height must equal dot circle diameter');
+  assert.ok(barW / barH >= 2.8, `B dash ratio too low: ${barW}/${barH}`);
+
+  // Rhythm diagram: >=2 true circles for dits, >=2 wide horizontal solid rects for dahs, no vertical dot rects
+  const rhythmSvg = renderRhythmDiagramSvg();
+  assert.ok((rhythmSvg.match(/<circle\b[^>]*fill="#111111"/g) || []).length >= 2);
+  const solidRects = [...rhythmSvg.matchAll(/<rect\b[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"[^>]*fill="#111111"/g)];
+  assert.ok(solidRects.length >= 2, 'Rhythm diagram must have >=2 solid dash bars');
+  for (const m of solidRects) {
+    const rw = Number(m[1]);
+    const rh = Number(m[2]);
+    assert.ok(rw / rh >= 2.5, `Rhythm solid rect must be wide horizontal bar, got ${rw}x${rh}`);
+  }
 });

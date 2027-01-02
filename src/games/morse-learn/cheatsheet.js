@@ -13,9 +13,9 @@ export const CHEATSHEET_PRINT_STYLE_ID = 'hg-morse-cheatsheet-print-style';
 export const CHEATSHEET_PRINT_ROOT_ID = 'hg-morse-cheatsheet-print-root';
 
 export const CHEATSHEET_RHYTHM_RULES = Object.freeze([
-  { id: 'dit', label: '短点（・ / ト）', units: 1, unitText: '1', note: 'すべての基準' },
-  { id: 'dah', label: '長点（− / ツー）', units: 3, unitText: '3', note: '短点の3倍の長さ' },
-  { id: 'intra', label: '符号間（同じ文字内）', units: 1, unitText: '1', note: '・と−のあいだ' },
+  { id: 'dit', label: '短点（● / ト）', units: 1, unitText: '1', note: 'すべての基準' },
+  { id: 'dah', label: '長点（▬ / ツー）', units: 3, unitText: '3', note: '短点の3倍の長さ' },
+  { id: 'intra', label: '符号間（同じ文字内）', units: 1, unitText: '1', note: '●と▬のあいだ' },
   { id: 'char', label: '文字間（文字と文字）', units: 3, unitText: '3', note: '短点3つぶん空ける' },
   { id: 'word', label: '語間（単語と単語）', units: 7, unitText: '7', note: '短点7つぶん空ける' },
 ]);
@@ -59,69 +59,83 @@ export function encodePhraseWithDict(text, morseDict) {
   };
 }
 
-export function renderCheatsheetMorseSvg(code, { unitMm = 0.8, heightMm = 2.5 } = {}) {
+export function renderCheatsheetMorseSvg(code, { unitMm = 1.0 } = {}) {
   const raw = String(code || '');
-  const barHeight = 2.1;
-  const viewHeight = 3.2;
-  const y = (viewHeight - barHeight) / 2;
+  const dotDiameter = 1.0;
+  const dotRadius = dotDiameter / 2;
+  const dashWidth = 3.0;
+  const dashHeight = dotDiameter;
+  const dashRx = 0.22;
+  const intraGap = 0.85;
+  const spaceGap = 2.4;
+  const padX = 0.2;
+  const viewHeight = 1.4;
+  const cy = viewHeight / 2;
+  const dashY = cy - dashHeight / 2;
   const parts = [];
-  let x = 0;
+  let x = padX;
 
   for (let i = 0; i < raw.length; i++) {
     const ch = raw[i];
     if (ch === ' ') {
-      x += 2.2;
+      x += spaceGap;
       continue;
     }
     if (ch !== '.' && ch !== '-') continue;
-    const isDash = ch === '-';
-    const w = isDash ? 3 : 1.05;
-    const rx = isDash ? 0.52 : barHeight / 2;
-    const ry = barHeight / 2;
-    parts.push(
-      `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${barHeight.toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="#111111"/>`
-    );
-    x += w;
+    if (ch === '.') {
+      const cx = x + dotRadius;
+      parts.push(
+        `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${dotRadius.toFixed(2)}" fill="#111111"/>`
+      );
+      x += dotDiameter;
+    } else {
+      parts.push(
+        `<rect x="${x.toFixed(2)}" y="${dashY.toFixed(2)}" width="${dashWidth.toFixed(2)}" height="${dashHeight.toFixed(2)}" rx="${dashRx.toFixed(2)}" ry="${dashRx.toFixed(2)}" fill="#111111"/>`
+      );
+      x += dashWidth;
+    }
     if (i < raw.length - 1 && raw[i + 1] !== ' ') {
-      x += 1;
+      x += intraGap;
     }
   }
 
-  const totalUnits = Math.max(1, x);
+  const totalUnits = Math.max(viewHeight, x + padX);
   const widthMm = totalUnits * unitMm;
+  const heightMm = viewHeight * unitMm;
   return `<svg class="mcs-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalUnits.toFixed(2)} ${viewHeight.toFixed(2)}" width="${widthMm.toFixed(2)}mm" height="${heightMm.toFixed(2)}mm" aria-hidden="true">${parts.join('')}</svg>`;
 }
 
 export function renderRhythmDiagramSvg() {
-  // 1単位 = 6px 基準: 短点(1) 符号間(1) 長点(3) 文字間(3) 短点(1) 語間(7) 長点(3)
+  // 1単位 = 6 SVG単位 基準: 短点(●=1) 符号間(1) 長点(▬=3) 文字間(3) 短点(●=1) 語間(7) 長点(▬=3)
   return `
-    <svg class="mcs-rhythm-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 34" aria-label="モールス基本リズム 1:3:1:3:7 図解">
-      <line x1="6" y1="22" x2="126" y2="22" stroke="#94a3b8" stroke-width="0.8"/>
-      <!-- 短点 = 1 -->
-      <rect x="8" y="8" width="6" height="14" rx="2" fill="#111111"/>
-      <text x="11" y="30" font-size="6.4" font-weight="700" text-anchor="middle" fill="#111111">1</text>
-      <text x="11" y="6" font-size="5.2" font-weight="700" text-anchor="middle" fill="#334155">短</text>
+    <svg class="mcs-rhythm-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 33" aria-label="モールス基本リズム 1:3:1:3:7 図解">
+      <line x1="6" y1="21.5" x2="124" y2="21.5" stroke="#94a3b8" stroke-width="0.8"/>
+      <!-- 短点 = 1（真円 ●） -->
+      <circle cx="11" cy="15" r="3" fill="#111111"/>
+      <text x="11" y="29.5" font-size="6.2" font-weight="700" text-anchor="middle" fill="#111111">1</text>
+      <text x="11" y="8.5" font-size="4.9" font-weight="700" text-anchor="middle" fill="#334155">短点</text>
       <!-- 符号間 = 1 -->
-      <rect x="14" y="13" width="6" height="9" fill="none" stroke="#475569" stroke-width="0.7" stroke-dasharray="1.8 1.2"/>
-      <text x="17" y="30" font-size="6.0" font-weight="700" text-anchor="middle" fill="#475569">1</text>
-      <!-- 長点 = 3 -->
-      <rect x="20" y="8" width="18" height="14" rx="2" fill="#111111"/>
-      <text x="29" y="30" font-size="6.4" font-weight="700" text-anchor="middle" fill="#111111">3</text>
-      <text x="29" y="6" font-size="5.2" font-weight="700" text-anchor="middle" fill="#334155">長点</text>
+      <rect x="14.4" y="12.2" width="5.2" height="5.6" fill="none" stroke="#475569" stroke-width="0.7" stroke-dasharray="1.6 1.1"/>
+      <text x="17" y="29.5" font-size="5.8" font-weight="700" text-anchor="middle" fill="#475569">1</text>
+      <!-- 長点 = 3（横長棒 ▬） -->
+      <rect x="20" y="12" width="18" height="6" rx="1.4" ry="1.4" fill="#111111"/>
+      <text x="29" y="29.5" font-size="6.2" font-weight="700" text-anchor="middle" fill="#111111">3</text>
+      <text x="29" y="8.5" font-size="4.9" font-weight="700" text-anchor="middle" fill="#334155">長点</text>
       <!-- 文字間 = 3 -->
-      <rect x="38" y="13" width="18" height="9" fill="none" stroke="#475569" stroke-width="0.7" stroke-dasharray="1.8 1.2"/>
-      <text x="47" y="30" font-size="6.0" font-weight="700" text-anchor="middle" fill="#475569">3</text>
-      <text x="47" y="11" font-size="4.6" font-weight="700" text-anchor="middle" fill="#475569">文字間</text>
-      <!-- 短点 = 1 -->
-      <rect x="56" y="8" width="6" height="14" rx="2" fill="#111111"/>
-      <text x="59" y="30" font-size="6.4" font-weight="700" text-anchor="middle" fill="#111111">1</text>
+      <rect x="38.4" y="12.2" width="17.2" height="5.6" fill="none" stroke="#475569" stroke-width="0.7" stroke-dasharray="1.6 1.1"/>
+      <text x="47" y="29.5" font-size="5.8" font-weight="700" text-anchor="middle" fill="#475569">3</text>
+      <text x="47" y="8.5" font-size="4.6" font-weight="700" text-anchor="middle" fill="#475569">文字間</text>
+      <!-- 短点 = 1（真円 ●） -->
+      <circle cx="59" cy="15" r="3" fill="#111111"/>
+      <text x="59" y="29.5" font-size="6.2" font-weight="700" text-anchor="middle" fill="#111111">1</text>
       <!-- 語間 = 7 -->
-      <rect x="62" y="13" width="42" height="9" fill="none" stroke="#475569" stroke-width="0.7" stroke-dasharray="1.8 1.2"/>
-      <text x="83" y="30" font-size="6.0" font-weight="700" text-anchor="middle" fill="#475569">7</text>
-      <text x="83" y="11" font-size="4.8" font-weight="700" text-anchor="middle" fill="#475569">語間（単語の間）</text>
-      <!-- 長点 = 3 -->
-      <rect x="104" y="8" width="18" height="14" rx="2" fill="#111111"/>
-      <text x="113" y="30" font-size="6.4" font-weight="700" text-anchor="middle" fill="#111111">3</text>
+      <rect x="62.4" y="12.2" width="41.2" height="5.6" fill="none" stroke="#475569" stroke-width="0.7" stroke-dasharray="1.6 1.1"/>
+      <text x="83" y="29.5" font-size="5.8" font-weight="700" text-anchor="middle" fill="#475569">7</text>
+      <text x="83" y="8.5" font-size="4.8" font-weight="700" text-anchor="middle" fill="#475569">語間（単語の間）</text>
+      <!-- 長点 = 3（横長棒 ▬） -->
+      <rect x="104" y="12" width="18" height="6" rx="1.4" ry="1.4" fill="#111111"/>
+      <text x="113" y="29.5" font-size="6.2" font-weight="700" text-anchor="middle" fill="#111111">3</text>
+      <text x="113" y="8.5" font-size="4.9" font-weight="700" text-anchor="middle" fill="#334155">長点</text>
     </svg>
   `.trim();
 }
@@ -345,7 +359,7 @@ export function buildCheatsheetInnerCss() {
   border-bottom: none;
 }
 .mcs-step-box.is-digits .mcs-step-row {
-  grid-template-columns: 5.8mm 15.8mm 11.8mm minmax(0, 1fr);
+  grid-template-columns: 5.8mm 18.4mm 12.2mm minmax(0, 1fr);
   min-height: 3.7mm;
   padding: 0.2mm 0;
 }
@@ -444,7 +458,7 @@ export function buildCheatsheetInnerCss() {
 }
 .mcs-alpha-row {
   display: grid;
-  grid-template-columns: 5.3mm 12.6mm 10.2mm minmax(0, 1fr);
+  grid-template-columns: 5.3mm 13.4mm 9.8mm minmax(0, 1fr);
   align-items: center;
   gap: 0.9mm;
   padding: 0.35mm 0;
@@ -592,10 +606,17 @@ export function buildCheatsheetInnerCss() {
   min-width: 0;
   line-height: 1.12;
 }
+.mcs-common-code-row {
+  display: flex;
+  align-items: center;
+  gap: 1.6mm;
+  min-width: 0;
+}
 .mcs-common-code {
-  font-size: 6.6pt;
-  font-weight: 900;
+  font-size: 6.1pt;
+  font-weight: 800;
   letter-spacing: 0.01em;
+  color: #334155;
   white-space: nowrap;
 }
 .mcs-common-meaning {
@@ -658,8 +679,7 @@ function renderStepBoxHtml(group) {
     .map((item) => {
       const gochoClass = isDigits ? 'mcs-digits-gocho' : 'mcs-gocho';
       const svg = renderCheatsheetMorseSvg(item.code, {
-        unitMm: isDigits ? 0.78 : 0.76,
-        heightMm: isDigits ? 2.2 : 2.35,
+        unitMm: isDigits ? 0.92 : 1.05,
       });
       return `
         <div class="mcs-step-row">
@@ -694,7 +714,7 @@ function renderStepBoxHtml(group) {
 function renderAlphaColumnHtml(items, extraHtml = '') {
   const rowsHtml = items
     .map((item) => {
-      const svg = renderCheatsheetMorseSvg(item.code, { unitMm: 0.74, heightMm: 2.35 });
+      const svg = renderCheatsheetMorseSvg(item.code, { unitMm: 0.96 });
       return `
         <div class="mcs-alpha-row">
           <span class="mcs-alpha-char">${escapeHtml(item.char)}</span>
@@ -732,7 +752,10 @@ export function buildCheatsheetHtml(data) {
       <div class="mcs-common-row">
         <span class="mcs-common-term">${escapeHtml(item.text)}</span>
         <div class="mcs-common-body">
-          <span class="mcs-common-code">${escapeHtml(item.dots)}</span>
+          <div class="mcs-common-code-row">
+            ${renderCheatsheetMorseSvg(item.code, { unitMm: 0.76 })}
+            <span class="mcs-common-code">${escapeHtml(item.dots)}</span>
+          </div>
           <span class="mcs-common-meaning">${escapeHtml(item.meaning)}</span>
         </div>
       </div>
@@ -772,7 +795,7 @@ export function buildCheatsheetHtml(data) {
         <section class="mcs-alpha-section">
           <div class="mcs-subhead">
             <span class="mcs-subhead-title">A〜Z アルファベット順 早見一覧</span>
-            <span class="mcs-subhead-meta">全26文字（・＝短点 ／ −＝長点）</span>
+            <span class="mcs-subhead-meta">全26文字（●＝短点 ／ ▬＝長点）</span>
           </div>
           <div class="mcs-alpha-grid">
             ${renderAlphaColumnHtml(col1)}
