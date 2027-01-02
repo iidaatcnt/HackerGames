@@ -2,11 +2,56 @@
  * モールス入門ラボ - 成長記録＆上達グラフ（純粋ロジック＆SVG生成モジュール）
  *
  * - ローカルタイムゾーン基準の YYYY-MM-DD 日付キー（UTC 日付ズレ防止）
- * - 既存 localStorage 進捗構造との完全後方互換（dailyActivity / taHistory を安全に追加）
+ * - 既存 localStorage 進捗構造との完全後方互換（dailyActivity / taHistory / compTimerMode / reactionHistory を安全に追加）
  * - ① GitHub風 練習量ヒートマップ（直近16週間・5段階グリーン・連続練習日数・詳細表示）
- * - ② 2分間タイムアタック 上達推移グラフ（指標切替・Lv絞り込み・自己ベスト破線・前回比・直近10件）
+ * - ② 総合テスト時計モード 反応スピード推移グラフ（低いほど速い・自己最速破線・直近の苦手文字まとめ）
+ * - ③ 2分間タイムアタック 上達推移グラフ（指標切替・Lv絞り込み・自己ベスト破線・前回比・直近10件）
  * - 外部ライブラリ不要のクリーンなレスポンシブ SVG
  */
+
+import {
+  DEFAULT_COMP_TIMER_MODE,
+  COMP_TIMER_LIMIT_MS,
+  COMP_TIMER_LIMIT_SEC,
+  COMP_TIMER_WARN_REMAIN_MS,
+  COMP_TIMER_DANGER_REMAIN_MS,
+  REACTION_HISTORY_MAX,
+  REACTION_SLOW_TOP_N,
+  normalizeCompTimerMode,
+  toggleCompTimerMode,
+  computeReactionElapsedMs,
+  isCompQuestionTimedOut,
+  getTimerProgressState,
+  formatReactionSec,
+  formatReactionDeltaText,
+  sanitizeSlowItems,
+  summarizeReactionRecords,
+  computeReactionComparison as computeReactionComparisonRaw,
+  sanitizeReactionHistory as sanitizeReactionHistoryRaw,
+  filterReactionHistory as filterReactionHistoryRaw,
+  summarizeReactionHistory,
+  renderReactionProgressChartSvg as renderReactionProgressChartSvgRaw,
+  buildReactionPointDetailHtml as buildReactionPointDetailHtmlRaw,
+} from './reaction-timer.js';
+
+export {
+  DEFAULT_COMP_TIMER_MODE,
+  COMP_TIMER_LIMIT_MS,
+  COMP_TIMER_LIMIT_SEC,
+  COMP_TIMER_WARN_REMAIN_MS,
+  COMP_TIMER_DANGER_REMAIN_MS,
+  REACTION_HISTORY_MAX,
+  REACTION_SLOW_TOP_N,
+  normalizeCompTimerMode,
+  toggleCompTimerMode,
+  computeReactionElapsedMs,
+  isCompQuestionTimedOut,
+  getTimerProgressState,
+  formatReactionSec,
+  formatReactionDeltaText,
+  summarizeReactionRecords,
+  summarizeReactionHistory,
+};
 
 export const TA_HISTORY_MAX = 200;
 export const HEATMAP_DEFAULT_WEEKS = 16;
@@ -252,7 +297,79 @@ export function normalizeProgress(raw) {
     dailyActivity: sanitizeDailyActivity(src.dailyActivity),
     taHistory: sanitizeTaHistory(src.taHistory),
     lv1InputMode: normalizeLv1InputMode(src.lv1InputMode),
+    compTimerMode: normalizeCompTimerMode(src.compTimerMode),
+    reactionHistory: sanitizeReactionHistoryRaw(src.reactionHistory, {
+      toLocalDateKey,
+      parseLocalDateKey,
+    }),
   };
+}
+
+export function recordReactionHistoryEntry(
+  progress,
+  { levelId = 'lv1', wpm = 15, accuracy = 0, summary = null, now = new Date() } = {}
+) {
+  const base = normalizeProgress(progress);
+  if (!summary || !toNonNegInt(summary.count)) return base;
+
+  const at = now instanceof Date ? now.getTime() : Number(now) || Date.now();
+  const dateKey = toLocalDateKey(at);
+  const count = toNonNegInt(summary.count);
+  const totalMs = Math.max(0, Math.round(Number(summary.totalMs) || 0));
+  const avgMs = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(Number(summary.avgMs) || 0)));
+  const minMs = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(Number(summary.minMs) || 0)));
+  const maxMs = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(Number(summary.maxMs) || 0)));
+
+  const entry = {
+    at: Math.round(at),
+    dateKey,
+    level: String(levelId || 'lv1'),
+    wpm: Number(wpm) > 0 ? Number(wpm) : 15,
+    avgMs,
+    minMs,
+    maxMs,
+    totalMs,
+    accuracy: Math.max(0, Math.min(100, Math.round(Number(accuracy) || 0))),
+    count,
+    slowItems: sanitizeSlowItems(summary.slowItems, REACTION_SLOW_TOP_N),
+  };
+
+  const nextHistory = [...base.reactionHistory, entry];
+  return {
+    ...base,
+    reactionHistory:
+      nextHistory.length > REACTION_HISTORY_MAX
+        ? nextHistory.slice(-REACTION_HISTORY_MAX)
+        : nextHistory,
+  };
+}
+
+export function filterReactionHistory(reactionHistory, levelFilter = 'all') {
+  return filterReactionHistoryRaw(reactionHistory, levelFilter, {
+    toLocalDateKey,
+    parseLocalDateKey,
+  });
+}
+
+export function computeReactionComparison(reactionHistory, levelId, currentAvgMs) {
+  return computeReactionComparisonRaw(reactionHistory, levelId, currentAvgMs, {
+    toLocalDateKey,
+    parseLocalDateKey,
+  });
+}
+
+export function renderReactionProgressChartSvg(entries, opts = {}) {
+  return renderReactionProgressChartSvgRaw(entries, {
+    ...opts,
+    formatDateShort,
+    formatDateTimeLocal,
+  });
+}
+
+export function buildReactionPointDetailHtml(entry) {
+  return buildReactionPointDetailHtmlRaw(entry, {
+    formatDateTimeLocal,
+  });
 }
 
 export function recordDailyActivity(progress, { sessions = 0, actions = 0, now = new Date() } = {}) {
@@ -810,12 +927,17 @@ export function renderGrowthDashboardHtml({
   levelFilter = 'all',
   selectedDateKey = null,
   selectedTaIndex = null,
+  reactionLevelFilter = 'all',
+  selectedReactionIndex = null,
   now = new Date(),
 } = {}) {
   const safeProgress = normalizeProgress(progress);
   const safeMetric = getMetricMeta(metric).id;
   const metricMeta = getMetricMeta(safeMetric);
   const safeLevel = GROWTH_LEVEL_FILTERS.some((f) => f.id === levelFilter) ? levelFilter : 'all';
+  const safeReactionLevel = GROWTH_LEVEL_FILTERS.some((f) => f.id === reactionLevelFilter)
+    ? reactionLevelFilter
+    : 'all';
 
   // ① Heatmap
   const hmModel = buildHeatmapModel(safeProgress.dailyActivity, {
@@ -834,7 +956,110 @@ export function renderGrowthDashboardHtml({
     (col) => `<span class="mlrn-hm-legend-box" style="background:${col};" aria-hidden="true"></span>`
   ).join('');
 
-  // ② TA Progress Chart
+  // ② Reaction Speed Progress Chart (Clock Mode)
+  const filteredReaction = filterReactionHistory(safeProgress.reactionHistory, safeReactionLevel);
+  const reactionSummary = summarizeReactionHistory(filteredReaction);
+  const reactionChart = renderReactionProgressChartSvg(filteredReaction, {
+    selectedIndex: selectedReactionIndex,
+    maxPoints: 30,
+  });
+  const selectedReactionEntry =
+    reactionChart.selectedIdx >= 0
+      ? reactionChart.plottedEntries[reactionChart.selectedIdx] || null
+      : null;
+
+  const reactionLevelButtonsHtml = GROWTH_LEVEL_FILTERS.map(
+    (f) => `
+      <button type="button" class="mlrn-growth-lv-btn is-reaction${f.id === safeReactionLevel ? ' is-active' : ''}" data-action="growth-reaction-level" data-level="${f.id}" aria-pressed="${f.id === safeReactionLevel ? 'true' : 'false'}">
+        ${escapeHtml(f.label)}
+      </button>
+    `
+  ).join('');
+
+  const fastestAvgText = reactionSummary.fastestEntry
+    ? formatReactionSec(reactionSummary.fastestEntry.avgMs, 2)
+    : '—';
+  const fastestAvgSub = reactionSummary.fastestEntry
+    ? `${TA_LEVEL_LABELS[reactionSummary.fastestEntry.level] || reactionSummary.fastestEntry.level}・${reactionSummary.fastestEntry.wpm}WPM`
+    : 'まだ記録なし';
+
+  const recentReactText =
+    reactionSummary.recentAvgMs !== null
+      ? formatReactionSec(reactionSummary.recentAvgMs, 2)
+      : '—';
+  const reactDeltaClass =
+    reactionSummary.latestDeltaMs === null
+      ? ''
+      : reactionSummary.latestDeltaMs < 0
+        ? ' is-up'
+        : reactionSummary.latestDeltaMs > 0
+          ? ' is-down'
+          : '';
+  const recentReactSub =
+    reactionSummary.latestDeltaMs !== null
+      ? `<span class="mlrn-g-delta${reactDeltaClass}">前回比 ${escapeHtml(formatReactionDeltaText(reactionSummary.latestDeltaMs))}</span>`
+      : reactionSummary.count === 1
+        ? '1回分の記録'
+        : '2回以上で比較';
+
+  let reactionChartHtml = '';
+  if (filteredReaction.length === 0) {
+    const emptyReactLabel =
+      safeReactionLevel === 'all'
+        ? '総合テスト（時計モード）'
+        : `${TA_LEVEL_LABELS[safeReactionLevel] || safeReactionLevel} の時計モード`;
+    reactionChartHtml = `
+      <div class="mlrn-growth-empty">
+        <div class="mlrn-growth-empty-icon">⏱️</div>
+        <div class="mlrn-growth-empty-title">${escapeHtml(emptyReactLabel)}の記録はまだありません</div>
+        <div class="mlrn-growth-empty-desc">総合テストで「⏱️ 時計 ON」にして完走すると、平均反応時間（秒）の推移グラフと苦手文字ランキングが自動で記録されます！</div>
+        <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="growth-go-comp">🏆 総合テスト画面へ</button>
+      </div>
+    `;
+  } else {
+    const singleReactGuide =
+      filteredReaction.length === 1
+        ? '<div class="mlrn-chart-single-guide">💡 いま1回分の記録だよ！もう1回「時計ON」で完走すると折れ線グラフでスピード上達が見えます</div>'
+        : '';
+    const reactWindowNote =
+      reactionChart.totalCount > reactionChart.plottedEntries.length
+        ? `<div class="mlrn-chart-note">※ グラフは直近${reactionChart.plottedEntries.length}件を表示中（全${reactionChart.totalCount}件から自己最速を集計）</div>`
+        : '';
+    const weakChipsHtml = reactionSummary.topWeakItems.length > 0
+      ? `
+        <div class="mlrn-weak-summary-box">
+          <div class="mlrn-weak-summary-title">🐢 直近の苦手文字まとめ（タップで700Hz再生）</div>
+          <div class="mlrn-weak-chips">
+            ${reactionSummary.topWeakItems
+              .map(
+                (item) => `
+                  <button type="button" class="mlrn-weak-chip" data-action="preview-char" data-char="${escapeHtml(item.target)}">
+                    <span class="mlrn-weak-chip-target">🔊 ${escapeHtml(item.target)}</span>
+                    <span class="mlrn-weak-chip-time">${escapeHtml(formatReactionSec(item.avgElapsedMs, 2))}</span>
+                    <span class="mlrn-weak-chip-meta">${item.appearances}回${item.missCount > 0 ? `・ミス${item.missCount}` : ''}</span>
+                  </button>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    reactionChartHtml = `
+      <div class="mlrn-chart-frame">
+        ${reactionChart.svgHtml}
+        ${singleReactGuide}
+        ${reactWindowNote}
+      </div>
+      <div class="mlrn-reaction-point-detail" aria-live="polite">
+        ${buildReactionPointDetailHtml(selectedReactionEntry)}
+      </div>
+      ${weakChipsHtml}
+    `;
+  }
+
+  // ③ TA Progress Chart
   const filtered = filterTaHistory(safeProgress.taHistory, safeLevel);
   const summary = summarizeTaHistory(filtered, safeMetric);
   const chart = renderTaProgressChartSvg(filtered, {
@@ -1017,6 +1242,39 @@ export function renderGrowthDashboardHtml({
         </div>
       </section>
 
+      <section class="mlrn-growth-card" aria-label="反応スピード推移グラフ（時計モード）">
+        <div class="mlrn-growth-card-head">
+          <div class="mlrn-growth-card-title">⏱️ 反応スピード推移（時計モード）</div>
+          <span class="mlrn-growth-cap-note">最新${REACTION_HISTORY_MAX}件まで保存</span>
+        </div>
+
+        <div class="mlrn-growth-controls">
+          <div class="mlrn-growth-lv-row" role="group" aria-label="反応スピードのレベルフィルタ">
+            ${reactionLevelButtonsHtml}
+          </div>
+        </div>
+
+        <div class="mlrn-growth-kpi-row">
+          <div class="mlrn-growth-kpi">
+            <span class="mlrn-growth-kpi-lbl">🏆 自己最速平均</span>
+            <span class="mlrn-growth-kpi-val">${escapeHtml(fastestAvgText)}</span>
+            <span class="mlrn-growth-kpi-sub">${escapeHtml(fastestAvgSub)}</span>
+          </div>
+          <div class="mlrn-growth-kpi">
+            <span class="mlrn-growth-kpi-lbl">⚡ 直近平均（5回）</span>
+            <span class="mlrn-growth-kpi-val">${escapeHtml(recentReactText)}</span>
+            <span class="mlrn-growth-kpi-sub">${recentReactSub}</span>
+          </div>
+          <div class="mlrn-growth-kpi">
+            <span class="mlrn-growth-kpi-lbl">📝 計測完走</span>
+            <span class="mlrn-growth-kpi-val">${reactionSummary.count}回</span>
+            <span class="mlrn-growth-kpi-sub">${safeReactionLevel === 'all' ? 'Lv.1〜4 合計' : escapeHtml(TA_LEVEL_LABELS[safeReactionLevel] || safeReactionLevel)}</span>
+          </div>
+        </div>
+
+        ${reactionChartHtml}
+      </section>
+
       <section class="mlrn-growth-card" aria-label="2分間タイムアタック上達推移グラフ">
         <div class="mlrn-growth-card-head">
           <div class="mlrn-growth-card-title">⏱️ 2分間タイムアタック 上達推移</div>
@@ -1060,7 +1318,9 @@ export function renderGrowthDashboardHtml({
     html,
     cellMap,
     plottedEntries: chart.plottedEntries,
+    plottedReactionEntries: reactionChart.plottedEntries,
     selectedDateKey: resolvedDateKey,
     selectedTaIdx: chart.selectedIdx,
+    selectedReactionIdx: reactionChart.selectedIdx,
   };
 }
