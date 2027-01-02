@@ -94,6 +94,27 @@ import {
   renderTreeGuideHtml,
   resolveChoiceKeyAction,
   renderGrowthDashboardHtml,
+  DEFAULT_COMP_TIMER_MODE,
+  COMP_TIMER_LIMIT_MS,
+  COMP_TIMER_LIMIT_SEC,
+  COMP_TIMER_WARN_REMAIN_MS,
+  COMP_TIMER_DANGER_REMAIN_MS,
+  REACTION_HISTORY_MAX,
+  REACTION_SLOW_TOP_N,
+  normalizeCompTimerMode,
+  toggleCompTimerMode,
+  computeReactionElapsedMs,
+  isCompQuestionTimedOut,
+  getTimerProgressState,
+  formatReactionSec,
+  formatReactionDeltaText,
+  summarizeReactionRecords,
+  computeReactionComparison,
+  recordReactionHistoryEntry,
+  filterReactionHistory,
+  summarizeReactionHistory,
+  renderReactionProgressChartSvg,
+  buildReactionPointDetailHtml,
 } from './index.js';
 import { sound } from '../../core/sound.js';
 
@@ -1659,4 +1680,297 @@ test('Cheatsheet SVG uses true <circle> for dits and wide horizontal <rect> (app
     const rh = Number(m[2]);
     assert.ok(rw / rh >= 2.5, `Rhythm solid rect must be wide horizontal bar, got ${rw}x${rh}`);
   }
+});
+
+// =========================================================================
+// 総合テスト「⏱️ 時計スイッチ（反応時間計測＆15秒タイムアップ）」テスト
+// =========================================================================
+test('compTimerMode defaults to OFF, toggles cleanly, and stays backward-compatible across legacy saves', () => {
+  assert.equal(DEFAULT_COMP_TIMER_MODE, false);
+  assert.equal(normalizeCompTimerMode(undefined), false);
+  assert.equal(normalizeCompTimerMode(null), false);
+  assert.equal(normalizeCompTimerMode(''), false);
+  assert.equal(normalizeCompTimerMode('true'), false);
+  assert.equal(normalizeCompTimerMode(1), false);
+  assert.equal(normalizeCompTimerMode(false), false);
+  assert.equal(normalizeCompTimerMode(true), true);
+
+  assert.equal(toggleCompTimerMode(false), true);
+  assert.equal(toggleCompTimerMode(true), false);
+  assert.equal(toggleCompTimerMode(undefined), true);
+
+  // 旧 localStorage データ（compTimerMode・reactionHistory 未定義）の完全後方互換
+  const legacy = {
+    cleared: { 1: true, 2: true, 3: true },
+    bestQuiz: { 1: 9, 2: 8, 3: 7 },
+    keyedChars: { E: true, T: true },
+    compCleared: { lv1: true, lv2: true },
+    compBest: { lv1: 26, lv2: 9 },
+    taBest: { lv1: { score: 3200, rank: 'S', accuracy: 96, wpm: 15 } },
+    dailyActivity: { '2027-01-02': { sessions: 1, actions: 10 } },
+    taHistory: [
+      {
+        at: new Date(2027, 0, 2, 9, 0).getTime(),
+        level: 'lv1',
+        score: 3200,
+        correct: 19,
+        wrong: 0,
+        pass: 0,
+        accuracy: 100,
+        rank: 'S',
+        wpm: 15,
+      },
+    ],
+    lv1InputMode: 'qwerty',
+  };
+  const norm = normalizeProgress(legacy);
+  assert.equal(norm.compTimerMode, false);
+  assert.deepEqual(norm.reactionHistory, []);
+  assert.deepEqual(norm.cleared, legacy.cleared);
+  assert.deepEqual(norm.bestQuiz, legacy.bestQuiz);
+  assert.deepEqual(norm.keyedChars, legacy.keyedChars);
+  assert.deepEqual(norm.compCleared, legacy.compCleared);
+  assert.deepEqual(norm.compBest, legacy.compBest);
+  assert.deepEqual(norm.taBest, legacy.taBest);
+  assert.deepEqual(norm.dailyActivity, legacy.dailyActivity);
+  assert.equal(norm.taHistory.length, 1);
+  assert.equal(norm.lv1InputMode, 'qwerty');
+
+  // compTimerMode: true と reactionHistory が他更新処理を通しても消えないこと
+  let p = normalizeProgress({ ...legacy, compTimerMode: true });
+  const summary = summarizeReactionRecords([
+    { target: 'F', elapsedMs: 1800, isCorrect: true, replayCount: 1 },
+    { target: 'W', elapsedMs: 1200, isCorrect: true, replayCount: 0 },
+  ]);
+  p = recordReactionHistoryEntry(p, {
+    levelId: 'lv1',
+    wpm: 15,
+    accuracy: 100,
+    summary,
+    now: new Date(2027, 0, 2, 10, 0),
+  });
+  p = recordDailyActivity(p, { sessions: 1, actions: 26, now: new Date(2027, 0, 2, 10, 1) });
+  const taRes = evaluateTaResult({ rawScore: 3400, correct: 20, pass: 0, wrong: 0, maxCombo: 20, wpm: 15 });
+  p = recordTaHistoryEntry(p, { levelId: 'lv1', stageName: 'Lv.1 第1段階', result: taRes, now: new Date(2027, 0, 2, 10, 5) });
+  p = updateTaBestProgress(p, 'lv1', taRes);
+
+  assert.equal(p.compTimerMode, true);
+  assert.equal(p.reactionHistory.length, 1);
+  assert.equal(p.lv1InputMode, 'qwerty');
+});
+
+test('15-second timeout constants, pre-audio answer 0.00s rule, and amber/red progress thresholds work accurately', () => {
+  assert.equal(COMP_TIMER_LIMIT_MS, 15000);
+  assert.equal(COMP_TIMER_LIMIT_SEC, 15);
+  assert.equal(COMP_TIMER_WARN_REMAIN_MS, 5000);
+  assert.equal(COMP_TIMER_DANGER_REMAIN_MS, 3000);
+
+  // 初回再生終了前の回答は 0.00 秒
+  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: null, nowMs: 5000 }), 0);
+  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: undefined, nowMs: 5000 }), 0);
+  assert.equal(formatReactionSec(0, 2), '0.00秒');
+
+  // 通常計測・負値防止・上限クランプ
+  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 1000, nowMs: 1680 }), 680);
+  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 2000, nowMs: 1500 }), 0);
+  assert.equal(computeReactionElapsedMs({ audioDoneAtMs: 1000, nowMs: 25000 }), 15000);
+
+  // タイムアップ判定（15.0秒ぴったり以上でタイムアップ）
+  assert.equal(isCompQuestionTimedOut(0), false);
+  assert.equal(isCompQuestionTimedOut(14999), false);
+  assert.equal(isCompQuestionTimedOut(15000), true);
+  assert.equal(isCompQuestionTimedOut(15420), true);
+
+  // 残り目安バーのトーン遷移（残り5秒未満でアンバー・3秒未満で赤）
+  const s0 = getTimerProgressState(0);
+  assert.equal(s0.tone, 'normal');
+  assert.equal(s0.remainingPct, 100);
+  assert.equal(s0.elapsedSecText, '0.0');
+  assert.equal(s0.remainingSecText, '15.0');
+  assert.equal(s0.isTimedOut, false);
+
+  const sNormalEdge = getTimerProgressState(10000); // 残りちょうど5.0秒
+  assert.equal(sNormalEdge.tone, 'normal');
+  assert.equal(sNormalEdge.remainingMs, 5000);
+
+  const sWarn = getTimerProgressState(10001); // 残り4.999秒 < 5秒
+  assert.equal(sWarn.tone, 'warn');
+  assert.equal(sWarn.isTimedOut, false);
+
+  const sWarnEdge = getTimerProgressState(12000); // 残りちょうど3.0秒
+  assert.equal(sWarnEdge.tone, 'warn');
+
+  const sDanger = getTimerProgressState(12001); // 残り2.999秒 < 3秒
+  assert.equal(sDanger.tone, 'danger');
+  assert.equal(sDanger.isTimedOut, false);
+
+  const sTimeout = getTimerProgressState(15000);
+  assert.equal(sTimeout.tone, 'danger');
+  assert.equal(sTimeout.remainingPct, 0);
+  assert.equal(sTimeout.isTimedOut, true);
+});
+
+test('summarizeReactionRecords, slow-top-5 sort, previous comparison, and fastest badge compute accurately', () => {
+  const records = [
+    { target: 'A', elapsedMs: 500, isCorrect: true, replayCount: 0 },
+    { target: 'F', elapsedMs: 2800, isCorrect: true, replayCount: 1 },
+    { target: 'W', elapsedMs: 2800, isCorrect: false, replayCount: 2 },
+    { target: 'P', elapsedMs: 3400, isCorrect: true, replayCount: 1 },
+    { target: 'Q', elapsedMs: 2100, isCorrect: false, replayCount: 0 },
+    { target: 'Y', elapsedMs: 1900, isCorrect: true, replayCount: 0 },
+    { target: 'E', elapsedMs: 320, isCorrect: true, replayCount: 0 },
+  ];
+  const sum = summarizeReactionRecords(records, { slowLimit: REACTION_SLOW_TOP_N });
+  assert.equal(sum.count, 7);
+  assert.equal(sum.totalMs, 13820);
+  assert.equal(sum.avgMs, Math.round(13820 / 7));
+  assert.equal(sum.minMs, 320);
+  assert.equal(sum.maxMs, 3400);
+  assert.equal(sum.slowItems.length, 5);
+  // 遅い順、同タイムはミス優先（W が F より先）
+  assert.deepEqual(
+    sum.slowItems.map((x) => x.target),
+    ['P', 'W', 'F', 'Q', 'Y']
+  );
+
+  // 前回比＆最速記録更新（レベルごとに独立比較）
+  const baseMs = new Date(2027, 0, 2, 12, 0, 0).getTime();
+  const cmpFirst = computeReactionComparison([], 'lv1', 1800);
+  assert.equal(cmpFirst.prevRun, null);
+  assert.equal(cmpFirst.hadPreviousBest, false);
+  assert.equal(cmpFirst.isNewFastest, true);
+  assert.equal(cmpFirst.deltaVsPrevMs, null);
+
+  let hist = [
+    {
+      at: baseMs,
+      dateKey: '2027-01-02',
+      level: 'lv1',
+      wpm: 15,
+      avgMs: 1800,
+      minMs: 700,
+      maxMs: 3200,
+      totalMs: 46800,
+      accuracy: 92,
+      count: 26,
+      slowItems: [],
+    },
+  ];
+  const cmpFaster = computeReactionComparison(hist, 'lv1', 1450);
+  assert.equal(cmpFaster.isNewFastest, true);
+  assert.equal(cmpFaster.deltaVsPrevMs, -350);
+  assert.equal(formatReactionDeltaText(cmpFaster.deltaVsPrevMs), '▼0.35秒速く！');
+
+  // 別レベル lv2 は lv1 と比較しない
+  const cmpLv2 = computeReactionComparison(hist, 'lv2', 2600);
+  assert.equal(cmpLv2.prevRun, null);
+  assert.equal(cmpLv2.isNewFastest, true);
+
+  hist = [
+    ...hist,
+    {
+      at: baseMs + 60000,
+      dateKey: '2027-01-02',
+      level: 'lv1',
+      wpm: 15,
+      avgMs: 1450,
+      minMs: 500,
+      maxMs: 2800,
+      totalMs: 37700,
+      accuracy: 96,
+      count: 26,
+      slowItems: [],
+    },
+  ];
+  const cmpSlower = computeReactionComparison(hist, 'lv1', 1650);
+  assert.equal(cmpSlower.isNewFastest, false);
+  assert.equal(cmpSlower.deltaVsPrevMs, 200);
+  assert.equal(formatReactionDeltaText(cmpSlower.deltaVsPrevMs), '▲+0.20秒');
+  assert.equal(formatReactionDeltaText(0), '±0.00秒');
+});
+
+test('reactionHistory enforces 200-entry cap, validates schema, and renders 0/1/35-point SVGs and growth section', () => {
+  const baseMs = new Date(2027, 0, 1, 9, 0, 0).getTime();
+  let p = normalizeProgress({ compTimerMode: true });
+
+  // 215件保存して最新200件上限を確認
+  for (let i = 1; i <= 215; i++) {
+    const isLv2 = i % 4 === 0;
+    const summary = summarizeReactionRecords([
+      { target: isLv2 ? 'CAT' : 'F', elapsedMs: Math.max(400, 3200 - i * 8), isCorrect: i % 3 !== 0, replayCount: i % 2 },
+      { target: isLv2 ? 'WEB' : 'W', elapsedMs: Math.max(300, 2600 - i * 6), isCorrect: true, replayCount: 0 },
+    ]);
+    p = recordReactionHistoryEntry(p, {
+      levelId: isLv2 ? 'lv2' : 'lv1',
+      wpm: 15,
+      accuracy: 85 + (i % 16),
+      summary,
+      now: baseMs + i * 60000,
+    });
+  }
+  assert.equal(p.reactionHistory.length, REACTION_HISTORY_MAX);
+  assert.equal(p.reactionHistory.length, 200);
+
+  // 全必須フィールドの存在確認
+  const latest = p.reactionHistory[199];
+  for (const field of ['at', 'dateKey', 'level', 'wpm', 'avgMs', 'minMs', 'maxMs', 'totalMs', 'accuracy', 'count', 'slowItems']) {
+    assert.ok(field in latest, `Missing reactionHistory field: ${field}`);
+  }
+  // 最古は #16 が残っている
+  assert.equal(p.reactionHistory[0].at, baseMs + 16 * 60000);
+  assert.equal(latest.at, baseMs + 215 * 60000);
+
+  // レベル絞り込み
+  const lv2Only = filterReactionHistory(p.reactionHistory, 'lv2');
+  assert.ok(lv2Only.length > 0 && lv2Only.every((e) => e.level === 'lv2'));
+
+  // 0件 SVG & Growth HTML
+  const c0 = renderReactionProgressChartSvg([]);
+  assert.equal(c0.svgHtml, '');
+  assert.equal(c0.selectedIdx, -1);
+  const dash0 = renderGrowthDashboardHtml({ progress: normalizeProgress({}) });
+  assert.match(dash0.html, /反応スピード推移（時計モード）/);
+  assert.match(dash0.html, /総合テスト（時計モード）の記録はまだありません/);
+  assert.doesNotMatch(dash0.html, /NaN|Infinity/);
+
+  // 1件 SVG & Growth HTML（NaN/Infinityゼロ）
+  const c1 = renderReactionProgressChartSvg([latest]);
+  assert.match(c1.svgHtml, /<circle/);
+  assert.match(c1.svgHtml, /FASTEST/);
+  assert.match(c1.svgHtml, /低いほど速い/);
+  assert.doesNotMatch(c1.svgHtml, /NaN|Infinity/);
+  const detail1 = buildReactionPointDetailHtml(latest);
+  assert.match(detail1, /平均/);
+  assert.match(detail1, /最速/);
+
+  const dash1 = renderGrowthDashboardHtml({
+    progress: { ...normalizeProgress({}), reactionHistory: [latest] },
+    reactionLevelFilter: 'all',
+  });
+  assert.match(dash1.html, /もう1回「時計ON」で完走すると折れ線グラフ/);
+  assert.doesNotMatch(dash1.html, /NaN|Infinity/);
+
+  // 35件（最新30件描画・全体から自己最速＆苦手文字まとめ集計）
+  const thirtyFive = filterReactionHistory(p.reactionHistory, 'lv1').slice(-35);
+  const sum35 = summarizeReactionHistory(thirtyFive);
+  assert.equal(sum35.count, 35);
+  assert.ok(sum35.fastestEntry);
+  assert.ok(sum35.topWeakItems.length > 0);
+  const c35 = renderReactionProgressChartSvg(thirtyFive, { maxPoints: 30 });
+  assert.equal(c35.plottedEntries.length, 30);
+  assert.equal(c35.totalCount, 35);
+  assert.match(c35.svgHtml, /<polyline/);
+  assert.match(c35.svgHtml, /<path/);
+  assert.match(c35.svgHtml, /FASTEST/);
+  assert.match(c35.svgHtml, /data-action="reaction-point-select"/);
+  assert.doesNotMatch(c35.svgHtml, /NaN|Infinity/);
+
+  const dash35 = renderGrowthDashboardHtml({
+    progress: p,
+    reactionLevelFilter: 'lv1',
+  });
+  assert.match(dash35.html, /直近の苦手文字まとめ/);
+  assert.match(dash35.html, /data-action="preview-char"/);
+  assert.match(dash35.html, /直近30件を表示中/);
+  assert.doesNotMatch(dash35.html, /NaN|Infinity/);
 });

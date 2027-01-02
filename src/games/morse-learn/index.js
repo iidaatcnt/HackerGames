@@ -60,6 +60,27 @@ import {
   HEATMAP_DEFAULT_WEEKS,
   DEFAULT_LV1_INPUT_MODE,
   normalizeLv1InputMode,
+  DEFAULT_COMP_TIMER_MODE,
+  COMP_TIMER_LIMIT_MS,
+  COMP_TIMER_LIMIT_SEC,
+  COMP_TIMER_WARN_REMAIN_MS,
+  COMP_TIMER_DANGER_REMAIN_MS,
+  REACTION_HISTORY_MAX,
+  REACTION_SLOW_TOP_N,
+  normalizeCompTimerMode,
+  toggleCompTimerMode,
+  computeReactionElapsedMs,
+  isCompQuestionTimedOut,
+  getTimerProgressState,
+  formatReactionSec,
+  formatReactionDeltaText,
+  summarizeReactionRecords,
+  computeReactionComparison,
+  recordReactionHistoryEntry,
+  filterReactionHistory,
+  summarizeReactionHistory,
+  renderReactionProgressChartSvg,
+  buildReactionPointDetailHtml,
   HEATMAP_COLORS,
   GROWTH_METRICS,
   GROWTH_LEVEL_FILTERS,
@@ -134,6 +155,27 @@ export {
   HEATMAP_DEFAULT_WEEKS,
   DEFAULT_LV1_INPUT_MODE,
   normalizeLv1InputMode,
+  DEFAULT_COMP_TIMER_MODE,
+  COMP_TIMER_LIMIT_MS,
+  COMP_TIMER_LIMIT_SEC,
+  COMP_TIMER_WARN_REMAIN_MS,
+  COMP_TIMER_DANGER_REMAIN_MS,
+  REACTION_HISTORY_MAX,
+  REACTION_SLOW_TOP_N,
+  normalizeCompTimerMode,
+  toggleCompTimerMode,
+  computeReactionElapsedMs,
+  isCompQuestionTimedOut,
+  getTimerProgressState,
+  formatReactionSec,
+  formatReactionDeltaText,
+  summarizeReactionRecords,
+  computeReactionComparison,
+  recordReactionHistoryEntry,
+  filterReactionHistory,
+  summarizeReactionHistory,
+  renderReactionProgressChartSvg,
+  buildReactionPointDetailHtml,
   HEATMAP_COLORS,
   GROWTH_METRICS,
   GROWTH_LEVEL_FILTERS,
@@ -4742,6 +4784,515 @@ const STYLES = `
     padding: 7px 2px 5px;
   }
 }
+
+/* =========================================================
+   Comprehensive Test Clock Switch, Live Timer & Reaction UI
+   ========================================================= */
+.mlrn-comp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 13px;
+  padding: 8px 11px;
+  margin-bottom: 10px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.mlrn-comp-toolbar.is-timer-on {
+  background: #f0fdfa;
+  border-color: #5eead4;
+}
+.mlrn-comp-toolbar-text {
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+  min-width: 0;
+  line-height: 1.35;
+}
+.mlrn-comp-toolbar.is-timer-on .mlrn-comp-toolbar-text {
+  color: #0f766e;
+}
+.mlrn-timer-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: #e2e8f0;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 999px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.mlrn-timer-switch.is-on {
+  background: #ccfbf1;
+  border-color: #2dd4bf;
+}
+.mlrn-timer-switch-lbl {
+  font-size: 11px;
+  font-weight: 900;
+  color: #334155;
+  padding: 0 5px 0 7px;
+  white-space: nowrap;
+}
+.mlrn-timer-switch.is-on .mlrn-timer-switch-lbl {
+  color: #0f766e;
+}
+.mlrn-timer-mode-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  touch-action: manipulation;
+}
+.mlrn-timer-switch.is-compact .mlrn-timer-mode-btn {
+  font-size: 10.5px;
+  padding: 3px 8px;
+}
+.mlrn-timer-switch.is-compact .mlrn-timer-switch-lbl {
+  font-size: 10.5px;
+  padding: 0 3px 0 6px;
+}
+.mlrn-timer-mode-btn:hover:not(.is-active) {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.55);
+}
+.mlrn-timer-mode-btn.is-active {
+  background: #475569;
+  color: #ffffff;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.22);
+}
+.mlrn-timer-mode-btn.is-on-btn.is-active {
+  background: linear-gradient(135deg, #0d9488, #0f766e);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.32);
+}
+
+.mlrn-comp-timeout-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: linear-gradient(135deg, #fff1f2 0%, #fffbeb 100%);
+  border: 2px solid #fb7185;
+  border-radius: 13px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  color: #9f1239;
+  font-size: 12.5px;
+  font-weight: 900;
+  line-height: 1.45;
+  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.12);
+}
+.mlrn-comp-timeout-dismiss {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid #fda4af;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #be123c;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.mlrn-comp-timeout-dismiss:hover {
+  background: #ffe4e6;
+}
+
+.mlrn-comp-timer-bar {
+  background: #f0fdfa;
+  border: 1.5px solid #99f6e4;
+  border-radius: 12px;
+  padding: 7px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.mlrn-comp-timer-bar.is-waiting {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+.mlrn-comp-timer-bar.is-warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+.mlrn-comp-timer-bar.is-danger {
+  background: #fff1f2;
+  border-color: #fda4af;
+}
+.mlrn-comp-timer-bar.is-done {
+  background: #ecfdf5;
+  border-color: #86efac;
+}
+.mlrn-comp-timer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #0f766e;
+}
+.mlrn-comp-timer-bar.is-waiting .mlrn-comp-timer-top { color: #475569; }
+.mlrn-comp-timer-bar.is-warn .mlrn-comp-timer-top { color: #b45309; }
+.mlrn-comp-timer-bar.is-danger .mlrn-comp-timer-top { color: #be123c; }
+.mlrn-comp-timer-bar.is-done .mlrn-comp-timer-top { color: #047857; }
+.mlrn-comp-timer-rem {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+.mlrn-comp-timer-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+.mlrn-comp-timer-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9, #10b981);
+  transition: width 0.08s linear, background 0.15s ease;
+}
+.mlrn-comp-timer-bar.is-waiting .mlrn-comp-timer-fill {
+  background: #94a3b8;
+  opacity: 0.45;
+}
+.mlrn-comp-timer-bar.is-warn .mlrn-comp-timer-fill {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+.mlrn-comp-timer-bar.is-danger .mlrn-comp-timer-fill {
+  background: linear-gradient(90deg, #e11d48, #fb7185);
+}
+.mlrn-comp-timer-bar.is-done .mlrn-comp-timer-fill {
+  background: #10b981;
+}
+
+.mlrn-reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ccfbf1;
+  border: 1.5px solid #2dd4bf;
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Result screen reaction speed card */
+.mlrn-reaction-result-box {
+  width: 100%;
+  max-width: 560px;
+  background: #f0fdfa;
+  border: 1.5px solid #5eead4;
+  border-radius: 15px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  box-sizing: border-box;
+}
+.mlrn-reaction-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mlrn-reaction-result-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f766e;
+}
+.mlrn-reaction-best-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.28);
+}
+.mlrn-reaction-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.mlrn-reaction-kpi {
+  background: #ffffff;
+  border: 1.5px solid #ccfbf1;
+  border-radius: 11px;
+  padding: 7px 8px;
+  text-align: center;
+  min-width: 0;
+}
+.mlrn-reaction-kpi-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #64748b;
+}
+.mlrn-reaction-kpi-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+.mlrn-reaction-kpi-sub {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.25;
+}
+.mlrn-reaction-delta.is-faster { color: #059669; }
+.mlrn-reaction-delta.is-slower { color: #e11d48; }
+
+.mlrn-slow-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mlrn-slow-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #9a3412;
+}
+.mlrn-slow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mlrn-slow-item-btn {
+  width: 100%;
+  border: 1.5px solid #fed7aa;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 7px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 0.13s ease, background 0.13s ease;
+}
+.mlrn-slow-item-btn:hover {
+  border-color: #f97316;
+  background: #fff7ed;
+}
+.mlrn-slow-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.mlrn-slow-rank {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #9a3412;
+  flex-shrink: 0;
+}
+.mlrn-slow-target {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.mlrn-slow-code {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0369a1;
+  overflow-wrap: anywhere;
+}
+.mlrn-slow-tag {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.mlrn-slow-tag.is-wrong { background: #ffe4e6; color: #be123c; }
+.mlrn-slow-tag.is-replay { background: #e0f2fe; color: #0369a1; }
+.mlrn-slow-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.mlrn-slow-time {
+  font-size: 12px;
+  font-weight: 900;
+  color: #c2410c;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mlrn-slow-play-pill {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #0284c7;
+  background: #e0f2fe;
+  padding: 3px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Growth dashboard reaction speed additions */
+.mlrn-growth-lv-btn.is-reaction.is-active {
+  border-color: #0d9488;
+  background: #0d9488;
+  color: #ffffff;
+}
+.mlrn-reaction-point-detail {
+  background: #ffffff;
+  border: 1.5px solid #99f6e4;
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+.mlrn-tpd-rank.is-reaction {
+  background: linear-gradient(135deg, #0d9488, #14b8a6);
+  font-size: 19px;
+}
+.mlrn-tpd-lv.is-reaction {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+.mlrn-reaction-hit {
+  cursor: pointer;
+  outline: none;
+}
+.mlrn-reaction-dot {
+  pointer-events: none;
+  transition: r 0.12s ease;
+}
+.mlrn-weak-summary-box {
+  background: #fff7ed;
+  border: 1.5px solid #fed7aa;
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mlrn-weak-summary-title {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #9a3412;
+}
+.mlrn-weak-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mlrn-weak-chip {
+  border: 1.5px solid #fdba74;
+  background: #ffffff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7c2d12;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.mlrn-weak-chip:hover {
+  background: #ffedd5;
+  border-color: #f97316;
+}
+.mlrn-weak-chip-time {
+  color: #c2410c;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.mlrn-weak-chip-meta {
+  font-size: 10px;
+  color: #9a3412;
+  opacity: 0.85;
+}
+
+@media (max-width: 520px) {
+  .mlrn-comp-toolbar {
+    padding: 7px 9px;
+    gap: 6px;
+  }
+  .mlrn-comp-toolbar-text {
+    font-size: 11px;
+  }
+  .mlrn-comp-play-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .mlrn-timer-switch.is-compact .mlrn-timer-switch-lbl {
+    font-size: 10px;
+    padding: 0 2px 0 5px;
+  }
+  .mlrn-timer-switch.is-compact .mlrn-timer-mode-btn {
+    font-size: 10px;
+    padding: 3px 6px;
+  }
+  .mlrn-reaction-result-box {
+    padding: 9px;
+  }
+  .mlrn-reaction-kpi-grid {
+    gap: 5px;
+  }
+  .mlrn-reaction-kpi {
+    padding: 6px 4px;
+  }
+  .mlrn-reaction-kpi-val {
+    font-size: 14.5px;
+  }
+  .mlrn-reaction-kpi-lbl,
+  .mlrn-reaction-kpi-sub {
+    font-size: 9.8px;
+  }
+  .mlrn-slow-item-btn {
+    padding: 6px 7px;
+  }
+  .mlrn-slow-play-pill {
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+}
 `;
 
 export function mount(container, ctx = {}) {
@@ -4759,6 +5310,8 @@ export function mount(container, ctx = {}) {
   let meterRafId = null;
   let quizAudioTimer = null;
   let quizAdvanceTimer = null;
+  let compReactionInterval = null;
+  let compTimerToken = 0;
   let taCountdownInterval = null;
   let taAdvanceTimer = null;
   let taAudioTimer = null;
@@ -4793,7 +5346,16 @@ export function mount(container, ctx = {}) {
     }
   }
 
+  function clearCompReactionTimer() {
+    compTimerToken += 1;
+    if (compReactionInterval !== null) {
+      clearInterval(compReactionInterval);
+      compReactionInterval = null;
+    }
+  }
+
   function clearQuizTimers() {
+    clearCompReactionTimer();
     if (quizAudioTimer) {
       clearTimeout(quizAudioTimer);
       timers.delete(quizAudioTimer);
@@ -5051,7 +5613,10 @@ export function mount(container, ctx = {}) {
     growthLevel: 'all',
     growthSelectedDate: null,
     growthSelectedTaIdx: null,
-    growthCache: { cellMap: new Map(), plottedEntries: [] },
+    growthReactionLevel: 'all',
+    growthSelectedReactionIdx: null,
+    growthCache: { cellMap: new Map(), plottedEntries: [], plottedReactionEntries: [] },
+    compTimeoutBanner: null,
     treeGuideOpen: false,
     treeGuidePath: MORSE_TREE_ROOT_PATH,
     treeGuideMobileBranch: 'dah',
@@ -5186,6 +5751,154 @@ export function mount(container, ctx = {}) {
     return COMPREHENSIVE_LEVELS.find((l) => l.id === levelId) || COMPREHENSIVE_LEVELS[0];
   }
 
+  function updateCompTimerDom(q) {
+    if (!q || !q.isComprehensive || !q.timerEnabled || q.finished) return;
+    const barEl = container.querySelector('.mlrn-comp-timer-bar');
+    if (!barEl) return;
+    const textEl = barEl.querySelector('.mlrn-comp-timer-text');
+    const remEl = barEl.querySelector('.mlrn-comp-timer-rem');
+    const trackEl = barEl.querySelector('.mlrn-comp-timer-track');
+    const fillEl = barEl.querySelector('.mlrn-comp-timer-fill');
+
+    barEl.classList.remove('is-waiting', 'is-normal', 'is-warn', 'is-danger', 'is-done');
+    if (q.answered) {
+      const doneMs = q.lastReactionMs ?? q.currentElapsedMs ?? 0;
+      barEl.classList.add('is-done');
+      if (textEl) textEl.textContent = `⚡ ${formatReactionSec(doneMs, 2)} / ${COMP_TIMER_LIMIT_SEC}秒`;
+      if (remEl) remEl.textContent = '回答済み';
+      if (fillEl) {
+        const pct = Math.max(0, Math.min(100, ((COMP_TIMER_LIMIT_MS - doneMs) / COMP_TIMER_LIMIT_MS) * 100));
+        fillEl.style.width = `${pct.toFixed(1)}%`;
+      }
+      if (trackEl) trackEl.setAttribute('aria-valuenow', String(Math.round(doneMs / 100) / 10));
+      return;
+    }
+
+    if (!q.firstAudioCompleted && q.pausedElapsedMs == null) {
+      barEl.classList.add('is-waiting');
+      if (textEl) textEl.textContent = `⏱ 再生後に計測開始 / ${COMP_TIMER_LIMIT_SEC}秒`;
+      if (remEl) remEl.textContent = `残り ${COMP_TIMER_LIMIT_SEC}.0秒`;
+      if (fillEl) fillEl.style.width = '100%';
+      if (trackEl) trackEl.setAttribute('aria-valuenow', '0');
+      return;
+    }
+
+    const elapsed = q.pausedElapsedMs != null ? q.pausedElapsedMs : q.currentElapsedMs;
+    const tState = getTimerProgressState(elapsed, COMP_TIMER_LIMIT_MS);
+    barEl.classList.add(`is-${tState.tone}`);
+    if (textEl) textEl.textContent = `⏱ ${tState.elapsedSecText}秒 / ${COMP_TIMER_LIMIT_SEC}秒`;
+    if (remEl) remEl.textContent = `残り ${tState.remainingSecText}秒`;
+    if (fillEl) fillEl.style.width = `${tState.remainingPct.toFixed(1)}%`;
+    if (trackEl) trackEl.setAttribute('aria-valuenow', tState.elapsedSecText);
+  }
+
+  function handleCompQuestionTimeout(expectedQuiz, expectedIndex) {
+    if (
+      destroyed ||
+      state.tab !== 'comp' ||
+      state.growthOpen ||
+      state.treeGuideOpen ||
+      state.ta ||
+      state.quiz !== expectedQuiz ||
+      !expectedQuiz ||
+      !expectedQuiz.isComprehensive ||
+      !expectedQuiz.timerEnabled ||
+      expectedQuiz.finished ||
+      expectedQuiz.answered ||
+      expectedQuiz.index !== expectedIndex
+    ) {
+      clearCompReactionTimer();
+      return;
+    }
+    clearQuizTimers();
+    clearTaTimers();
+    stopScheduledCw();
+    stopLiveKeyTone(true);
+
+    const lv = getCompLevel(expectedQuiz.levelId);
+    const shortLevel = TA_LEVEL_LABELS[lv.id] || lv.name;
+    state.compTimeoutBanner = {
+      levelId: lv.id,
+      levelName: lv.name,
+      shortLevel,
+      questionNumber: expectedIndex + 1,
+      limitSec: COMP_TIMER_LIMIT_SEC,
+      message: `⏰ ${shortLevel}（第${expectedIndex + 1}問）が${COMP_TIMER_LIMIT_SEC}秒タイムアップになったため、レッスンを初期状態に戻しました`,
+    };
+    state.quiz = null;
+    state.ta = null;
+    state.tab = 'comp';
+    state.wpm = resolveModeWpm('comp', state.wpmPrefs);
+    render();
+  }
+
+  function startCompQuestionTimer(expectedQuiz, expectedIndex, initialElapsedMs = 0) {
+    if (
+      destroyed ||
+      state.tab !== 'comp' ||
+      state.growthOpen ||
+      state.treeGuideOpen ||
+      state.ta ||
+      state.quiz !== expectedQuiz ||
+      !expectedQuiz ||
+      !expectedQuiz.isComprehensive ||
+      !expectedQuiz.timerEnabled ||
+      expectedQuiz.finished ||
+      expectedQuiz.answered ||
+      expectedQuiz.index !== expectedIndex
+    ) {
+      return;
+    }
+    if (document.hidden) {
+      expectedQuiz.firstAudioCompleted = true;
+      expectedQuiz.pausedElapsedMs = Math.max(0, Math.round(initialElapsedMs));
+      expectedQuiz.currentElapsedMs = expectedQuiz.pausedElapsedMs;
+      clearCompReactionTimer();
+      return;
+    }
+
+    clearCompReactionTimer();
+    const token = compTimerToken;
+    const safeInitial = Math.max(0, Math.min(COMP_TIMER_LIMIT_MS, Math.round(initialElapsedMs)));
+    expectedQuiz.firstAudioCompleted = true;
+    expectedQuiz.audioDoneAtMs = Date.now() - safeInitial;
+    expectedQuiz.currentElapsedMs = safeInitial;
+    expectedQuiz.pausedElapsedMs = null;
+    updateCompTimerDom(expectedQuiz);
+
+    compReactionInterval = setInterval(() => {
+      if (
+        destroyed ||
+        token !== compTimerToken ||
+        state.tab !== 'comp' ||
+        state.growthOpen ||
+        state.treeGuideOpen ||
+        state.ta ||
+        state.quiz !== expectedQuiz ||
+        !expectedQuiz.isComprehensive ||
+        !expectedQuiz.timerEnabled ||
+        expectedQuiz.finished ||
+        expectedQuiz.answered ||
+        expectedQuiz.index !== expectedIndex
+      ) {
+        clearCompReactionTimer();
+        return;
+      }
+      if (document.hidden) {
+        expectedQuiz.pausedElapsedMs = expectedQuiz.currentElapsedMs;
+        clearCompReactionTimer();
+        return;
+      }
+      const elapsed = Math.max(0, Date.now() - expectedQuiz.audioDoneAtMs);
+      expectedQuiz.currentElapsedMs = elapsed;
+      if (isCompQuestionTimedOut(elapsed, COMP_TIMER_LIMIT_MS)) {
+        handleCompQuestionTimeout(expectedQuiz, expectedIndex);
+        return;
+      }
+      updateCompTimerDom(expectedQuiz);
+    }, 50);
+  }
+
   function startQuiz() {
     if (!isMuted()) ensureAudioCtx();
     clearQuizTimers();
@@ -5199,6 +5912,7 @@ export function mount(container, ctx = {}) {
       levelId: null,
       choiceCount: 4,
       inputMode: 'choice',
+      timerEnabled: false,
       wpm: state.wpm,
       questions,
       index: 0,
@@ -5283,8 +5997,10 @@ export function mount(container, ctx = {}) {
     stopLiveKeyTone();
     state.tab = 'comp';
     state.compLevelId = levelId;
+    state.compTimeoutBanner = null;
     state.ta = null;
     const lv = getCompLevel(levelId);
+    const timerEnabled = normalizeCompTimerMode(state.progress.compTimerMode);
     state.wpm = resolveModeWpm('comp', state.wpmPrefs);
     const questions = buildComprehensiveQuestions(lv);
     const q = {
@@ -5293,6 +6009,16 @@ export function mount(container, ctx = {}) {
       levelId: lv.id,
       choiceCount: lv.choiceCount,
       inputMode: lv.inputMode || 'choice',
+      timerEnabled,
+      audioDoneAtMs: null,
+      firstAudioCompleted: false,
+      currentElapsedMs: 0,
+      pausedElapsedMs: null,
+      currentReplayCount: 0,
+      lastReactionMs: null,
+      reactionRecords: [],
+      reactionSummary: null,
+      reactionComparison: null,
       wpm: state.wpm,
       questions,
       index: 0,
@@ -5318,7 +6044,7 @@ export function mount(container, ctx = {}) {
     }
     quizAudioTimer = safeTimeout(() => {
       quizAudioTimer = null;
-      playCurrentQuizAudio(q);
+      playCurrentQuizAudio(q, { isReplay: false });
     }, 260);
   }
 
@@ -5333,27 +6059,48 @@ export function mount(container, ctx = {}) {
       q.typedValue = '';
       q.lastNormalizedInput = '';
       q.inputHint = '';
+      q.audioDoneAtMs = null;
+      q.firstAudioCompleted = false;
+      q.currentElapsedMs = 0;
+      q.pausedElapsedMs = null;
+      q.currentReplayCount = 0;
+      q.lastReactionMs = null;
       render();
       if (q.inputMode === 'text') {
         focusTypingInput();
       }
       quizAudioTimer = safeTimeout(() => {
         quizAudioTimer = null;
-        playCurrentQuizAudio(q);
+        playCurrentQuizAudio(q, { isReplay: false });
       }, 220);
     } else {
       finishQuiz();
     }
   }
 
-  function playCurrentQuizAudio(expectedQuiz = state.quiz) {
+  function playCurrentQuizAudio(expectedQuiz = state.quiz, { isReplay = false } = {}) {
     if (destroyed) return;
     if (state.tab !== 'quiz' && state.tab !== 'comp') return;
     const q = state.quiz;
     if (!q || q !== expectedQuiz || q.finished) return;
-    const target = q.questions[q.index]?.target;
+    const qIdx = q.index;
+    const target = q.questions[qIdx]?.target;
     const code = textToMorseCode(target);
     if (!code) return;
+    if (q.isComprehensive && q.timerEnabled && !q.answered) {
+      if (isReplay) {
+        q.currentReplayCount = (q.currentReplayCount || 0) + 1;
+      }
+      if (!q.firstAudioCompleted) {
+        playMorseCode(code, state.wpm, {
+          onDone: () => startCompQuestionTimer(q, qIdx, 0),
+        });
+        return;
+      }
+      // 聴き直し中も初回終了から計測中のタイマーはリセットしない
+      playMorseCode(code, state.wpm);
+      return;
+    }
     playMorseCode(code, state.wpm);
   }
 
@@ -5381,6 +6128,24 @@ export function mount(container, ctx = {}) {
       isOk = judged.isCorrect;
     } else {
       isOk = choiceOrText === current.target;
+    }
+
+    if (q.isComprehensive && q.timerEnabled) {
+      const reactionMs =
+        q.pausedElapsedMs != null
+          ? Math.min(COMP_TIMER_LIMIT_MS, Math.round(q.pausedElapsedMs))
+          : computeReactionElapsedMs({ audioDoneAtMs: q.audioDoneAtMs, nowMs: Date.now() });
+      q.lastReactionMs = reactionMs;
+      q.currentElapsedMs = reactionMs;
+      q.pausedElapsedMs = null;
+      if (!Array.isArray(q.reactionRecords)) q.reactionRecords = [];
+      q.reactionRecords.push({
+        target: current.target,
+        code: textToMorseCode(current.target),
+        elapsedMs: reactionMs,
+        isCorrect: isOk,
+        replayCount: q.currentReplayCount || 0,
+      });
     }
 
     clearQuizTimers();
@@ -5433,6 +6198,18 @@ export function mount(container, ctx = {}) {
       const prevBest = state.progress.compBest[q.levelId] || 0;
       if (q.correct > prevBest) {
         state.progress.compBest[q.levelId] = q.correct;
+      }
+      if (q.timerEnabled && Array.isArray(q.reactionRecords) && q.reactionRecords.length > 0) {
+        const summary = summarizeReactionRecords(q.reactionRecords, { slowLimit: REACTION_SLOW_TOP_N });
+        const comparison = computeReactionComparison(state.progress.reactionHistory, q.levelId, summary.avgMs);
+        q.reactionSummary = summary;
+        q.reactionComparison = comparison;
+        state.progress = recordReactionHistoryEntry(state.progress, {
+          levelId: q.levelId,
+          wpm: q.wpm || state.wpm,
+          accuracy: Math.round(accuracy * 100),
+          summary,
+        });
       }
       saveProgress(state.progress);
     } else {
@@ -5561,6 +6338,7 @@ export function mount(container, ctx = {}) {
     stopLiveKeyTone();
     state.tab = 'comp';
     state.compLevelId = levelId;
+    state.compTimeoutBanner = null;
     state.quiz = null;
     state.wpm = resolveModeWpm('comp', state.wpmPrefs);
     state.ta = {
@@ -6127,6 +6905,7 @@ export function mount(container, ctx = {}) {
   function selectStage(stageId) {
     state.growthOpen = false;
     state.treeGuideOpen = false;
+    state.compTimeoutBanner = null;
     stopPlayAll();
     clearQuizTimers();
     clearTaTimers();
@@ -6187,6 +6966,7 @@ export function mount(container, ctx = {}) {
     cancelMeterLoop();
     clearKeyTimers();
     state.playingChar = null;
+    state.compTimeoutBanner = null;
     state.ta = null;
     state.tab = tab;
     state.wpm = resolveModeWpm(tab === 'comp' ? 'comp' : 'step', state.wpmPrefs);
@@ -6333,6 +7113,74 @@ export function mount(container, ctx = {}) {
     `;
   }
 
+  function renderCompTimerSwitchHtml(enabled, { compact = false } = {}) {
+    const isOn = normalizeCompTimerMode(enabled);
+    return `
+      <div class="mlrn-timer-switch${compact ? ' is-compact' : ''}${isOn ? ' is-on' : ''}" role="group" aria-label="時計モード（反応時間計測・15秒タイムアップ）の切替">
+        <span class="mlrn-timer-switch-lbl">⏱️ 時計</span>
+        <button
+          type="button"
+          class="mlrn-timer-mode-btn${!isOn ? ' is-active' : ''}"
+          data-action="set-comp-timer-mode"
+          data-enabled="false"
+          aria-pressed="${!isOn ? 'true' : 'false'}"
+        >OFF</button>
+        <button
+          type="button"
+          class="mlrn-timer-mode-btn is-on-btn${isOn ? ' is-active' : ''}"
+          data-action="set-comp-timer-mode"
+          data-enabled="true"
+          aria-pressed="${isOn ? 'true' : 'false'}"
+        >ON</button>
+      </div>
+    `;
+  }
+
+  function renderCompTimerBarHtml(q) {
+    if (!q || !q.isComprehensive || !q.timerEnabled || q.finished) return '';
+    if (q.answered) {
+      const doneMs = q.lastReactionMs ?? q.currentElapsedMs ?? 0;
+      const pct = Math.max(0, Math.min(100, ((COMP_TIMER_LIMIT_MS - doneMs) / COMP_TIMER_LIMIT_MS) * 100));
+      return `
+        <div class="mlrn-comp-timer-bar is-done" aria-live="off">
+          <div class="mlrn-comp-timer-top">
+            <span class="mlrn-comp-timer-text">⚡ ${escapeHtml(formatReactionSec(doneMs, 2))} / ${COMP_TIMER_LIMIT_SEC}秒</span>
+            <span class="mlrn-comp-timer-rem">回答済み</span>
+          </div>
+          <div class="mlrn-comp-timer-track" role="progressbar" aria-label="1問あたり15秒の残り目安" aria-valuemin="0" aria-valuemax="${COMP_TIMER_LIMIT_SEC}" aria-valuenow="${(doneMs / 1000).toFixed(1)}">
+            <div class="mlrn-comp-timer-fill" style="width:${pct.toFixed(1)}%;"></div>
+          </div>
+        </div>
+      `;
+    }
+    if (!q.firstAudioCompleted && q.pausedElapsedMs == null) {
+      return `
+        <div class="mlrn-comp-timer-bar is-waiting" aria-live="off">
+          <div class="mlrn-comp-timer-top">
+            <span class="mlrn-comp-timer-text">⏱ 再生後に計測開始 / ${COMP_TIMER_LIMIT_SEC}秒</span>
+            <span class="mlrn-comp-timer-rem">残り ${COMP_TIMER_LIMIT_SEC}.0秒</span>
+          </div>
+          <div class="mlrn-comp-timer-track" role="progressbar" aria-label="1問あたり15秒の残り目安" aria-valuemin="0" aria-valuemax="${COMP_TIMER_LIMIT_SEC}" aria-valuenow="0">
+            <div class="mlrn-comp-timer-fill" style="width:100%;"></div>
+          </div>
+        </div>
+      `;
+    }
+    const elapsed = q.pausedElapsedMs != null ? q.pausedElapsedMs : q.currentElapsedMs;
+    const tState = getTimerProgressState(elapsed, COMP_TIMER_LIMIT_MS);
+    return `
+      <div class="mlrn-comp-timer-bar is-${tState.tone}" aria-live="off">
+        <div class="mlrn-comp-timer-top">
+          <span class="mlrn-comp-timer-text">⏱ ${tState.elapsedSecText}秒 / ${COMP_TIMER_LIMIT_SEC}秒</span>
+          <span class="mlrn-comp-timer-rem">残り ${tState.remainingSecText}秒</span>
+        </div>
+        <div class="mlrn-comp-timer-track" role="progressbar" aria-label="1問あたり15秒の残り目安" aria-valuemin="0" aria-valuemax="${COMP_TIMER_LIMIT_SEC}" aria-valuenow="${tState.elapsedSecText}">
+          <div class="mlrn-comp-timer-fill" style="width:${tState.remainingPct.toFixed(1)}%;"></div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderQwertyKeyboardHtml({ action, targetText, selectedChoice, locked }) {
     const rowsHtml = QWERTY_ROWS.map((row, rowIdx) => {
       const keysHtml = row
@@ -6472,6 +7320,12 @@ export function mount(container, ctx = {}) {
         `;
       }
 
+      const reactionBadgeHtml =
+        q.answered && q.isComprehensive && q.timerEnabled && q.lastReactionMs !== null
+          ? `<span class="mlrn-reaction-pill">⚡ ${escapeHtml(formatReactionSec(q.lastReactionMs, 2))}</span>`
+          : '';
+      const timerBarHtml = renderCompTimerBarHtml(q);
+
       const hintClass = q.inputHint || norm.length > targetText.length ? 'mlrn-type-hint is-warn' : 'mlrn-type-hint';
       const hintText = q.inputHint
         ? q.inputHint
@@ -6487,13 +7341,15 @@ export function mount(container, ctx = {}) {
             <div class="mlrn-quiz-stat">スコア：${q.score} 点</div>
           </div>
 
+          ${timerBarHtml}
+
           <div class="mlrn-quiz-stage">
             <div class="mlrn-quiz-prompt">⌨️ 聴き取った英数字の綴りを直接入力しよう！</div>
             <div class="mlrn-quiz-mid-row">
               <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
               <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">🔊 もう1回聴く</button>
             </div>
-            <div class="mlrn-quiz-feedback">${feedbackHtml}</div>
+            <div class="mlrn-quiz-feedback">${feedbackHtml}${reactionBadgeHtml}</div>
           </div>
 
           <div class="mlrn-type-wrap">
@@ -6589,6 +7445,12 @@ export function mount(container, ctx = {}) {
         })
       : `<div class="mlrn-choices${current.choices.length > 4 ? ' is-six' : ''}">${choicesHtml}</div>`;
 
+    const reactionBadgeHtml =
+      q.answered && q.isComprehensive && q.timerEnabled && q.lastReactionMs !== null
+        ? `<span class="mlrn-reaction-pill">⚡ ${escapeHtml(formatReactionSec(q.lastReactionMs, 2))}</span>`
+        : '';
+    const timerBarHtml = renderCompTimerBarHtml(q);
+
     return `
       <div class="mlrn-quiz-box">
         <div class="mlrn-quiz-header">
@@ -6597,13 +7459,15 @@ export function mount(container, ctx = {}) {
           <div class="mlrn-quiz-stat">スコア：${q.score} 点</div>
         </div>
 
+        ${timerBarHtml}
+
         <div class="mlrn-quiz-stage">
           <div class="mlrn-quiz-prompt">${promptText}</div>
           <div class="mlrn-quiz-mid-row">
             <div class="mlrn-big-led" aria-label="LED光信号">💡</div>
             <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="replay-quiz">${isLv1Qwerty ? '🔊 もう1回聴く (Space)' : '🔊 もう1回聴く (R)'}</button>
           </div>
-          <div class="mlrn-quiz-feedback">${feedbackHtml}</div>
+          <div class="mlrn-quiz-feedback">${feedbackHtml}${reactionBadgeHtml}</div>
         </div>
 
         ${answerAreaHtml}
@@ -7035,11 +7899,35 @@ export function mount(container, ctx = {}) {
         `;
       }).join('');
 
+      const compTimerEnabled = normalizeCompTimerMode(state.progress.compTimerMode);
+      const timeoutBannerHtml = state.compTimeoutBanner
+        ? `
+          <div class="mlrn-comp-timeout-banner" role="alert" aria-live="assertive">
+            <span>${escapeHtml(state.compTimeoutBanner.message)}</span>
+            <button type="button" class="mlrn-comp-timeout-dismiss" data-action="dismiss-timeout-banner" aria-label="案内を閉じる">✕</button>
+          </div>
+        `
+        : '';
+      const timerToolbarHtml = `
+        <div class="mlrn-comp-toolbar${compTimerEnabled ? ' is-timer-on' : ''}">
+          <span class="mlrn-comp-toolbar-text">
+            ${
+              compTimerEnabled
+                ? `⏱️ 時計 ON：再生終了から反応計測・${COMP_TIMER_LIMIT_SEC}秒タイムアップで初期リセット`
+                : '⏱️ 時計 OFF：時間制限なしで落ち着いて解けます（ONで反応速度を計測）'
+            }
+          </span>
+          ${renderCompTimerSwitchHtml(compTimerEnabled)}
+        </div>
+      `;
+
       return `
         <div>
           <div style="font-size:12.5px;font-weight:800;color:#475569;margin-bottom:8px;">
             🏆 段階的にレベルアップ！好きなレベルから総仕上げテストに挑戦しよう。
           </div>
+          ${timeoutBannerHtml}
+          ${timerToolbarHtml}
           <div class="mlrn-comp-grid">${cardsHtml}</div>
         </div>
       `;
@@ -7051,6 +7939,96 @@ export function mount(container, ctx = {}) {
       const curIdx = COMPREHENSIVE_LEVELS.findIndex((l) => l.id === lv.id);
       const nextLv = curIdx >= 0 ? COMPREHENSIVE_LEVELS[curIdx + 1] : null;
       const showTaBtn = shouldShowTimeAttackOnCompResult(q);
+      const reactionSummary = q.timerEnabled && q.reactionSummary && q.reactionSummary.count > 0
+        ? q.reactionSummary
+        : null;
+      const reactionCmp = q.reactionComparison || null;
+
+      let reactionResultHtml = '';
+      if (reactionSummary) {
+        const bestBadgeHtml = reactionCmp?.isNewFastest
+          ? '<span class="mlrn-reaction-best-badge">🏆 最速記録更新！</span>'
+          : '';
+        const deltaText = formatReactionDeltaText(reactionCmp?.deltaVsPrevMs);
+        const deltaCls =
+          reactionCmp?.deltaVsPrevMs == null
+            ? ''
+            : reactionCmp.deltaVsPrevMs < 0
+              ? ' is-faster'
+              : reactionCmp.deltaVsPrevMs > 0
+                ? ' is-slower'
+                : '';
+        const avgSubHtml = deltaText
+          ? `<span class="mlrn-reaction-delta${deltaCls}">前回比 ${escapeHtml(deltaText)}</span>`
+          : '初回の時計計測！';
+
+        const slowListHtml = reactionSummary.slowItems.length > 0
+          ? `
+            <div class="mlrn-slow-box">
+              <div class="mlrn-slow-title">🐢 時間がかかった問題（苦手トップ${reactionSummary.slowItems.length}・タップで700Hz再生）</div>
+              <div class="mlrn-slow-list">
+                ${reactionSummary.slowItems
+                  .map((item, idx) => {
+                    const dictItem = MORSE_DICT[item.target];
+                    const codeDesc = dictItem
+                      ? `${formatMorseDots(dictItem.code)}${dictItem.gocho ? `（${dictItem.gocho}）` : ''}`
+                      : formatBreakdown(item.target);
+                    const wrongTag = !item.isCorrect
+                      ? '<span class="mlrn-slow-tag is-wrong">ミス</span>'
+                      : '';
+                    const replayTag = item.replayCount > 0
+                      ? `<span class="mlrn-slow-tag is-replay">聴直し${item.replayCount}</span>`
+                      : '';
+                    return `
+                      <button type="button" class="mlrn-slow-item-btn" data-action="preview-char" data-char="${escapeHtml(item.target)}">
+                        <span class="mlrn-slow-left">
+                          <span class="mlrn-slow-rank">#${idx + 1}</span>
+                          <span class="mlrn-slow-target">${escapeHtml(item.target)}</span>
+                          <span class="mlrn-slow-code">${escapeHtml(codeDesc)}</span>
+                          ${wrongTag}
+                          ${replayTag}
+                        </span>
+                        <span class="mlrn-slow-right">
+                          <span class="mlrn-slow-time">🐢 ${escapeHtml(formatReactionSec(item.elapsedMs, 2))}</span>
+                          <span class="mlrn-slow-play-pill">🔊 聴く</span>
+                        </span>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `
+          : '';
+
+        reactionResultHtml = `
+          <div class="mlrn-reaction-result-box" aria-label="反応時間レポート">
+            <div class="mlrn-reaction-result-head">
+              <span class="mlrn-reaction-result-title">⏱️ 反応スピード計測結果（${escapeHtml(lv.name)}）</span>
+              ${bestBadgeHtml}
+            </div>
+            <div class="mlrn-reaction-kpi-grid">
+              <div class="mlrn-reaction-kpi">
+                <div class="mlrn-reaction-kpi-lbl">平均反応時間</div>
+                <div class="mlrn-reaction-kpi-val">${escapeHtml(formatReactionSec(reactionSummary.avgMs, 2))}</div>
+                <div class="mlrn-reaction-kpi-sub">${avgSubHtml}</div>
+              </div>
+              <div class="mlrn-reaction-kpi">
+                <div class="mlrn-reaction-kpi-lbl">合計時間</div>
+                <div class="mlrn-reaction-kpi-val">${escapeHtml(formatReactionSec(reactionSummary.totalMs, 1))}</div>
+                <div class="mlrn-reaction-kpi-sub">全${reactionSummary.count}問</div>
+              </div>
+              <div class="mlrn-reaction-kpi">
+                <div class="mlrn-reaction-kpi-lbl">最速反応</div>
+                <div class="mlrn-reaction-kpi-val">${escapeHtml(formatReactionSec(reactionSummary.minMs, 2))}</div>
+                <div class="mlrn-reaction-kpi-sub">最遅 ${escapeHtml(formatReactionSec(reactionSummary.maxMs, 2))}</div>
+              </div>
+            </div>
+            ${slowListHtml}
+          </div>
+        `;
+      }
+
       const missHtml = q.missed.length
         ? `
           <div class="mlrn-miss-list">
@@ -7083,11 +8061,17 @@ export function mount(container, ctx = {}) {
             ${q.inputMode === 'text' ? '<span>⌨️ 綴り入力（数字入りワードあり）</span>' : ''}
             ${q.submitRes?.isNewRecord ? '<span style="color:#d97706;">✨ 今月のNEW RECORD！</span>' : ''}
           </div>
+          ${reactionResultHtml}
           ${missHtml}
           <div class="mlrn-result-actions">
             ${
               showTaBtn
                 ? `<button type="button" class="mlrn-btn mlrn-btn-ta" data-action="open-ta" data-level="${lv.id}">⏱️ 2分間タイムアタックに挑戦！</button>`
+                : ''
+            }
+            ${
+              reactionSummary
+                ? `<button type="button" class="mlrn-btn mlrn-btn-growth" data-action="open-growth" data-reaction-level="${lv.id}">📊 成長記録で推移を見る</button>`
                 : ''
             }
             <button type="button" class="mlrn-btn mlrn-btn-primary" data-action="start-comp" data-level="${lv.id}">🔁 もう1回（${escapeHtml(lv.name)}）</button>
@@ -7108,7 +8092,8 @@ export function mount(container, ctx = {}) {
       <div class="mlrn-comp-play-bar">
         <span style="color:${lv.color};min-width:0;">🏆 ${escapeHtml(lv.name)}：${escapeHtml(lv.title)}（${state.wpm} WPM）</span>
         <div class="mlrn-comp-play-actions">
-          ${lv.id === 'lv1' ? renderLv1ModeSwitchHtml(normalizeLv1InputMode(state.progress.lv1InputMode)) : ''}
+          ${renderCompTimerSwitchHtml(q.timerEnabled, { compact: true })}
+          ${lv.id === 'lv1' ? renderLv1ModeSwitchHtml(normalizeLv1InputMode(state.progress.lv1InputMode), { compact: true }) : ''}
           <button type="button" class="mlrn-btn mlrn-btn-soft" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;" data-action="comp-menu">← レベル選択</button>
         </div>
       </div>
@@ -7268,13 +8253,18 @@ export function mount(container, ctx = {}) {
         levelFilter: state.growthLevel,
         selectedDateKey: state.growthSelectedDate,
         selectedTaIndex: state.growthSelectedTaIdx,
+        reactionLevelFilter: state.growthReactionLevel,
+        selectedReactionIndex: state.growthSelectedReactionIdx,
       });
       state.growthCache = {
         cellMap: dash.cellMap,
         plottedEntries: dash.plottedEntries,
+        plottedReactionEntries: dash.plottedReactionEntries,
       };
       state.growthSelectedDate = dash.selectedDateKey;
       state.growthSelectedTaIdx = dash.selectedTaIdx >= 0 ? dash.selectedTaIdx : null;
+      state.growthSelectedReactionIdx =
+        dash.selectedReactionIdx >= 0 ? dash.selectedReactionIdx : null;
       mainBodyHtml = dash.html;
     } else if (state.treeGuideOpen) {
       mainBodyHtml = renderTreeGuideHtml({
@@ -7377,10 +8367,15 @@ export function mount(container, ctx = {}) {
   // =========================================================
   // Growth Dashboard Helpers (in-place hover/tap updates)
   // =========================================================
-  function openGrowthView(focusLevel = null) {
+  function openGrowthView(focusLevel = null, focusReactionLevel = null) {
     if (state.tab === 'comp' && state.ta && state.ta.phase === 'playing') {
       showToast('⏱️ タイムアタック中は終了してから成長記録を開いてね！');
       return;
+    }
+    clearCompReactionTimer();
+    if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && state.quiz.timerEnabled) {
+      clearQuizTimers();
+      state.quiz = null;
     }
     stopPlayAll();
     stopScheduledCw();
@@ -7390,6 +8385,10 @@ export function mount(container, ctx = {}) {
       state.growthLevel = focusLevel;
       state.growthSelectedTaIdx = null;
     }
+    if (focusReactionLevel && GROWTH_LEVEL_FILTERS.some((f) => f.id === focusReactionLevel)) {
+      state.growthReactionLevel = focusReactionLevel;
+      state.growthSelectedReactionIdx = null;
+    }
     state.treeGuideOpen = false;
     state.growthOpen = true;
     playSfx('click');
@@ -7398,6 +8397,7 @@ export function mount(container, ctx = {}) {
 
   function closeGrowthView() {
     if (!state.growthOpen) return;
+    stopScheduledCw();
     state.growthOpen = false;
     playSfx('click');
     render();
@@ -7410,6 +8410,11 @@ export function mount(container, ctx = {}) {
     if (state.tab === 'comp' && state.ta && state.ta.phase === 'playing') {
       showToast('⏱️ タイムアタック中は終了してからコツ解説を開いてね！');
       return;
+    }
+    clearCompReactionTimer();
+    if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && state.quiz.timerEnabled) {
+      clearQuizTimers();
+      state.quiz = null;
     }
     stopPlayAll();
     stopScheduledCw();
@@ -7500,6 +8505,25 @@ export function mount(container, ctx = {}) {
     });
   }
 
+  function updateReactionPointDetailInPlace(plotIdx) {
+    const list = state.growthCache.plottedReactionEntries || [];
+    if (!Number.isInteger(plotIdx) || plotIdx < 0 || plotIdx >= list.length) return;
+    state.growthSelectedReactionIdx = plotIdx;
+    const entry = list[plotIdx];
+    const detailEl = container.querySelector('.mlrn-reaction-point-detail');
+    if (detailEl) {
+      detailEl.innerHTML = buildReactionPointDetailHtml(entry);
+    }
+    container.querySelectorAll('.mlrn-reaction-dot').forEach((dot) => {
+      const isSel = Number(dot.dataset.dotIdx) === plotIdx;
+      dot.classList.toggle('is-selected', isSel);
+      dot.setAttribute('r', isSel ? '5.8' : '4.2');
+      dot.setAttribute('fill', isSel ? '#ffffff' : '#0d9488');
+      dot.setAttribute('stroke', isSel ? '#0d9488' : '#ffffff');
+      dot.setAttribute('stroke-width', isSel ? '3' : '1.8');
+    });
+  }
+
   // =========================================================
   // Event Delegation (Click, Pointer, Keyboard)
   // =========================================================
@@ -7509,6 +8533,8 @@ export function mount(container, ctx = {}) {
     const action = btn.dataset.action;
 
     if (action === 'exit') {
+      clearQuizTimers();
+      stopScheduledCw();
       playSfx('click');
       ctx.onExit?.();
       return;
@@ -7556,7 +8582,7 @@ export function mount(container, ctx = {}) {
       return;
     }
     if (action === 'open-growth') {
-      openGrowthView(btn.dataset.level || 'all');
+      openGrowthView(btn.dataset.level || null, btn.dataset.reactionLevel || null);
       return;
     }
     if (action === 'close-growth') {
@@ -7582,6 +8608,16 @@ export function mount(container, ctx = {}) {
       }
       return;
     }
+    if (action === 'growth-reaction-level') {
+      const nextLv = btn.dataset.level;
+      if (GROWTH_LEVEL_FILTERS.some((f) => f.id === nextLv)) {
+        state.growthReactionLevel = nextLv;
+        state.growthSelectedReactionIdx = null;
+        playSfx('click');
+        render();
+      }
+      return;
+    }
     if (action === 'growth-go-comp') {
       state.growthOpen = false;
       selectTab('comp');
@@ -7600,7 +8636,19 @@ export function mount(container, ctx = {}) {
       }
       return;
     }
+    if (action === 'reaction-point-select') {
+      const idx = Number(btn.dataset.idx);
+      if (Number.isInteger(idx) && idx >= 0) {
+        updateReactionPointDetailInPlace(idx);
+      }
+      return;
+    }
     if (action === 'print-cheatsheet') {
+      clearCompReactionTimer();
+      if (state.quiz && state.quiz.isComprehensive && !state.quiz.finished && state.quiz.timerEnabled) {
+        clearQuizTimers();
+        state.quiz = null;
+      }
       stopPlayAll();
       stopScheduledCw();
       stopLiveKeyTone();
@@ -7626,6 +8674,17 @@ export function mount(container, ctx = {}) {
         }
         playSfx('click');
         render();
+        if (
+          state.tab === 'comp' &&
+          state.quiz &&
+          state.quiz.isComprehensive &&
+          state.quiz.timerEnabled &&
+          !state.quiz.finished &&
+          !state.quiz.answered &&
+          !state.quiz.firstAudioCompleted
+        ) {
+          playCurrentQuizAudio(state.quiz, { isReplay: false });
+        }
         if (state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered && !state.quiz.finished) {
           focusTypingInput();
         } else if (state.ta && state.ta.phase === 'playing' && state.ta.currentQuestion?.inputMode === 'text' && !state.ta.locked) {
@@ -7659,7 +8718,7 @@ export function mount(container, ctx = {}) {
       if (state.quiz && state.quiz.answered && !state.quiz.finished && state.quiz.inputMode === 'text') {
         clearQuizTimers();
       }
-      playCurrentQuizAudio();
+      playCurrentQuizAudio(state.quiz, { isReplay: true });
       if (state.quiz && state.quiz.inputMode === 'text' && !state.quiz.answered) {
         focusTypingInput();
       }
@@ -7698,6 +8757,51 @@ export function mount(container, ctx = {}) {
       }
       return;
     }
+    if (action === 'set-comp-timer-mode') {
+      const nextEnabled = btn.dataset.enabled === 'true';
+      const prevEnabled = normalizeCompTimerMode(state.progress.compTimerMode);
+      const q = state.quiz && state.quiz.isComprehensive && !state.quiz.finished ? state.quiz : null;
+      if (prevEnabled !== nextEnabled || (q && Boolean(q.timerEnabled) !== nextEnabled)) {
+        state.progress = {
+          ...state.progress,
+          compTimerMode: nextEnabled,
+        };
+        saveProgress(state.progress);
+        if (q) {
+          if (!nextEnabled) {
+            clearCompReactionTimer();
+            q.timerEnabled = false;
+            q.audioDoneAtMs = null;
+            q.currentElapsedMs = 0;
+            q.pausedElapsedMs = null;
+          } else if (!q.timerEnabled) {
+            q.timerEnabled = true;
+            q.currentElapsedMs = 0;
+            q.pausedElapsedMs = null;
+          }
+        }
+        playSfx('click');
+        render();
+        if (q && nextEnabled && !q.answered) {
+          startCompQuestionTimer(q, q.index, 0);
+        }
+        if (q && q.inputMode === 'text' && !q.answered) {
+          focusTypingInput();
+        }
+        showToast(
+          nextEnabled
+            ? `⏱️ 時計モード ON（1問ごと計測・${COMP_TIMER_LIMIT_SEC}秒タイムアップ）`
+            : '⏱️ 時計モード OFF（時間制限なし）'
+        );
+      }
+      return;
+    }
+    if (action === 'dismiss-timeout-banner') {
+      state.compTimeoutBanner = null;
+      playSfx('click');
+      render();
+      return;
+    }
     if (action === 'start-comp') {
       playSfx('click');
       state.tab = 'comp';
@@ -7710,6 +8814,7 @@ export function mount(container, ctx = {}) {
       stopScheduledCw();
       playSfx('click');
       state.tab = 'comp';
+      state.compTimeoutBanner = null;
       state.wpm = resolveModeWpm('comp', state.wpmPrefs);
       state.quiz = null;
       state.ta = null;
@@ -7891,6 +8996,14 @@ export function mount(container, ctx = {}) {
       if (Number.isInteger(idx) && idx !== state.growthSelectedTaIdx) {
         updateTaPointDetailInPlace(idx);
       }
+      return;
+    }
+    const reactionHit = e.target.closest?.('.mlrn-reaction-hit[data-idx]');
+    if (reactionHit) {
+      const idx = Number(reactionHit.dataset.idx);
+      if (Number.isInteger(idx) && idx !== state.growthSelectedReactionIdx) {
+        updateReactionPointDetailInPlace(idx);
+      }
     }
   }
 
@@ -7916,6 +9029,13 @@ export function mount(container, ctx = {}) {
           e.preventDefault();
           const idx = Number(chartHit.dataset.idx);
           if (Number.isInteger(idx)) updateTaPointDetailInPlace(idx);
+          return;
+        }
+        const reactionHit = e.target?.closest?.('.mlrn-reaction-hit[data-idx]');
+        if (reactionHit) {
+          e.preventDefault();
+          const idx = Number(reactionHit.dataset.idx);
+          if (Number.isInteger(idx)) updateReactionPointDetailInPlace(idx);
           return;
         }
       }
@@ -8006,7 +9126,7 @@ export function mount(container, ctx = {}) {
         });
         if (act.preventDefault) e.preventDefault();
         if (act.type === 'replay') {
-          playCurrentQuizAudio();
+          playCurrentQuizAudio(q, { isReplay: true });
         } else if (act.type === 'answer') {
           if (!q.answered) answerQuiz(act.char);
         }
@@ -8039,10 +9159,33 @@ export function mount(container, ctx = {}) {
   function handleVisibilityChange() {
     if (document.hidden) {
       stopScheduledCw();
+      clearCompReactionTimer();
+      const q = state.quiz;
+      if (q && q.isComprehensive && q.timerEnabled && !q.finished && !q.answered) {
+        q.pausedElapsedMs = q.firstAudioCompleted ? q.currentElapsedMs : null;
+      }
+    } else {
+      const q = state.quiz;
+      if (
+        !destroyed &&
+        state.tab === 'comp' &&
+        !state.growthOpen &&
+        !state.treeGuideOpen &&
+        !state.ta &&
+        q &&
+        q.isComprehensive &&
+        q.timerEnabled &&
+        !q.finished &&
+        !q.answered &&
+        q.pausedElapsedMs != null
+      ) {
+        startCompQuestionTimer(q, q.index, q.pausedElapsedMs);
+      }
     }
   }
 
   function handlePageHide() {
+    clearQuizTimers();
     stopScheduledCw();
   }
 
